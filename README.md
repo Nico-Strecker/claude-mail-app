@@ -1,18 +1,34 @@
 # Mail
 
-Eigene Android-Mail-App (Kotlin, Jetpack Compose), IMAP/SMTP ohne eigene Server und ohne Kosten.
+Eigene Android-Mail-App (Kotlin, Jetpack Compose) über IMAP/SMTP, ohne eigene Server und ohne laufende Kosten.
 
-## APK holen
+## Installieren
 GitHub > **Actions** > neuester Lauf von „APK bauen“ > Artefakt `mail-app-apk` herunterladen, entpacken, installieren.
 
-Builds ohne Signatur-Secret werden bei jedem Lauf neu signiert: vor einem Update die alte App deinstallieren.
+## Fester Signaturschlüssel (einmalig, damit Updates ohne Deinstallieren gehen)
+In PowerShell (Java nötig), außerhalb des Repos:
+
+    keytool -genkeypair -keystore mail.keystore -storetype PKCS12 -alias mail -keyalg RSA -keysize 3072 -validity 10000
+    [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\mail.keystore")) | Set-Clipboard
+
+Dann unter GitHub > Settings > Secrets and variables > Actions anlegen:
+`SIGNING_KEYSTORE` (Zwischenablage) und `SIGNING_PASSWORD` (dein Keystore-Passwort). Die Datei sicher aufheben.
+
+## Google-Sync (optional)
+Google-Cloud-Projekt anlegen, **Drive API** aktivieren, OAuth-Client vom Typ *Android* mit Paketname `de.nico.mail`
+und dem SHA-1 deines Schlüssels (`keytool -list -v -keystore mail.keystore`), dich als Testnutzer eintragen.
+Genutzt wird nur `drive.appdata`.
+
+## Aufbau
+- `domain/` Datenmodell und Regeln (ohne Android, getestet)
+- `data/` IMAP/SMTP mit wiederverwendeten Verbindungen, verschlüsselter Speicher, Kalender, Sync
+- `ui/` Compose-Oberfläche und `AppModel`
+
+Tests: Unit-Tests inkl. echter IMAP/SMTP-Abläufe gegen GreenMail; „Emulator-Test“ startet die Release-APK.
 
 ## Sicherheit
-- Passwörter AES-GCM-verschlüsselt mit Schlüssel im Android-Keystore, kein App-Backup
+- Passwörter und Mail-Cache AES-GCM-verschlüsselt (Android-Keystore), kein App-Backup
 - Nur TLS mit Prüfung des Servernamens
-- HTML-Mails ohne JavaScript, externe Bilder blockiert, Links erst nach Rückfrage
+- HTML-Mails ohne JavaScript, externe Bilder erst auf Wunsch, Links erst nach Rückfrage
 
-**Dieses Repo ist öffentlich: niemals Passwörter, Tokens oder Keystores einchecken.**
-
-## Noch offen
-Google-Anmeldung, Sync über Google Drive, Kalender, Anhänge öffnen/senden, Mehrfachauswahl, Suche, Aufräum-Zentrale
+**Öffentliches Repo: niemals Passwörter, Tokens oder Keystores einchecken.**
