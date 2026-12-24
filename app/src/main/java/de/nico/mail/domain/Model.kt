@@ -73,6 +73,8 @@ data class Settings(
     val notifications: Boolean = true,
     val defaultFrom: String = "",
     val blocked: Set<String> = emptySet(),
+    /** Absender, deren externe Bilder sofort geladen werden. */
+    val trusted: Set<String> = emptySet(),
 )
 
 /** JSON der Konfiguration; enthält nie Passwörter und darf deshalb synchronisiert werden. */
@@ -112,11 +114,12 @@ object Config {
         .put("days", s.days).put("swipeRight", s.swipeRight.name).put("swipeLeft", s.swipeLeft.name)
         .put("shake", s.shake).put("footer", s.footer).put("markdown", s.markdown)
         .put("currentFirst", s.currentFirst).put("logos", s.logos).put("notifications", s.notifications)
-        .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList()))
+        .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
 
     fun settings(o: JSONObject): Settings {
         val d = Settings()
         val blocked = o.optJSONArray("blocked") ?: JSONArray()
+        val trusted = o.optJSONArray("trusted") ?: JSONArray()
         return Settings(
             o.optInt("days", d.days),
             SwipeAction.valueOf(o.optString("swipeRight", d.swipeRight.name)),
@@ -124,6 +127,7 @@ object Config {
             o.optBoolean("shake"), o.optString("footer"), o.optBoolean("markdown"),
             o.optBoolean("currentFirst", true), o.optBoolean("logos", true), o.optBoolean("notifications", true),
             o.optString("defaultFrom"), List(blocked.length()) { blocked.getString(it) }.toSet(),
+            List(trusted.length()) { trusted.getString(it) }.toSet(),
         )
     }
 }

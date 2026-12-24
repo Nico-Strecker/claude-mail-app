@@ -39,7 +39,7 @@ class LogicTest {
     @Test fun configRoundTrip() {
         val folders = listOf(Folder("A", listOf(Condition(Field.FROM, "x")), true, TickerMode.NEW, setOf("k")))
         assertEquals(folders, Config.folders(Config.json(folders)))
-        val s = Settings(days = 3, blocked = setOf("a@b.de"), footer = "Gruß")
+        val s = Settings(days = 3, blocked = setOf("a@b.de"), footer = "Gruß", trusted = setOf("c@d.de"))
         assertEquals(s, Config.settings(Config.json(s)))
     }
 

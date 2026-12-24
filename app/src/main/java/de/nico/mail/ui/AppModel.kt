@@ -362,8 +362,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun trust(address: String, trusted: Boolean) {
+        val a = address.lowercase()
+        saveSettings(settings.copy(trusted = if (trusted) settings.trusted + a else settings.trusted - a))
+    }
+
     fun block(mail: Mail) {
-        saveSettings(settings.copy(blocked = settings.blocked + mail.fromAddress.lowercase()))
+        val a = mail.fromAddress.lowercase()
+        saveSettings(settings.copy(blocked = settings.blocked + a, trusted = settings.trusted - a))
         move(listOf(mail), Mailbox.SPAM)
     }
 

@@ -333,6 +333,17 @@ fun SettingsScreen(model: AppModel) {
                 if (it) sync(false) else model.setSync(false)
             }
 
+            if (s.trusted.isNotEmpty()) {
+                Section("VERTRAUTE ABSENDER")
+                Text("Ihre Bilder werden automatisch geladen.", color = Grey, fontSize = 12.sp)
+                s.trusted.sorted().forEach { address ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(address, Modifier.weight(1f))
+                        TextButton({ model.trust(address, false) }) { Text("Entfernen") }
+                    }
+                }
+            }
+
             if (s.blocked.isNotEmpty()) {
                 Section("BLOCKIERTE ABSENDER")
                 s.blocked.sorted().forEach { address ->

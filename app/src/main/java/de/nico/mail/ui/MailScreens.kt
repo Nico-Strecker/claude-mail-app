@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Unsubscribe as UnsubscribeIcon
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -147,6 +148,9 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     var confirmUnsubscribe by remember { mutableStateOf(false) }
     val body = model.body(mail)
     val spam = mail.box == Mailbox.SPAM || mail.fromAddress.lowercase() in model.settings.blocked
+    // Vertraute Absender: Bilder sofort, aber nie bei Spam
+    val trusted = mail.fromAddress.lowercase() in model.settings.trusted
+    val showImages = images || (trusted && !spam)
     OnShake(model.settings.shake) { hidden = !hidden }
 
     fun openUrl(url: String) {
@@ -212,8 +216,16 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, body.attachments) }
             }
         }
-        if (body?.html != null && !images && !spam && !hidden) ActionRow {
-            ActionButton(Icons.Outlined.Image, "Bilder laden") { images = true }
+        if (body?.html != null && !spam && !hidden) ActionRow {
+            if (!showImages) {
+                ActionButton(Icons.Outlined.Image, "Bilder laden") { images = true }
+                ActionButton(Icons.Outlined.VerifiedUser, "Absender vertrauen") { model.trust(mail.fromAddress, true) }
+            } else if (trusted) {
+                ActionButton(Icons.Outlined.VerifiedUser, "Vertraut · beenden") {
+                    images = false
+                    model.trust(mail.fromAddress, false)
+                }
+            }
         }
         if (hidden) ActionRow { AssistChip({ hidden = false }, { Text("Inhalt ausgeblendet · anzeigen") }) }
 
@@ -221,7 +233,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Column(Modifier.weight(1f)) {}
         } else if (body.html != null && !hidden && !spam) {
-            HtmlView(body.html, images, { link = it }, Modifier.fillMaxWidth().weight(1f))
+            HtmlView(body.html, showImages, { link = it }, Modifier.fillMaxWidth().weight(1f))
         } else {
             val shown = remember(plain, hidden) { if (hidden) scramble(plain) else plain }
             Column(Modifier.weight(1f).verticalScrollable()) {
