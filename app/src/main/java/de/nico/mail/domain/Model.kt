@@ -67,7 +67,6 @@ data class Settings(
     val swipeLeft: SwipeAction = SwipeAction.TRASH,
     val shake: Boolean = false,
     val footer: String = "",
-    val markdown: Boolean = false,
     val currentFirst: Boolean = true,
     val logos: Boolean = true,
     val notifications: Boolean = true,
@@ -112,7 +111,7 @@ object Config {
 
     fun json(s: Settings): JSONObject = JSONObject()
         .put("days", s.days).put("swipeRight", s.swipeRight.name).put("swipeLeft", s.swipeLeft.name)
-        .put("shake", s.shake).put("footer", s.footer).put("markdown", s.markdown)
+        .put("shake", s.shake).put("footer", s.footer)
         .put("currentFirst", s.currentFirst).put("logos", s.logos).put("notifications", s.notifications)
         .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
 
@@ -124,7 +123,7 @@ object Config {
             o.optInt("days", d.days),
             SwipeAction.valueOf(o.optString("swipeRight", d.swipeRight.name)),
             SwipeAction.valueOf(o.optString("swipeLeft", d.swipeLeft.name)),
-            o.optBoolean("shake"), o.optString("footer"), o.optBoolean("markdown"),
+            o.optBoolean("shake"), o.optString("footer"),
             o.optBoolean("currentFirst", true), o.optBoolean("logos", true), o.optBoolean("notifications", true),
             o.optString("defaultFrom"), List(blocked.length()) { blocked.getString(it) }.toSet(),
             List(trusted.length()) { trusted.getString(it) }.toSet(),

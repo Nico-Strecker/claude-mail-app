@@ -46,7 +46,6 @@ data class Outgoing(
     val bcc: String,
     val subject: String,
     val text: String,
-    val markdown: Boolean,
     val files: List<OutFile>,
 )
 
@@ -355,9 +354,9 @@ object MailClient {
         val attached = o.files.filterNot { it.inline }
         val ids = inline.mapIndexed { i, f -> f.name to "bild$i.${System.currentTimeMillis()}@mail" }.toMap()
         val plain = MimeBodyPart().apply { setText(o.text, "UTF-8") }
-        val content: MimeMultipart? = if (o.markdown || inline.isNotEmpty()) {
-            val html = MimeBodyPart().apply { setText(Markdown.html(o.text, o.markdown, ids), "UTF-8", "html") }
-            val rich = if (inline.isEmpty()) html else wrap(MimeMultipart("related").apply {
+        val content: MimeMultipart? = if (inline.isNotEmpty()) {
+            val html = MimeBodyPart().apply { setText(Html.of(o.text, ids), "UTF-8", "html") }
+            val rich = wrap(MimeMultipart("related").apply {
                 addBodyPart(html)
                 inline.forEach { f ->
                     addBodyPart(filePart(f).apply { contentID = "<${ids[f.name]}>"; disposition = Part.INLINE })

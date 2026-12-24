@@ -75,38 +75,14 @@ object Ticker {
     }
 }
 
-object Markdown {
+object Html {
     private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    private fun inline(s: String) = escape(s)
-        .replace(Regex("\\[([^\\]]+)]\\((https?://[^\\s)]+)\\)"), "<a href=\"$2\">$1</a>")
-        .replace(Regex("\\*\\*([^*]+)\\*\\*"), "<b>$1</b>")
-        .replace(Regex("(?<![*\\w])\\*([^*\\n]+)\\*(?![*\\w])"), "<i>$1</i>")
-        .replace(Regex("`([^`]+)`"), "<code>$1</code>")
-
-    /** Text (optional Markdown) nach HTML; [images] ersetzt Marken wie [Bild: name] durch cid-Bilder. */
-    fun html(text: String, markdown: Boolean, images: Map<String, String> = emptyMap()): String {
-        val out = StringBuilder()
-        var list = false
-        for (line in text.split('\n')) {
-            val item = markdown && (line.startsWith("- ") || line.startsWith("* "))
-            if (item && !list) out.append("<ul>")
-            if (!item && list) out.append("</ul>")
-            list = item
-            val heading = if (markdown) Regex("^(#{1,3}) (.*)").find(line) else null
-            var row = when {
-                item -> "<li>${inline(line.drop(2))}</li>"
-                heading != null -> heading.groupValues[1].length.let { "<h$it>${inline(heading.groupValues[2])}</h$it>" }
-                else -> (if (markdown) inline(line) else escape(line)) + "<br>"
-            }
-            images.forEach { (name, cid) ->
-                row = row.replace(escape("[Bild: $name]"), "<img src=\"cid:$cid\" style=\"max-width:100%\">")
-            }
-            out.append(row)
+    /** Text nach HTML; [images] ersetzt Marken wie [Bild: name] durch eingebettete cid-Bilder. */
+    fun of(text: String, images: Map<String, String>): String =
+        images.entries.fold(escape(text).replace("\n", "<br>")) { html, (name, cid) ->
+            html.replace(escape("[Bild: $name]"), "<img src=\"cid:$cid\" style=\"max-width:100%\">")
         }
-        if (list) out.append("</ul>")
-        return out.toString()
-    }
 }
 
 object Unsubscribe {

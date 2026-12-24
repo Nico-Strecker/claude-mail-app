@@ -16,9 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.FormatBold
-import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
@@ -76,7 +73,6 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
         else start.text.ifEmpty { signature }
         mutableStateOf(TextFieldValue(initial))
     }
-    var markdown by rememberSaveable { mutableStateOf(model.settings.markdown) }
     var files by remember { mutableStateOf(listOf<OutFile>()) }
     var menu by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Uri?>(null) }
@@ -95,7 +91,7 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
 
     fun outgoing() = Outgoing(
-        to.trim(), cc.trim(), bcc.trim(), subject, text.text, markdown,
+        to.trim(), cc.trim(), bcc.trim(), subject, text.text,
         // Bilder, deren Marke gelöscht wurde, gehen als Anhang mit
         files.map { if (it.inline && "[Bild: ${it.name}]" !in text.text) OutFile(it.name, it.type, it.bytes, false) else it },
     )
@@ -135,7 +131,7 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
                 Input("Bcc", bcc, type = KeyboardType.Email) { bcc = it }
             } else TextButton({ more = true }) { Text("Cc / Bcc") }
             Input("Betreff", subject) { subject = it }
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().weight(1f), label = { Text(if (markdown) "Nachricht (Markdown)" else "Nachricht") })
+            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().weight(1f), label = { Text("Nachricht") })
             files.forEach { f ->
                 OutlinedButton({ files = files - f; text = TextFieldValue(text.text.replace("[Bild: ${f.name}]", "")) }) {
                     Text("${f.name} · ${Formatter.formatShortFileSize(context, f.bytes.size.toLong())}", maxLines = 1)
@@ -147,11 +143,6 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
             ActionRow {
                 ActionButton(Icons.Outlined.AttachFile, "Anhang") { pickFile.launch("*/*") }
                 ActionButton(Icons.Outlined.Image, "Bild") { pickImage.launch("image/*") }
-                ActionButton(Icons.Outlined.Code, if (markdown) "Markdown an" else "Markdown aus") { markdown = !markdown }
-                if (markdown) {
-                    ActionButton(Icons.Outlined.FormatBold, "Fett") { text = text.insert("**", "**") }
-                    ActionButton(Icons.Outlined.FormatListBulleted, "Liste") { text = text.insert("\n- ") }
-                }
             }
         }
     }

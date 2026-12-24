@@ -48,7 +48,7 @@ class MailClientTest {
             OutFile("notiz.txt", "text/plain", "hallo".toByteArray(), false),
             OutFile("bild.png", "image/png", byteArrayOf(1, 2, 3), true),
         )
-        MailClient.send(account, Outgoing("me@test.de", "", "", "Grüße", "Hallo **du**\n[Bild: bild.png]", true, files))
+        MailClient.send(account, Outgoing("me@test.de", "", "", "Grüße", "Hallo du\n[Bild: bild.png]", files))
 
         val mail = MailClient.load(account).single()
         assertEquals("Grüße", mail.subject)
@@ -57,7 +57,7 @@ class MailClientTest {
 
         val body = MailClient.body(account, Mailbox.INBOX, mail.uid)
         assertTrue(body.text.contains("Hallo"))
-        assertTrue(body.html!!.contains("<b>du</b>"))
+        assertTrue(body.html!!.contains("Hallo du<br>"))
         assertTrue(body.html!!.contains("data:image/png;base64,"))
         val a = body.attachments.single()
         assertEquals("notiz.txt", a.name)
@@ -73,7 +73,7 @@ class MailClientTest {
     }
 
     @Test fun olderMailsInPages() {
-        repeat(5) { MailClient.send(account, Outgoing("me@test.de", "", "", "n$it", "x", false, emptyList())) }
+        repeat(5) { MailClient.send(account, Outgoing("me@test.de", "", "", "n$it", "x", emptyList())) }
         val newest = MailClient.load(account, limit = 2)
         assertEquals(listOf("n3", "n4"), newest.map { it.subject })
         val older = MailClient.loadOlder(account, newest.minOf { it.uid }, 2)
@@ -82,9 +82,9 @@ class MailClientTest {
     }
 
     @Test fun draftsAndTrashBySender() {
-        MailClient.saveDraft(account, Outgoing("unfertig", "", "", "Entwurf", "…", false, emptyList()))
+        MailClient.saveDraft(account, Outgoing("unfertig", "", "", "Entwurf", "…", emptyList()))
         assertEquals("Entwurf", MailClient.load(account, Mailbox.DRAFTS).single().subject)
-        repeat(2) { MailClient.send(account, Outgoing("me@test.de", "", "", "n$it", "x", false, emptyList())) }
+        repeat(2) { MailClient.send(account, Outgoing("me@test.de", "", "", "n$it", "x", emptyList())) }
         MailClient.trashFrom(account, "me@test.de")
         assertTrue(MailClient.load(account).isEmpty())
         assertEquals(2, MailClient.load(account, Mailbox.TRASH).size)

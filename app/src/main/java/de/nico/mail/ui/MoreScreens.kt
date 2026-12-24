@@ -324,7 +324,6 @@ fun SettingsScreen(model: AppModel) {
             Toggle("Neue relevante Mails", "Prüft etwa alle 15 Minuten", s.notifications) { save(s.copy(notifications = it)) }
 
             Section("SCHREIBEN")
-            Toggle("Markdown standardmäßig", "Lässt sich beim Schreiben umschalten", s.markdown) { save(s.copy(markdown = it)) }
             OutlinedTextField(s.footer, { save(s.copy(footer = it)) }, Modifier.fillMaxWidth(), label = { Text("Signatur") })
 
             Section("GOOGLE-SYNC")

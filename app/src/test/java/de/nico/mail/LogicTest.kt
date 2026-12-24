@@ -43,11 +43,10 @@ class LogicTest {
         assertEquals(s, Config.settings(Config.json(s)))
     }
 
-    @Test fun markdownIsEscaped() {
-        val html = Markdown.html("**fett** <script>\n[x](javascript:alert(1))", true)
-        assertTrue(html.contains("<b>fett</b>"))
+    @Test fun outgoingHtmlIsEscaped() {
+        val html = Html.of("<script>\n[Bild: a.png]", mapOf("a.png" to "id1"))
         assertFalse(html.contains("<script>"))
-        assertFalse(html.contains("href=\"javascript"))
+        assertTrue(html.contains("cid:id1"))
     }
 
     @Test fun fileNamesCannotEscape() {

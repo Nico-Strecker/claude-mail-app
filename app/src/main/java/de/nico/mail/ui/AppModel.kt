@@ -360,7 +360,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         when {
             url != null && oneClick -> io { net { oneClickUnsubscribe(url) }; notice = "Abgemeldet" }
             address != null -> io {
-                net { MailClient.send(acc(mail.account), Outgoing(address, "", "", "unsubscribe", "unsubscribe", false, emptyList())) }
+                net { MailClient.send(acc(mail.account), Outgoing(address, "", "", "unsubscribe", "unsubscribe", emptyList())) }
                 notice = "Abmeldung per Mail geschickt"
             }
             url != null -> openUrl(url)
