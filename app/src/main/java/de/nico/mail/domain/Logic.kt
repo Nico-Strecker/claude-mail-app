@@ -124,3 +124,60 @@ object When {
             .format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.GERMANY))
     }
 }
+
+enum class Risk { NONE, SUSPECT, DANGER }
+
+data class Verdict(val risk: Risk, val reasons: List<String> = emptyList())
+
+/** Zweite Spam-Prüfung neben dem Filter des Anbieters; läuft komplett auf dem Gerät. */
+object Spam {
+    private val free = setOf("gmail.com", "googlemail.com", "gmx.de", "gmx.net", "web.de", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "t-online.de")
+    private val cheapEndings = setOf("site", "top", "xyz", "click", "icu", "buzz", "shop", "online", "website", "space", "monster", "cfd", "sbs", "lol", "quest", "rest", "cyou", "bond", "gq", "tk", "ml", "cf")
+
+    /** Domain und übergeordnete Domains, z. B. a.b.example.com, b.example.com, example.com. */
+    fun candidates(address: String): List<String> {
+        val labels = address.substringAfter('@', "").lowercase().split('.').filter { it.isNotEmpty() }
+        return (0..labels.size - 2).map { labels.drop(it).joinToString(".") }.filter { it !in free }
+    }
+
+    fun looksRandom(label: String): Boolean = label.length >= 10 && !label.contains('-') && (
+        label.count { it in "qxzjvy" } >= 4 ||
+            Regex("[aeiou]{4}").containsMatchIn(label) ||
+            Regex("[bcdfghjklmnpqrstvwxz]{6}").containsMatchIn(label) ||
+            Regex("[a-z]\\d+[a-z]+\\d").containsMatchIn(label)
+        )
+
+    fun check(m: Mail, trusted: Boolean, listed: (String) -> Boolean): Verdict {
+        val forged = "Der Absender ist vermutlich gefälscht (DMARC-Prüfung fehlgeschlagen)"
+        if (m.dmarcFail) return Verdict(Risk.DANGER, listOf(forged))
+        if (trusted) return Verdict(Risk.NONE)
+        if (candidates(m.fromAddress).any(listed)) return Verdict(Risk.DANGER, listOf("Die Absender-Domain steht auf einer Phishing-Liste"))
+
+        val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
+        var score = 0
+        val reasons = mutableListOf<String>()
+        fun add(points: Int, reason: String) {
+            score += points
+            reasons += reason
+        }
+        if (m.serverSpam) add(3, "Dein Anbieter hält die Mail für Spam")
+        if (m.spfFail) add(2, "Der Server durfte nicht für diese Domain senden (SPF)")
+        if (labels.last() in cheapEndings) add(2, "Ungewöhnliche Domain-Endung .${labels.last()}")
+        if (labels.dropLast(1).any(::looksRandom)) add(2, "Die Domain sieht zufällig erzeugt aus")
+        if (m.from.equals(m.fromAddress, true) && score > 0) add(1, "Kein Absendername")
+        return if (score >= 3) Verdict(Risk.SUSPECT, reasons) else Verdict(Risk.NONE)
+    }
+}
+
+object Events {
+    private val word = Regex("(?i)termin|einladung|veranstaltung|meeting|besprechung|appointment|reservierung|buchung|webinar|konzert|invitation")
+    private val whenever = Regex(
+        "(?i)(?<!\\d)[0-3]?\\d\\.\\s?[01]?\\d\\.|\\d{1,2}([:.]\\d\\d)?\\s?uhr|\\d{1,2}\\.?\\s(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)",
+    )
+
+    /** Kalender nur anbieten, wenn die Mail nach einem Termin aussieht. */
+    fun looksLikeEvent(subject: String, text: String): Boolean {
+        val all = subject + "\n" + text.take(5000)
+        return word.containsMatchIn(all) && whenever.containsMatchIn(all)
+    }
+}

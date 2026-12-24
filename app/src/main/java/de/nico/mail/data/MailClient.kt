@@ -142,6 +142,9 @@ object MailClient {
         add(UIDFolder.FetchProfileItem.UID)
         add("List-Unsubscribe")
         add("Precedence")
+        add("Authentication-Results")
+        add("X-Spam-Flag")
+        add("X-Spam-Status")
     }
 
     private fun attachmentNames(p: Part, depth: Int = 0): List<String> = runCatching {
@@ -159,6 +162,9 @@ object MailClient {
         val own = box == Mailbox.SENT || box == Mailbox.DRAFTS
         val addresses = if (own) m.getRecipients(Message.RecipientType.TO) else m.from
         val who = addresses?.firstOrNull() as? InternetAddress
+        // Nur der oberste Eintrag stammt sicher vom eigenen Mailserver
+        val auth = m.getHeader("Authentication-Results")?.firstOrNull()?.lowercase() ?: ""
+        fun yes(header: String) = m.getHeader(header)?.firstOrNull()?.trim()?.startsWith("yes", true) == true
         return Mail(
             account = a.email,
             uid = folder.getUID(m),
@@ -172,6 +178,9 @@ object MailClient {
             attachments = if (m.isMimeType("multipart/mixed")) attachmentNames(m) else emptyList(),
             preview = preview,
             box = box,
+            dmarcFail = "dmarc=fail" in auth,
+            spfFail = "spf=fail" in auth && "dkim=pass" !in auth,
+            serverSpam = yes("X-Spam-Flag") || yes("X-Spam-Status"),
         )
     }
 

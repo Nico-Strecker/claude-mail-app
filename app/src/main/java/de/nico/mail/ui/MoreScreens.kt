@@ -320,7 +320,7 @@ fun SettingsScreen(model: AppModel) {
             Toggle("Mails dunkel anzeigen", "Lässt sich je Mail umschalten", s.darkMails) { save(s.copy(darkMails = it)) }
 
             Section("PRIVATSPHÄRE")
-            Toggle("Schütteln zum Verbergen", "Der Mailtext wird unlesbar. Betreff und Absender bleiben.", s.shake) { save(s.copy(shake = it)) }
+            Toggle("Spam-Prüfung", "Lädt täglich eine Phishing-Liste (ca. 5 MB) und prüft auf dem Gerät", s.spamCheck) { save(s.copy(spamCheck = it)) }
             Toggle("Absender-Logos", "Werden von der Webseite des Absenders geladen; diese sieht deine IP-Adresse.", s.logos) { save(s.copy(logos = it)) }
 
             Section("BENACHRICHTIGUNGEN")

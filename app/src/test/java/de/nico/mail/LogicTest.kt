@@ -66,6 +66,23 @@ class LogicTest {
         assertEquals("00:10", When.short(at("2026-12-24T00:10"), now, zone))
     }
 
+    @Test fun spamLevels() {
+        val junk = mail("casey.nelson@xvhuiuiqequyfe.site", "Die Kapsel")
+        assertEquals(Risk.SUSPECT, Spam.check(junk, false) { false }.risk)
+        assertEquals(Risk.DANGER, Spam.check(junk, false) { it == "xvhuiuiqequyfe.site" }.risk)
+        assertEquals(Risk.NONE, Spam.check(junk, true) { true }.risk)
+        assertEquals(Risk.DANGER, Spam.check(mail("a@bank.de", "x").copy(dmarcFail = true), true) { false }.risk)
+        listOf("lena@gmail.com", "info@deutschlandfunk.de", "news@mediamarkt.de", "x@stadtwerke-muenchen.de", "a@sparkasse.de").forEach {
+            assertEquals(it, Risk.NONE, Spam.check(mail(it, "Hallo"), false) { false }.risk)
+        }
+    }
+
+    @Test fun calendarOnlyForEvents() {
+        assertTrue(Events.looksLikeEvent("Einladung", "Versammlung am 14.01. um 19 Uhr"))
+        assertFalse(Events.looksLikeEvent("Die Kapsel, über die viele sprechen", "Jetzt bestellen"))
+        assertFalse(Events.looksLikeEvent("Angebot", "Nur bis 31.12."))
+    }
+
     @Test fun unsubscribeOnlyHttps() {
         assertNull(Unsubscribe.https("<http://a.de/u>"))
         assertEquals("https://a.de/u", Unsubscribe.https("<mailto:u@a.de>, <https://a.de/u>"))

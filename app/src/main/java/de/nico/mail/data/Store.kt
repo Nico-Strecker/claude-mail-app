@@ -103,6 +103,7 @@ class Store(private val context: Context) {
                 it.getString("subject"), it.getLong("date"), it.getBoolean("unread"), it.getBoolean("bulk"),
                 it.optJSONArray("files")?.let { f -> List(f.length()) { i -> f.getString(i) } } ?: emptyList(),
                 it.getString("preview"),
+                dmarcFail = it.optBoolean("dmarc"), spfFail = it.optBoolean("spf"), serverSpam = it.optBoolean("spam"),
             )
         }
     }.getOrDefault(emptyList())
@@ -115,6 +116,7 @@ class Store(private val context: Context) {
                     .put("address", it.fromAddress).put("subject", it.subject).put("date", it.date)
                     .put("unread", it.unread).put("bulk", it.bulk).put("files", JSONArray(it.attachments))
                     .put("preview", it.preview)
+                    .put("dmarc", it.dmarcFail).put("spf", it.spfFail).put("spam", it.serverSpam)
             )
         }
         runCatching { cacheFile.writeText(Vault.encrypt(a.toString())) }

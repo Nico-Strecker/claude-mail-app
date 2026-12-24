@@ -3,12 +3,7 @@ package de.nico.mail.ui
 import de.nico.mail.data.*
 import de.nico.mail.domain.*
 
-import android.content.Context
 import android.content.Intent
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.net.Uri
 import android.text.format.DateFormat
 import android.text.format.Formatter
@@ -46,18 +41,15 @@ import androidx.compose.material.icons.outlined.Unsubscribe as UnsubscribeIcon
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,40 +61,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
-import kotlin.math.sqrt
-
-@Composable
-private fun OnShake(enabled: Boolean, action: () -> Unit) {
-    val context = LocalContext.current
-    val latest by rememberUpdatedState(action)
-    DisposableEffect(enabled) {
-        val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        var last = 0L
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) {
-                val x = event.values[0]
-                val y = event.values[1]
-                val z = event.values[2]
-                val force = sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH
-                val now = System.currentTimeMillis()
-                // Nur kräftiges Schütteln zählt
-                if (force > 2.5f && now - last > 1000) {
-                    last = now
-                    latest()
-                }
-            }
-
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-        }
-        if (enabled) {
-            manager.registerListener(listener, manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), SensorManager.SENSOR_DELAY_UI)
-        }
-        onDispose { manager.unregisterListener(listener) }
-    }
-}
-
-private fun scramble(text: String) = text.map { if (it.isLetterOrDigit()) "ɐqɔpǝɟƃɥᴉɾʞlɯuodbɹsʇnʌʍxʎz".random() else it }
-    .joinToString("").reversed()
 
 /** HTML ohne JavaScript; Netzwerkzugriff (Bilder, Zählpixel) erst auf Wunsch. */
 @Composable
@@ -154,16 +112,16 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     var expanded by remember(mail.key) { mutableStateOf(false) }
     var images by remember(mail.key) { mutableStateOf(false) }
     var light by remember(mail.key) { mutableStateOf(!model.settings.darkMails) }
-    var hidden by remember(mail.key) { mutableStateOf(false) }
     var link by remember { mutableStateOf<Uri?>(null) }
     var confirmUnsubscribe by remember { mutableStateOf(false) }
     val body = model.body(mail)
-    val spam = mail.box == Mailbox.SPAM || mail.fromAddress.lowercase() in model.settings.blocked
+    val verdict = model.verdict(mail)
+    val spam = mail.box == Mailbox.SPAM || mail.fromAddress.lowercase() in model.settings.blocked || verdict.risk == Risk.DANGER
     // Vertraute Absender: Bilder sofort, aber nie bei Spam
     val trusted = mail.fromAddress.lowercase() in model.settings.trusted
-    val showImages = images || (trusted && !spam)
-    OnShake(model.settings.shake) { hidden = !hidden }
+    val showImages = images || (trusted && !spam && verdict.risk == Risk.NONE)
 
+    val plain = body?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html ?: "") } } ?: ""
     fun openUrl(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
@@ -171,7 +129,6 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         model.back()
         action()
     }
-    val plain = body?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html ?: "") } } ?: ""
     fun reply(forward: Boolean) {
         val quote = "\n\n\n--- " + (if (forward) "Weitergeleitete Nachricht" else "Ursprüngliche Nachricht") +
             " ---\nVon: ${mail.from} <${mail.fromAddress}>\nBetreff: ${mail.subject}\n\n" + plain.take(20000)
@@ -192,7 +149,11 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         }
         ActionRow {
             if (body?.unsubscribe != null && !spam) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { confirmUnsubscribe = true }
-            if (!spam) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }
+            val event = body != null && !spam && (
+                body.attachments.any { "calendar" in it.type || it.name.endsWith(".ics", true) } ||
+                    Events.looksLikeEvent(mail.subject, plain)
+                )
+            if (event) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }
             ActionButton(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) }
             if (mail.box == Mailbox.SPAM) ActionButton(Icons.Outlined.Inbox, "Kein Spam") {
                 model.saveSettings(model.settings.copy(blocked = model.settings.blocked - mail.fromAddress.lowercase()))
@@ -210,8 +171,9 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
             }
         }
-        if (spam) Text(
-            "Verdacht auf Spam: Links sind deaktiviert und Bilder werden nicht geladen.",
+        VerdictBanner(verdict) { model.trust(mail.fromAddress, true) }
+        if (spam && verdict.risk == Risk.NONE) Text(
+            "Spam: Links sind deaktiviert und Bilder werden nicht geladen.",
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
         )
         // Anhänge immer oben
@@ -227,7 +189,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, body.attachments) }
             }
         }
-        if (body?.html != null && !spam && !hidden) ActionRow {
+        if (body?.html != null && !spam) ActionRow {
             ActionButton(
                 if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel" else "Hell",
             ) { light = !light }
@@ -241,21 +203,19 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 }
             }
         }
-        if (hidden) ActionRow { AssistChip({ hidden = false }, { Text("Inhalt ausgeblendet · anzeigen") }) }
 
         if (body == null) {
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Column(Modifier.weight(1f)) {}
-        } else if (body.html != null && !hidden && !spam) {
+        } else if (body.html != null && !spam) {
             HtmlView(
                 body.html, showImages, !light, { link = it },
                 Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 4.dp)
                     .panel(20, if (light) androidx.compose.ui.graphics.Color.White else Panel),
             )
         } else {
-            val shown = remember(plain, hidden) { if (hidden) scramble(plain) else plain }
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).panel(20).verticalScrollable()) {
-                if (spam) Text(shown, Modifier.padding(16.dp)) else SelectionContainer { Text(shown, Modifier.padding(16.dp)) }
+                if (spam) Text(plain, Modifier.padding(16.dp)) else SelectionContainer { Text(plain, Modifier.padding(16.dp)) }
             }
         }
 

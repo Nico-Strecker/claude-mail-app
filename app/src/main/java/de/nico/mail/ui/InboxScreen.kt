@@ -92,7 +92,7 @@ fun SelectionBar(model: AppModel, list: List<Mail>) {
 @Composable
 private fun InfoBar(model: AppModel, mails: List<Mail>) {
     val context = LocalContext.current
-    val infos = remember(mails) { Detect.infos(mails.filter { it.relevant || it.category == "Updates" }, System.currentTimeMillis()) }
+    val infos = remember(mails) { Detect.infos(mails.filter { (it.relevant || it.category == "Updates") && model.verdict(it).risk == Risk.NONE }, System.currentTimeMillis()) }
     if (infos.isEmpty()) return
     Row(
         Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp),

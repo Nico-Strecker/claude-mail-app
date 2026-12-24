@@ -61,6 +61,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Mails, für die gerade ein virtueller Ordner gewählt wird. */
     var assigning by mutableStateOf<List<Mail>>(emptyList())
 
+    private var blocklist by mutableIntStateOf(0)
+
+    fun verdict(mail: Mail): Verdict {
+        blocklist // neu bewerten, sobald die Liste geladen ist
+        if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
+        return Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, Blocklist::contains)
+    }
+
+    private fun updateBlocklist() = viewModelScope.launch {
+        if (!settings.spamCheck) return@launch
+        net { Blocklist.load(getApplication()) }
+        blocklist++
+        // Ohne Netz bleibt die alte Liste
+        if (net { runCatching { Blocklist.update(getApplication()) }.getOrDefault(false) }) blocklist++
+    }
+
     private var running by mutableIntStateOf(0)
     val busy get() = running > 0
 
@@ -82,6 +98,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun tab(other: Boolean) = if (other) relevant.second else relevant.first
 
     init {
+        updateBlocklist()
         viewModelScope.launch {
             // Cache im Hintergrund entschlüsseln, damit der Start nicht hängt
             val cached = withContext(Dispatchers.IO) { store.cachedMails() }
@@ -418,7 +435,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun saveSettings(s: Settings) {
         val notificationsChanged = s.notifications != settings.notifications
+        val checkChanged = s.spamCheck != settings.spamCheck
         settings = s
+        if (checkChanged) updateBlocklist()
         store.saveSettings(s)
         store.configChanged = System.currentTimeMillis()
         if (notificationsChanged) NewMailWorker.schedule(getApplication(), s.notifications)

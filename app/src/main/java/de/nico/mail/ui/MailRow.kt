@@ -85,7 +85,10 @@ private fun Swipeable(model: AppModel, mail: Mail, enabled: Boolean, modifier: M
     Box(modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }) {
         if (visible) {
             val action = if (right) settings.swipeRight else settings.swipeLeft
-            val color by animateColorAsState(if (armed) Green else GreenDark, label = "color")
+            val trash = action == SwipeAction.TRASH
+            val color by animateColorAsState(
+                if (trash) { if (armed) Red else RedDark } else { if (armed) Green else GreenDark }, label = "color",
+            )
             val scale by animateFloatAsState(if (armed) 1.25f else 1f, spring(dampingRatio = 0.5f), label = "scale")
             Box(
                 Modifier.matchParentSize().padding(horizontal = 10.dp, vertical = 3.dp).panel(14, color).padding(horizontal = 22.dp),
@@ -132,6 +135,7 @@ fun MailRow(model: AppModel, mail: Mail, swipeable: Boolean, modifier: Modifier 
     val background by animateColorAsState(if (selected) GreenDark else Panel, label = "selection")
     val time = remember(mail.date) { When.short(mail.date, System.currentTimeMillis()) }
     val context = LocalContext.current
+    val verdict = model.verdict(mail)
     fun toggle() {
         model.selected = if (mail.key in model.selected) model.selected - mail.key else model.selected + mail.key
     }
@@ -154,6 +158,7 @@ fun MailRow(model: AppModel, mail: Mail, swipeable: Boolean, modifier: Modifier 
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val weight = if (mail.unread) FontWeight.Bold else FontWeight.Normal
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Shield(verdict.risk, Modifier.padding(end = 4.dp).size(16.dp))
                     Text(mail.from, Modifier.weight(1f), fontWeight = weight, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(time, Modifier.padding(start = 8.dp), color = if (mail.unread) Green else Grey, fontSize = 12.sp, maxLines = 1)
                     if (mail.unread) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(Green))

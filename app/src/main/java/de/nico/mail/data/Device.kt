@@ -224,13 +224,18 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
         val settings = store.settings()
         if (!settings.notifications) return Result.success()
         val since = store.notifiedUntil
+        if (settings.spamCheck) {
+            Blocklist.load(applicationContext)
+            runCatching { Blocklist.update(applicationContext) }
+        }
         val fresh = store.accounts().flatMap { a ->
             runCatching { MailClient.load(a, limit = 30) }.getOrDefault(emptyList())
         }.filter { it.unread && it.date > since && it.fromAddress.lowercase() !in settings.blocked }
         if (fresh.isEmpty()) return Result.success()
         store.notifiedUntil = fresh.maxOf { it.date }
         // Nur für relevante Mails, nicht für Werbung; beim ersten Lauf still
-        val relevant = fresh.filter { it.relevant }.sortedByDescending { it.date }
+        val relevant = fresh.filter { it.relevant }
+            .filter { !settings.spamCheck || Spam.check(it, it.fromAddress.lowercase() in settings.trusted, Blocklist::contains).risk == Risk.NONE }.sortedByDescending { it.date }
         if (since == 0L || relevant.isEmpty()) return Result.success()
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("mail", "Neue Mails", NotificationManager.IMPORTANCE_DEFAULT))

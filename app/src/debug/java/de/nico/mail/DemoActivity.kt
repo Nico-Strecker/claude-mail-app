@@ -26,6 +26,7 @@ class DemoActivity : Activity() {
                     mail("Stadtwerke", "rechnung@stadtwerke.example", "Deine Rechnung ist da", "Fällig am 05.01. Die Rechnung hängt an.", 5, true, file = true),
                     mail("Paketdienst", "info@paket.example", "Dein Paket kommt", "Zustellung voraussichtlich 28.12.", 9, false),
                     mail("Verein Muster", "vorstand@verein.example", "Einladung zur Versammlung", "Termin am 12.01. um 19 Uhr.", 26, false, file = true),
+                    mail("casey@xvhuiuiqequyfe.site", "casey@xvhuiuiqequyfe.site", "Die Kapsel, über die alle reden", "Jetzt sichern.", 4, true),
                     mail("Modekontor", "angebote@mode.example", "Nur heute: 20 %", "Sichere dir den Rabatt.", 3, true, bulk = true),
                     mail("Netzwerk", "news@linkedin.com", "3 neue Profilbesuche", "Sieh nach, wer da war.", 30, true, bulk = true),
                 ),
