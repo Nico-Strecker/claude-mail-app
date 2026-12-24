@@ -6,7 +6,9 @@ import de.nico.mail.ui.*
 
 import android.Manifest
 import android.os.Build
+import android.graphics.Color
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,7 +55,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Immer dunkle Systemleisten, passend zum schwarzen Design
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         NewMailWorker.schedule(this, model.settings.notifications)
         setContent { MailTheme { App(model) } }
     }
@@ -81,9 +84,9 @@ fun App(model: AppModel) {
     }
     Surface(Modifier.fillMaxSize(), color = Black) {
         BackHandler(model.canGoBack) { model.back() }
-        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        Box(Modifier.fillMaxSize()) {
             Navigation(model)
-            UndoBar(model, Modifier.align(Alignment.BottomCenter))
+            UndoBar(model, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
         }
         if (model.assigning.isNotEmpty()) FolderPicker(model)
         model.error?.let { message ->
@@ -134,6 +137,9 @@ private fun Navigation(model: AppModel) {
     ) { entry ->
         states.SaveableStateProvider(entry.id) {
             Surface(Modifier.fillMaxSize(), color = Black) {
+                // Der Willkommen-Hintergrund reicht bis hinter die Systemleisten
+                val insets = if (entry.screen == Screen.Welcome) Modifier else Modifier.safeDrawingPadding().imePadding()
+                Box(insets) {
                 when (val s = entry.screen) {
                     Screen.Welcome -> WelcomeScreen(model)
                     Screen.Setup -> SetupScreen(model)
@@ -147,6 +153,7 @@ private fun Navigation(model: AppModel) {
                     Screen.Cleanup -> CleanupScreen(model)
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.SettingsView -> SettingsScreen(model)
+                }
                 }
             }
         }

@@ -3,6 +3,17 @@ package de.nico.mail.ui
 import de.nico.mail.data.*
 import de.nico.mail.domain.*
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -22,7 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -62,7 +72,7 @@ private fun Glow() {
 @Composable
 fun WelcomeScreen(model: AppModel) = Box(Modifier.fillMaxSize()) {
     Glow()
-    Column(Modifier.fillMaxSize().padding(24.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp)) {
         Spacer(Modifier.weight(1f))
         Text("Willkommen.", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = White)
         Text("Deine Mail, so wie du sie willst.", fontSize = 17.sp, color = Grey)
@@ -75,15 +85,41 @@ fun WelcomeScreen(model: AppModel) = Box(Modifier.fillMaxSize()) {
     }
 }
 
-private data class Provider(val name: String, val imap: String, val smtp: String, val smtpPort: Int, val hint: String)
+private data class Provider(
+    val name: String, val sub: String, val badge: String,
+    val imap: String, val smtp: String, val smtpPort: Int, val hint: String,
+)
 
 private val providers = listOf(
-    Provider("Gmail", "imap.gmail.com", "smtp.gmail.com", 465,
+    Provider("Gmail", "Mit App-Passwort", "G", "imap.gmail.com", "smtp.gmail.com", 465,
         "Gmail braucht ein App-Passwort: myaccount.google.com/apppasswords (2-Faktor-Anmeldung nötig)."),
-    Provider("GMX", "imap.gmx.net", "mail.gmx.net", 587, "IMAP zuerst in den GMX-Einstellungen im Browser aktivieren."),
-    Provider("Web.de", "imap.web.de", "smtp.web.de", 587, "IMAP zuerst in den Web.de-Einstellungen im Browser aktivieren."),
-    Provider("Eigener Server", "", "", 465, "Nur verschlüsselt: IMAP über SSL, SMTP über SSL (465) oder STARTTLS (587)."),
+    Provider("GMX", "IMAP im Browser aktivieren", "GX", "imap.gmx.net", "mail.gmx.net", 587,
+        "IMAP zuerst in den GMX-Einstellungen im Browser aktivieren."),
+    Provider("Web.de", "IMAP im Browser aktivieren", "W", "imap.web.de", "smtp.web.de", 587,
+        "IMAP zuerst in den Web.de-Einstellungen im Browser aktivieren."),
+    Provider("Eigener Server", "IMAP und SMTP manuell", "@", "", "", 465,
+        "Nur verschlüsselt: IMAP über SSL, SMTP über SSL (465) oder STARTTLS (587)."),
 )
+
+@Composable
+private fun ProviderCard(p: Provider, selected: Boolean, onClick: () -> Unit) {
+    val background by animateColorAsState(if (selected) GreenDark else Panel, label = "card")
+    val border by animateColorAsState(if (selected) Green else Line, label = "border")
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(background).border(1.dp, border, shape)
+            .clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Black), contentAlignment = Alignment.Center) {
+            Text(p.badge, color = Green, fontWeight = FontWeight.ExtraBold)
+        }
+        Column(Modifier.padding(start = 14.dp)) {
+            Text(p.name, fontWeight = FontWeight.Bold)
+            Text(p.sub, color = if (selected) Green else Grey, fontSize = 12.sp)
+        }
+    }
+}
 
 @Composable
 fun SetupScreen(model: AppModel) {
@@ -102,26 +138,20 @@ fun SetupScreen(model: AppModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Konto verbinden", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        providers.chunked(2).forEach { row ->
-            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach {
-                    FilterChip(it == p, { index = providers.indexOf(it) }, { Text(it.name) })
-                }
-            }
-        }
-        Text(p.hint, color = Grey, fontSize = 13.sp)
+        providers.forEach { ProviderCard(it, it == p) { index = providers.indexOf(it) } }
+        AnimatedContent(p.hint, label = "hint") { Text(it, color = Grey, fontSize = 13.sp) }
         Input("E-Mail-Adresse", email, type = KeyboardType.Email) { email = it }
         OutlinedTextField(
             password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Passwort") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
-        if (custom) {
+        AnimatedVisibility(custom) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Input("IMAP-Server", imap, type = KeyboardType.Uri) { imap = it }
             Input("IMAP-Port", imapPort, type = KeyboardType.Number) { imapPort = it }
             Input("SMTP-Server", smtp, type = KeyboardType.Uri) { smtp = it }
             Input("SMTP-Port", smtpPort, type = KeyboardType.Number) { smtpPort = it }
-        }
+        } }
         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         val ready = email.contains('@') && password.isNotEmpty() && (!custom || (imap.isNotBlank() && smtp.isNotBlank()))
         Button(

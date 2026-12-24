@@ -37,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,7 +86,7 @@ fun TickerStrip(model: AppModel, counts: List<Count>, open: Boolean, toggle: () 
                 }
             }
         }
-        Box(Modifier.width(48.dp).fillMaxHeight().clickable(onClick = toggle), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(48.dp).fillMaxHeight().clickable(onClickLabel = "Ordner-Liste", onClick = toggle).semantics { contentDescription = "Ordner-Liste" }, contentAlignment = Alignment.Center) {
             Text("›", Modifier.rotate(rotation), color = Green, fontSize = 22.sp)
         }
     }

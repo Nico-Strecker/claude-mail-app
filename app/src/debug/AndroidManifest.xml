@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur im Debug-Build: füllt Beispieldaten für Screenshots ein -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".DemoActivity" android:exported="true" />
+    </application>
+</manifest>

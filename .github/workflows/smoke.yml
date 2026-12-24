@@ -2,7 +2,7 @@ name: Emulator-Test
 on:
   workflow_dispatch:
   push:
-    paths: ["app/src/main/**", "app/build.gradle.kts", "app/proguard-rules.pro", ".github/scripts/**", ".github/workflows/smoke.yml"]
+    paths: ["app/src/**", "app/build.gradle.kts", "app/proguard-rules.pro", ".github/scripts/**", ".github/workflows/smoke.yml"]
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - run: gradle :app:assembleRelease
+      - run: gradle :app:assembleRelease :app:assembleDebug
       - run: pip install pillow
       - name: KVM freischalten
         run: |
