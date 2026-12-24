@@ -136,6 +136,32 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private var loading: Job? = null
 
+    var loadingOlder by mutableStateOf(false); private set
+    /** Konten, bei denen schon alle Mails geladen sind. */
+    private var complete by mutableStateOf(setOf<String>())
+    val hasOlder get() = targets().any { it.email !in complete }
+
+    /** Beim Scrollen ans Ende: die nächsten älteren Mails holen. */
+    fun loadOlder() {
+        if (loadingOlder || loading?.isActive == true || !hasOlder) return
+        loadingOlder = true
+        loading = io(spinner = false) {
+            for (a in targets().filter { it.email !in complete }) {
+                val oldest = mails.filter { it.account == a.email }.minOfOrNull { it.uid } ?: continue
+                val older = try {
+                    net { MailClient.loadOlder(a, oldest, MailClient.PAGE) }
+                } catch (e: Exception) {
+                    error = "${a.email}: ${e.message}"
+                    continue
+                }
+                if (older.size < MailClient.PAGE) complete = complete + a.email
+                mails = (mails + older.filterNot { it.key in gone }).distinctBy { it.key }.sortedByDescending { it.date }
+            }
+            val snapshot = mails
+            net { store.cacheMails(snapshot) }
+        }.also { job -> job.invokeOnCompletion { loadingOlder = false } }
+    }
+
     fun refresh() {
         if (accounts.isEmpty() || loading?.isActive == true) return
         loading = io {
@@ -145,7 +171,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 accounts.map { a ->
                     async(Dispatchers.IO) {
                         val old = previous.filter { it.account == a.email }
-                        runCatching { MailClient.load(a, known = old.associate { it.uid to it.preview }) }
+                        runCatching { MailClient.load(a, limit = maxOf(MailClient.PAGE, old.size), known = old.associate { it.uid to it.preview }) }
                             .getOrElse { error = "${a.email}: ${it.message}"; old }
                     }
                 }.awaitAll().flatten()

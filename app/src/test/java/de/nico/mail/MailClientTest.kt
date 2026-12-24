@@ -72,6 +72,15 @@ class MailClientTest {
         assertEquals(1, MailClient.load(account, Mailbox.SENT).size)
     }
 
+    @Test fun olderMailsInPages() {
+        repeat(5) { MailClient.send(account, Outgoing("me@test.de", "", "", "n$it", "x", false, emptyList())) }
+        val newest = MailClient.load(account, limit = 2)
+        assertEquals(listOf("n3", "n4"), newest.map { it.subject })
+        val older = MailClient.loadOlder(account, newest.minOf { it.uid }, 2)
+        assertEquals(listOf("n1", "n2"), older.map { it.subject })
+        assertEquals(listOf("n0"), MailClient.loadOlder(account, older.minOf { it.uid }, 2).map { it.subject })
+    }
+
     @Test fun draftsAndTrashBySender() {
         MailClient.saveDraft(account, Outgoing("unfertig", "", "", "Entwurf", "…", false, emptyList()))
         assertEquals("Entwurf", MailClient.load(account, Mailbox.DRAFTS).single().subject)

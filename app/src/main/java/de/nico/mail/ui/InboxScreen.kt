@@ -136,7 +136,7 @@ private fun InboxTab(model: AppModel, other: Boolean) {
             }
         }
         PullToRefreshBox(model.busy, { model.refresh() }, Modifier.fillMaxSize()) {
-            MailList(model, visible) { if (!other) InfoBar(model, model.tab(false)) }
+            MailList(model, visible, onEnd = model::loadOlder) { if (!other) InfoBar(model, model.tab(false)) }
         }
     }
 }
@@ -215,7 +215,7 @@ fun FolderScreen(model: AppModel, name: String) {
         else Header(name, { model.back() }) {
             IconButton({ model.go(Screen.FolderEdit(name)) }) { Icon(Icons.Outlined.Edit, "Regeln bearbeiten") }
         }
-        MailList(model, list)
+        MailList(model, list, onEnd = model::loadOlder)
     }
 }
 

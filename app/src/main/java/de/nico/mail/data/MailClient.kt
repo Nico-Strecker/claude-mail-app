@@ -55,6 +55,7 @@ object MailClient {
     /** Nur für Tests gegen einen lokalen Testserver; in der App immer leer. */
     internal var testProps: Map<String, String> = emptyMap()
 
+    const val PAGE = 500
     private const val MAX_INLINE = 3_000_000
 
     private fun imapProps() = Properties().apply {
@@ -192,8 +193,17 @@ object MailClient {
         .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
         .replace(Regex("[ \\t\\u200c]+"), " ").replace(Regex("\\s*\\n\\s*"), "\n").trim()
 
+    /** Die nächsten [count] Mails im Posteingang, die älter als [beforeUid] sind. */
+    fun loadOlder(a: Account, beforeUid: Long, count: Int): List<Mail> =
+        withBox(a, Mailbox.INBOX, lane = true) { _, folder ->
+            if (beforeUid <= 1) return@withBox emptyList()
+            val messages = folder.getMessagesByUID(1, beforeUid - 1).filterNotNull().takeLast(count).toTypedArray()
+            folder.fetch(messages, profile())
+            messages.filterNot { it.isSet(Flags.Flag.DELETED) }.map { toMail(a, Mailbox.INBOX, folder, it, "") }
+        }
+
     /** [known] enthält schon geladene Vorschautexte, damit sie nicht erneut geholt werden. */
-    fun load(a: Account, box: Mailbox = Mailbox.INBOX, limit: Int = 300, known: Map<Long, String> = emptyMap()): List<Mail> =
+    fun load(a: Account, box: Mailbox = Mailbox.INBOX, limit: Int = PAGE, known: Map<Long, String> = emptyMap()): List<Mail> =
         withBox(a, box, lane = true) { _, folder ->
             val count = folder.messageCount
             if (count == 0) return@withBox emptyList()

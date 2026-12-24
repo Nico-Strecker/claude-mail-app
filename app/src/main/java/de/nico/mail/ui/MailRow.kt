@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.outlined.MarkEmailRead
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -152,12 +155,31 @@ fun MailRow(model: AppModel, mail: Mail, swipeable: Boolean, modifier: Modifier 
 }
 
 @Composable
-fun MailList(model: AppModel, mails: List<Mail>, swipeable: Boolean = true, header: @Composable () -> Unit = {}) {
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
+fun MailList(
+    model: AppModel, mails: List<Mail>, swipeable: Boolean = true,
+    onEnd: (() -> Unit)? = null, header: @Composable () -> Unit = {},
+) {
+    val state = rememberLazyListState()
+    if (onEnd != null) {
+        val nearEnd by remember {
+            derivedStateOf {
+                val info = state.layoutInfo
+                (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 10
+            }
+        }
+        // Erneut prüfen, sobald ein Nachladen fertig ist: ein Filter kann alles Neue verschlucken
+        LaunchedEffect(nearEnd, model.loadingOlder, model.busy) {
+            if (nearEnd) onEnd()
+        }
+    }
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth(), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
         item(key = "header", contentType = "header") { header() }
         items(mails.size, key = { mails[it].key }, contentType = { "mail" }) {
             MailRow(model, mails[it], swipeable, Modifier.animateItem())
         }
-        if (mails.isEmpty() && !model.busy) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
+        if (mails.isEmpty() && !model.busy && !model.loadingOlder) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
+        if (onEnd != null && model.loadingOlder) item(key = "older") {
+            Text("Lade ältere Mails …", Modifier.padding(24.dp), color = Grey)
+        }
     }
 }
