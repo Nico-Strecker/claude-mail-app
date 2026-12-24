@@ -6,39 +6,15 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class Account(
-    val email: String,
-    val password: String,
-    val imapHost: String,
-    val imapPort: Int,
-    val smtpHost: String,
-    val smtpPort: Int,
-)
-
-/** Virtueller Ordner: die Mail bleibt im Postfach, die Zuordnung gibt es nur in der App. */
-data class Folder(val name: String, val match: String, val hide: Boolean) {
-    fun matches(m: Mail): Boolean = match.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        .any { m.from.contains(it, true) || m.fromAddress.contains(it, true) || m.subject.contains(it, true) }
-}
-
-enum class SwipeAction(val label: String) { READ("Gelesen"), TRASH("Papierkorb"), ARCHIVE("Archiv") }
-
-data class Settings(
-    val days: Int = 7,
-    val swipeRight: SwipeAction = SwipeAction.READ,
-    val swipeLeft: SwipeAction = SwipeAction.TRASH,
-    val shake: Boolean = false,
-    val footer: String = "",
-)
-
 /** AES-GCM mit einem Schlüssel, der den Android-Keystore nie verlässt. */
-private object Vault {
+object Vault {
     private const val ALIAS = "mail-secrets"
 
     private fun key(): SecretKey {
@@ -67,13 +43,12 @@ private object Vault {
     }
 }
 
-class Store(context: Context) {
+private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
+
+class Store(private val context: Context) {
     private val prefs = context.getSharedPreferences("mail", Context.MODE_PRIVATE)
 
-    private fun array(key: String): List<JSONObject> {
-        val a = JSONArray(prefs.getString(key, "[]"))
-        return List(a.length()) { a.getJSONObject(it) }
-    }
+    private fun array(key: String) = JSONArray(prefs.getString(key, "[]")).objects()
 
     fun accounts(): List<Account> = array("accounts").mapNotNull { o ->
         runCatching {
@@ -97,26 +72,48 @@ class Store(context: Context) {
         prefs.edit().putString("accounts", a.toString()).apply()
     }
 
-    fun folders(): List<Folder> =
-        array("folders").map { Folder(it.getString("name"), it.getString("match"), it.getBoolean("hide")) }
+    fun folders(): List<Folder> = prefs.getString("folders", null)?.let { Config.folders(JSONArray(it)) } ?: emptyList()
+    fun saveFolders(list: List<Folder>) = prefs.edit().putString("folders", Config.json(list).toString()).apply()
 
-    fun saveFolders(list: List<Folder>) {
+    fun settings(): Settings = prefs.getString("settings", null)?.let { Config.settings(JSONObject(it)) } ?: Settings()
+    fun saveSettings(s: Settings) = prefs.edit().putString("settings", Config.json(s).toString()).apply()
+
+    /** Zeitpunkt der letzten lokalen Konfigurationsänderung, für den Sync. */
+    var configChanged: Long
+        get() = prefs.getLong("configChanged", 0)
+        set(v) = prefs.edit().putLong("configChanged", v).apply()
+
+    var syncEnabled: Boolean
+        get() = prefs.getBoolean("sync", false)
+        set(v) = prefs.edit().putBoolean("sync", v).apply()
+
+    var notifiedUntil: Long
+        get() = prefs.getLong("notifiedUntil", 0)
+        set(v) = prefs.edit().putLong("notifiedUntil", v).apply()
+
+    private val cacheFile get() = File(context.filesDir, "mails.bin")
+
+    /** Offline-Cache der Posteingänge, verschlüsselt. */
+    fun cachedMails(): List<Mail> = runCatching {
+        JSONArray(Vault.decrypt(cacheFile.readText())).objects().map {
+            Mail(
+                it.getString("account"), it.getLong("uid"), it.getString("from"), it.getString("address"),
+                it.getString("subject"), it.getLong("date"), it.getBoolean("unread"), it.getBoolean("bulk"),
+                it.getBoolean("attachment"), it.getString("preview"),
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun cacheMails(mails: List<Mail>) {
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("name", it.name).put("match", it.match).put("hide", it.hide)) }
-        prefs.edit().putString("folders", a.toString()).apply()
-    }
-
-    fun settings() = Settings(
-        days = prefs.getInt("days", 7),
-        swipeRight = SwipeAction.valueOf(prefs.getString("swipeRight", "READ")!!),
-        swipeLeft = SwipeAction.valueOf(prefs.getString("swipeLeft", "TRASH")!!),
-        shake = prefs.getBoolean("shake", false),
-        footer = prefs.getString("footer", "")!!,
-    )
-
-    fun saveSettings(s: Settings) {
-        prefs.edit().putInt("days", s.days).putString("swipeRight", s.swipeRight.name)
-            .putString("swipeLeft", s.swipeLeft.name).putBoolean("shake", s.shake)
-            .putString("footer", s.footer).apply()
+        mails.forEach {
+            a.put(
+                JSONObject().put("account", it.account).put("uid", it.uid).put("from", it.from)
+                    .put("address", it.fromAddress).put("subject", it.subject).put("date", it.date)
+                    .put("unread", it.unread).put("bulk", it.bulk).put("attachment", it.hasAttachment)
+                    .put("preview", it.preview)
+            )
+        }
+        runCatching { cacheFile.writeText(Vault.encrypt(a.toString())) }
     }
 }

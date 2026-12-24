@@ -64,7 +64,7 @@ fun WelcomeScreen(model: AppModel) = Box(Modifier.fillMaxSize()) {
         Text("Willkommen.", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = White)
         Text("Deine Mail, so wie du sie willst.", fontSize = 17.sp, color = Grey)
         Spacer(Modifier.weight(1f))
-        Button({ model.screen = Screen.Setup }, Modifier.fillMaxWidth().height(58.dp)) { Text("Los geht’s") }
+        Button({ model.go(Screen.Setup) }, Modifier.fillMaxWidth().height(58.dp)) { Text("Los geht’s") }
         Text(
             "Passwörter werden mit dem Android-Keystore verschlüsselt.",
             Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp), fontSize = 12.sp, color = Grey,
@@ -76,7 +76,7 @@ private data class Provider(val name: String, val imap: String, val smtp: String
 
 private val providers = listOf(
     Provider("Gmail", "imap.gmail.com", "smtp.gmail.com", 465,
-        "Gmail braucht ein App-Passwort (Google-Konto > Sicherheit, 2-Faktor nötig). Die Google-Anmeldung kommt später."),
+        "Gmail braucht ein App-Passwort: myaccount.google.com/apppasswords (2-Faktor-Anmeldung nötig)."),
     Provider("GMX", "imap.gmx.net", "mail.gmx.net", 587, "IMAP zuerst in den GMX-Einstellungen im Browser aktivieren."),
     Provider("Web.de", "imap.web.de", "smtp.web.de", 587, "IMAP zuerst in den Web.de-Einstellungen im Browser aktivieren."),
     Provider("Eigener Server", "", "", 465, "Nur verschlüsselt: IMAP über SSL, SMTP über SSL (465) oder STARTTLS (587)."),
@@ -107,17 +107,17 @@ fun SetupScreen(model: AppModel) {
             }
         }
         Text(p.hint, color = Grey, fontSize = 13.sp)
-        Field("E-Mail-Adresse", email, KeyboardType.Email) { email = it }
+        Input("E-Mail-Adresse", email, type = KeyboardType.Email) { email = it }
         OutlinedTextField(
             password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Passwort") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
         if (custom) {
-            Field("IMAP-Server", imap, KeyboardType.Uri) { imap = it }
-            Field("IMAP-Port", imapPort, KeyboardType.Number) { imapPort = it }
-            Field("SMTP-Server", smtp, KeyboardType.Uri) { smtp = it }
-            Field("SMTP-Port", smtpPort, KeyboardType.Number) { smtpPort = it }
+            Input("IMAP-Server", imap, type = KeyboardType.Uri) { imap = it }
+            Input("IMAP-Port", imapPort, type = KeyboardType.Number) { imapPort = it }
+            Input("SMTP-Server", smtp, type = KeyboardType.Uri) { smtp = it }
+            Input("SMTP-Port", smtpPort, type = KeyboardType.Number) { smtpPort = it }
         }
         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         val ready = email.contains('@') && password.isNotEmpty() && (!custom || (imap.isNotBlank() && smtp.isNotBlank()))
@@ -136,13 +136,6 @@ fun SetupScreen(model: AppModel) {
             },
             Modifier.fillMaxWidth().height(54.dp), enabled = ready && !model.busy,
         ) { Text("Verbinden") }
-        TextButton({ model.screen = if (model.accounts.isEmpty()) Screen.Welcome else Screen.Inbox }) { Text("Zurück") }
+        TextButton({ model.back() }) { Text("Zurück") }
     }
 }
-
-@Composable
-fun Field(label: String, value: String, type: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) =
-    OutlinedTextField(
-        value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = type),
-    )

@@ -2,52 +2,59 @@ package de.nico.mail
 
 import com.sun.mail.imap.IMAPFolder
 import com.sun.mail.imap.IMAPStore
+import java.io.ByteArrayOutputStream
 import java.util.Date
 import java.util.Properties
-import javax.mail.Authenticator
+import javax.activation.DataHandler
 import javax.mail.FetchProfile
 import javax.mail.Flags
 import javax.mail.Folder as ImapBox
 import javax.mail.Message
 import javax.mail.Multipart
 import javax.mail.Part
-import javax.mail.PasswordAuthentication
 import javax.mail.Session
 import javax.mail.UIDFolder
 import javax.mail.internet.InternetAddress
+import javax.mail.internet.MimeBodyPart
 import javax.mail.internet.MimeMessage
+import javax.mail.internet.MimeMultipart
 import javax.mail.internet.MimeUtility
+import javax.mail.search.BodyTerm
+import javax.mail.search.FromStringTerm
+import javax.mail.search.OrTerm
+import javax.mail.search.SubjectTerm
+import javax.mail.util.ByteArrayDataSource
 
-data class Mail(
-    val account: String,
-    val uid: Long,
-    val from: String,
-    val fromAddress: String,
+data class Attachment(val index: Int, val name: String, val type: String, val size: Int)
+
+data class Body(
+    val text: String,
+    val html: String?,
+    val attachments: List<Attachment>,
+    val unsubscribe: String?,
+    val oneClick: Boolean,
+    val to: String,
+)
+
+class OutFile(val name: String, val type: String, val bytes: ByteArray, val inline: Boolean)
+
+data class Outgoing(
+    val to: String,
+    val cc: String,
+    val bcc: String,
     val subject: String,
-    val date: Long,
-    val unread: Boolean,
-    val bulk: Boolean,
-) {
-    val category: String
-        get() {
-            val a = fromAddress.lowercase()
-            val social = listOf("facebook", "instagram", "linkedin", "twitter", "x.com", "tiktok", "reddit", "discord", "xing")
-            val domain = a.substringAfter('@')
-            return when {
-                social.any { domain == it || domain.startsWith("$it.") || domain.contains(".$it.") } -> "Social"
-                a.startsWith("newsletter") || a.startsWith("news@") -> "Newsletter"
-                bulk -> "Werbung"
-                a.startsWith("noreply") || a.startsWith("no-reply") || a.startsWith("notification") -> "Updates"
-                else -> ""
-            }
-        }
-    val relevant get() = category.isEmpty()
-}
-
-data class Body(val text: String, val html: String?, val attachments: List<String>)
+    val text: String,
+    val markdown: Boolean,
+    val files: List<OutFile>,
+)
 
 /** IMAP/SMTP, immer verschlüsselt und mit Prüfung des Servernamens. */
 object MailClient {
+    /** Nur für Tests gegen einen lokalen Testserver; in der App immer leer. */
+    internal var testProps: Map<String, String> = emptyMap()
+
+    private const val MAX_INLINE = 3_000_000
+
     private fun imapProps() = Properties().apply {
         put("mail.store.protocol", "imaps")
         put("mail.imaps.ssl.enable", "true")
@@ -55,6 +62,7 @@ object MailClient {
         put("mail.imaps.connectiontimeout", "15000")
         put("mail.imaps.timeout", "30000")
         put("mail.imaps.peek", "true")
+        putAll(testProps)
     }
 
     private fun <T> withStore(a: Account, block: (IMAPStore) -> T): T {
@@ -67,123 +75,297 @@ object MailClient {
         }
     }
 
-    private fun <T> withInbox(a: Account, block: (IMAPStore, IMAPFolder) -> T): T = withStore(a) { store ->
-        val inbox = store.getFolder("INBOX") as IMAPFolder
-        inbox.open(ImapBox.READ_WRITE)
+    private val attributes = mapOf(
+        Box.DRAFTS to "\\Drafts", Box.SENT to "\\Sent", Box.ARCHIVE to "\\Archive",
+        Box.TRASH to "\\Trash", Box.SPAM to "\\Junk",
+    )
+    private val names = mapOf(
+        Box.DRAFTS to listOf("drafts", "entwürfe", "entwurf"),
+        Box.SENT to listOf("sent", "gesendet", "sent items", "sent messages"),
+        Box.ARCHIVE to listOf("archive", "archiv", "all mail", "alle nachrichten"),
+        Box.TRASH to listOf("trash", "papierkorb", "gelöscht", "deleted", "deleted items"),
+        Box.SPAM to listOf("spam", "junk", "spamverdacht", "junk e-mail"),
+    )
+
+    private fun find(store: IMAPStore, box: Box): IMAPFolder? {
+        if (box == Box.INBOX) return store.getFolder("INBOX") as IMAPFolder
+        val all = store.defaultFolder.list("*").map { it as IMAPFolder }
+        fun attr(name: String) = all.firstOrNull { f -> f.attributes.any { it.equals(name, true) } }
+        return attr(attributes.getValue(box))
+            ?: (if (box == Box.ARCHIVE) attr("\\All") else null)
+            ?: all.firstOrNull { it.name.lowercase() in names.getValue(box) }
+    }
+
+    private fun <T> withBox(a: Account, box: Box, block: (IMAPStore, IMAPFolder) -> T): T = withStore(a) { store ->
+        val folder = find(store, box) ?: error("Ordner „${box.label}“ gibt es auf dem Server nicht")
+        folder.open(ImapBox.READ_WRITE)
         try {
-            block(store, inbox)
+            block(store, folder)
         } finally {
             // false: nie nebenbei als gelöscht markierte Mails endgültig entfernen
-            runCatching { inbox.close(false) }
+            runCatching { folder.close(false) }
         }
     }
 
-    fun check(a: Account) = withInbox(a) { _, _ -> }
+    fun check(a: Account) = withBox(a, Box.INBOX) { _, _ -> }
 
-    fun load(a: Account, limit: Int = 200): List<Mail> = withInbox(a) { _, inbox ->
-        val count = inbox.messageCount
-        if (count == 0) return@withInbox emptyList()
-        val messages = inbox.getMessages(maxOf(1, count - limit + 1), count)
-        inbox.fetch(messages, FetchProfile().apply {
-            add(FetchProfile.Item.ENVELOPE)
-            add(FetchProfile.Item.FLAGS)
-            add(UIDFolder.FetchProfileItem.UID)
-            add("List-Unsubscribe")
-            add("Precedence")
-        })
-        messages.filterNot { it.isSet(Flags.Flag.DELETED) }.map { m ->
-            val sender = m.from?.firstOrNull() as? InternetAddress
-            Mail(
-                account = a.email,
-                uid = inbox.getUID(m),
-                from = sender?.personal ?: sender?.address ?: "Unbekannt",
-                fromAddress = sender?.address ?: "",
-                subject = m.subject ?: "(kein Betreff)",
-                date = (m.receivedDate ?: m.sentDate ?: Date(0)).time,
-                unread = !m.isSet(Flags.Flag.SEEN),
-                bulk = m.getHeader("List-Unsubscribe") != null ||
-                    m.getHeader("Precedence")?.any { it.equals("bulk", true) } == true,
-            )
+    private fun profile() = FetchProfile().apply {
+        add(FetchProfile.Item.ENVELOPE)
+        add(FetchProfile.Item.FLAGS)
+        add(FetchProfile.Item.CONTENT_INFO)
+        add(UIDFolder.FetchProfileItem.UID)
+        add("List-Unsubscribe")
+        add("Precedence")
+    }
+
+    private fun hasAttachment(p: Part, depth: Int = 0): Boolean = runCatching {
+        when {
+            depth > 6 -> false
+            Part.ATTACHMENT.equals(p.disposition, true) -> true
+            p.isMimeType("multipart/*") -> (p.content as Multipart).let { mp -> (0 until mp.count).any { hasAttachment(mp.getBodyPart(it), depth + 1) } }
+            else -> false
+        }
+    }.getOrDefault(false)
+
+    private fun toMail(a: Account, box: Box, folder: IMAPFolder, m: Message, preview: String): Mail {
+        // Bei Gesendet/Entwürfen ist der Empfänger die interessante Person
+        val own = box == Box.SENT || box == Box.DRAFTS
+        val addresses = if (own) m.getRecipients(Message.RecipientType.TO) else m.from
+        val who = addresses?.firstOrNull() as? InternetAddress
+        return Mail(
+            account = a.email,
+            uid = folder.getUID(m),
+            from = who?.personal ?: who?.address ?: "Unbekannt",
+            fromAddress = who?.address ?: "",
+            subject = m.subject ?: "(kein Betreff)",
+            date = (m.receivedDate ?: m.sentDate ?: Date(0)).time,
+            unread = !m.isSet(Flags.Flag.SEEN),
+            bulk = m.getHeader("List-Unsubscribe") != null ||
+                m.getHeader("Precedence")?.any { it.equals("bulk", true) } == true,
+            hasAttachment = m.isMimeType("multipart/mixed") && hasAttachment(m),
+            preview = preview,
+            box = box,
+        )
+    }
+
+    private fun firstText(p: Part, depth: Int = 0): String? {
+        if (depth > 6 || Part.ATTACHMENT.equals(p.disposition, true)) return null
+        if (p.isMimeType("text/plain")) return if (p.size < 200_000) p.content.toString() else null
+        if (p.isMimeType("text/html")) return if (p.size < 400_000) stripHtml(p.content.toString()) else null
+        if (p.isMimeType("multipart/*")) {
+            val mp = p.content as Multipart
+            for (i in 0 until mp.count) firstText(mp.getBodyPart(i), depth + 1)?.let { if (it.isNotBlank()) return it }
+        }
+        return null
+    }
+
+    fun stripHtml(html: String) = html
+        .replace(Regex("(?is)<(style|script|head)[^>]*>.*?</\\1>"), " ")
+        .replace(Regex("(?i)<br\\s*/?>|</p>|</div>|</tr>"), "\n")
+        .replace(Regex("<[^>]*>"), " ")
+        .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+        .replace(Regex("[ \\t\\u200c]+"), " ").replace(Regex("\\s*\\n\\s*"), "\n").trim()
+
+    /** [known] enthält schon geladene Vorschautexte, damit sie nicht erneut geholt werden. */
+    fun load(a: Account, box: Box = Box.INBOX, limit: Int = 300, known: Map<Long, String> = emptyMap()): List<Mail> =
+        withBox(a, box) { _, folder ->
+            val count = folder.messageCount
+            if (count == 0) return@withBox emptyList()
+            val messages = folder.getMessages(maxOf(1, count - limit + 1), count)
+            folder.fetch(messages, profile())
+            val newest = messages.takeLast(40).toSet()
+            messages.filterNot { it.isSet(Flags.Flag.DELETED) }.map { m ->
+                val uid = folder.getUID(m)
+                val preview = known[uid]?.takeIf { it.isNotEmpty() }
+                    ?: if (m in newest) {
+                        runCatching { firstText(m)?.replace(Regex("\\s+"), " ")?.trim()?.take(400) }.getOrNull() ?: ""
+                    } else ""
+                toMail(a, box, folder, m, preview)
+            }
+        }
+
+    /** Serverseitige Suche in Posteingang, Archiv und Gesendet (auch im Text). */
+    fun search(a: Account, query: String): List<Mail> = withStore(a) { store ->
+        val term = OrTerm(arrayOf(FromStringTerm(query), SubjectTerm(query), BodyTerm(query)))
+        listOf(Box.INBOX, Box.ARCHIVE, Box.SENT).flatMap { box ->
+            val folder = find(store, box) ?: return@flatMap emptyList<Mail>()
+            folder.open(ImapBox.READ_ONLY)
+            try {
+                val hits = folder.search(term).takeLast(100).toTypedArray()
+                folder.fetch(hits, profile())
+                hits.map { toMail(a, box, folder, it, "") }
+            } finally {
+                runCatching { folder.close(false) }
+            }
         }
     }
 
-    fun body(a: Account, uid: Long): Body = withInbox(a) { _, inbox ->
-        val m = inbox.getMessageByUID(uid) ?: error("Mail nicht mehr vorhanden")
+    private fun leaves(p: Part, out: MutableList<Part>, depth: Int = 0) {
+        if (depth > 8) return
+        if (p.isMimeType("multipart/*") && !Part.ATTACHMENT.equals(p.disposition, true)) {
+            val mp = p.content as Multipart
+            for (i in 0 until mp.count) leaves(mp.getBodyPart(i), out, depth + 1)
+        } else out += p
+    }
+
+    private fun isAttachment(p: Part) = Part.ATTACHMENT.equals(p.disposition, true) ||
+        !(p.isMimeType("text/plain") || p.isMimeType("text/html"))
+
+    private fun bytes(p: Part): ByteArray = ByteArrayOutputStream().also { out -> p.inputStream.use { it.copyTo(out) } }.toByteArray()
+
+    private fun fileName(p: Part) = p.fileName?.let { runCatching { MimeUtility.decodeText(it) }.getOrDefault(it) }
+
+    fun body(a: Account, box: Box, uid: Long, markRead: Boolean = true): Body = withBox(a, box) { _, folder ->
+        val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
+        val parts = mutableListOf<Part>().also { leaves(m, it) }
         var text = ""
         var html: String? = null
-        val files = mutableListOf<String>()
-        fun walk(p: Part, depth: Int) {
-            if (depth > 8) return
-            val name = p.fileName
-            if (Part.ATTACHMENT.equals(p.disposition, true) || (name != null && !p.isMimeType("text/*"))) {
-                files += name?.let { MimeUtility.decodeText(it) } ?: "Anhang"
-            } else if (p.isMimeType("text/plain")) {
-                text += p.content.toString()
-            } else if (p.isMimeType("text/html")) {
-                html = (html ?: "") + p.content.toString()
-            } else if (p.isMimeType("multipart/*")) {
-                val mp = p.content as Multipart
-                for (i in 0 until mp.count) walk(mp.getBodyPart(i), depth + 1)
+        val inline = mutableMapOf<String, String>()
+        val files = mutableListOf<Attachment>()
+        parts.forEachIndexed { i, p ->
+            val cid = (p as? MimeBodyPart)?.contentID?.trim('<', '>')
+            when {
+                !isAttachment(p) && p.isMimeType("text/plain") -> text += p.content.toString()
+                !isAttachment(p) -> html = (html ?: "") + p.content.toString()
+                cid != null && p.isMimeType("image/*") && p.size < MAX_INLINE -> {
+                    val type = p.contentType.substringBefore(';').trim().lowercase()
+                    if (type.matches(Regex("image/[a-z0-9.+-]+"))) {
+                        inline[cid] = "data:$type;base64," + java.util.Base64.getEncoder().encodeToString(bytes(p))
+                    }
+                    if (Part.ATTACHMENT.equals(p.disposition, true)) files += attachment(i, p)
+                }
+                else -> files += attachment(i, p)
             }
         }
-        walk(m, 0)
-        inbox.setFlags(arrayOf(m), Flags(Flags.Flag.SEEN), true)
-        Body(text, html, files)
+        inline.forEach { (cid, data) -> html = html?.replace("cid:$cid", data) }
+        if (markRead) folder.setFlags(arrayOf<Message>(m), Flags(Flags.Flag.SEEN), true)
+        Body(
+            text, html, files,
+            m.getHeader("List-Unsubscribe", " "),
+            m.getHeader("List-Unsubscribe-Post", " ")?.contains("One-Click", true) == true,
+            m.getRecipients(Message.RecipientType.TO)?.joinToString { (it as InternetAddress).address } ?: "",
+        )
     }
 
-    fun setRead(a: Account, uid: Long, read: Boolean) = withInbox(a) { _, inbox ->
-        inbox.getMessageByUID(uid)?.setFlag(Flags.Flag.SEEN, read)
+    private fun attachment(i: Int, p: Part) =
+        Attachment(i, fileName(p) ?: "Anhang", p.contentType.substringBefore(';').trim().lowercase(), maxOf(0, p.size))
+
+    fun attachmentBytes(a: Account, box: Box, uid: Long, index: Int): ByteArray = withBox(a, box) { _, folder ->
+        val m = folder.getMessageByUID(uid) ?: error("Mail nicht mehr vorhanden")
+        val parts = mutableListOf<Part>().also { leaves(m, it) }
+        bytes(parts[index])
     }
 
-    /** Verschiebt in den Papierkorb oder ins Archiv des Anbieters. */
-    fun move(a: Account, uid: Long, action: SwipeAction) = withInbox(a) { store, inbox ->
-        val m = inbox.getMessageByUID(uid) ?: return@withInbox
-        val (attribute, names) = if (action == SwipeAction.TRASH) {
-            "\\Trash" to listOf("trash", "papierkorb", "gelöscht", "deleted", "deleted items")
-        } else {
-            "\\Archive" to listOf("archive", "archiv", "all mail", "alle nachrichten")
-        }
-        val all = store.defaultFolder.list("*").map { it as IMAPFolder }
-        val target = all.firstOrNull { f -> f.attributes.any { it.equals(attribute, true) } }
-            ?: all.firstOrNull { f -> action == SwipeAction.ARCHIVE && f.attributes.any { it.equals("\\All", true) } }
-            ?: all.firstOrNull { it.name.lowercase() in names }
-            ?: error("Kein Ordner für ${action.label} auf dem Server gefunden")
-        val messages: Array<Message> = arrayOf(m)
+    private fun messages(folder: IMAPFolder, uids: List<Long>): Array<Message> =
+        folder.getMessagesByUID(uids.toLongArray()).filterNotNull().toTypedArray()
+
+    fun setRead(a: Account, box: Box, uids: List<Long>, read: Boolean) = withBox(a, box) { _, folder ->
+        folder.setFlags(messages(folder, uids), Flags(Flags.Flag.SEEN), read)
+    }
+
+    private fun moveMessages(store: IMAPStore, from: IMAPFolder, list: Array<Message>, target: IMAPFolder) {
+        if (list.isEmpty()) return
         if (store.hasCapability("MOVE")) {
-            inbox.moveMessages(messages, target)
+            from.moveMessages(list, target)
         } else {
-            inbox.copyMessages(messages, target)
-            m.setFlag(Flags.Flag.DELETED, true)
-            if (store.hasCapability("UIDPLUS")) inbox.expunge(messages)
+            from.copyMessages(list, target)
+            from.setFlags(list, Flags(Flags.Flag.DELETED), true)
+            if (store.hasCapability("UIDPLUS")) from.expunge(list)
         }
     }
 
-    fun send(a: Account, to: String, subject: String, text: String) {
-        val props = Properties().apply {
-            put("mail.smtp.auth", "true")
-            put("mail.smtp.ssl.checkserveridentity", "true")
-            put("mail.smtp.connectiontimeout", "15000")
-            put("mail.smtp.timeout", "30000")
-            if (a.smtpPort == 465) {
-                put("mail.smtp.ssl.enable", "true")
-            } else {
-                put("mail.smtp.starttls.enable", "true")
-                put("mail.smtp.starttls.required", "true")
+    fun move(a: Account, box: Box, uids: List<Long>, to: Box) = withBox(a, box) { store, folder ->
+        val target = find(store, to) ?: error("Ordner „${to.label}“ gibt es auf dem Server nicht")
+        moveMessages(store, folder, messages(folder, uids), target)
+    }
+
+    /** Alle Mails eines Absenders aus dem Posteingang in den Papierkorb. */
+    fun trashFrom(a: Account, address: String) = withBox(a, Box.INBOX) { store, folder ->
+        val target = find(store, Box.TRASH) ?: error("Kein Papierkorb auf dem Server gefunden")
+        val hits = folder.search(FromStringTerm(address)).filter {
+            (it.from?.firstOrNull() as? InternetAddress)?.address.equals(address, true)
+        }.toTypedArray<Message>()
+        moveMessages(store, folder, hits, target)
+    }
+
+    private fun session(a: Account) = Session.getInstance(Properties().apply {
+        put("mail.smtp.auth", "true")
+        put("mail.smtp.ssl.checkserveridentity", "true")
+        put("mail.smtp.connectiontimeout", "15000")
+        put("mail.smtp.timeout", "60000")
+        if (a.smtpPort == 465) {
+            put("mail.smtp.ssl.enable", "true")
+        } else {
+            put("mail.smtp.starttls.enable", "true")
+            put("mail.smtp.starttls.required", "true")
+        }
+        putAll(testProps)
+    })
+
+    fun compose(a: Account, o: Outgoing, strict: Boolean = true): MimeMessage = MimeMessage(session(a)).apply {
+        setFrom(InternetAddress(a.email))
+        fun recipients(type: Message.RecipientType, list: String) {
+            if (list.isNotBlank()) {
+                runCatching { setRecipients(type, InternetAddress.parse(list, strict)) }.onFailure { if (strict) throw it }
             }
         }
-        val session = Session.getInstance(props, object : Authenticator() {
-            override fun getPasswordAuthentication() = PasswordAuthentication(a.email, a.password)
-        })
-        val message = MimeMessage(session).apply {
-            setFrom(InternetAddress(a.email))
-            setRecipients(Message.RecipientType.TO, InternetAddress.parse(to, true))
-            setSubject(subject, "UTF-8")
-            setText(text, "UTF-8")
-            sentDate = Date()
+        recipients(Message.RecipientType.TO, o.to)
+        recipients(Message.RecipientType.CC, o.cc)
+        recipients(Message.RecipientType.BCC, o.bcc)
+        setSubject(o.subject, "UTF-8")
+        sentDate = Date()
+
+        val inline = o.files.filter { it.inline }
+        val attached = o.files.filterNot { it.inline }
+        val ids = inline.mapIndexed { i, f -> f.name to "bild$i.${System.currentTimeMillis()}@mail" }.toMap()
+        val plain = MimeBodyPart().apply { setText(o.text, "UTF-8") }
+        val content: MimeMultipart? = if (o.markdown || inline.isNotEmpty()) {
+            val html = MimeBodyPart().apply { setText(Markdown.html(o.text, o.markdown, ids), "UTF-8", "html") }
+            val rich = if (inline.isEmpty()) html else wrap(MimeMultipart("related").apply {
+                addBodyPart(html)
+                inline.forEach { f ->
+                    addBodyPart(filePart(f).apply { contentID = "<${ids[f.name]}>"; disposition = Part.INLINE })
+                }
+            })
+            MimeMultipart("alternative").apply { addBodyPart(plain); addBodyPart(rich) }
+        } else null
+
+        if (attached.isEmpty()) {
+            if (content != null) setContent(content) else setText(o.text, "UTF-8")
+        } else {
+            setContent(MimeMultipart("mixed").apply {
+                addBodyPart(if (content != null) wrap(content) else plain)
+                attached.forEach { addBodyPart(filePart(it).apply { disposition = Part.ATTACHMENT }) }
+            })
         }
-        session.getTransport("smtp").use { t ->
+        saveChanges()
+    }
+
+    private fun wrap(mp: MimeMultipart) = MimeBodyPart().apply { setContent(mp) }
+
+    private fun filePart(f: OutFile) = MimeBodyPart().apply {
+        dataHandler = DataHandler(ByteArrayDataSource(f.bytes, f.type))
+        fileName = MimeUtility.encodeText(f.name, "UTF-8", null)
+    }
+
+    private fun append(a: Account, box: Box, m: MimeMessage, flag: Flags.Flag) = withStore(a) { store ->
+        val folder = find(store, box) ?: return@withStore
+        m.setFlag(flag, true)
+        folder.appendMessages(arrayOf<Message>(m))
+    }
+
+    fun send(a: Account, o: Outgoing) {
+        val s = session(a)
+        val message = compose(a, o)
+        s.getTransport("smtp").use { t ->
             t.connect(a.smtpHost, a.smtpPort, a.email, a.password)
             t.sendMessage(message, message.allRecipients)
         }
+        // Gmail legt Gesendetes selbst ab
+        if (!a.smtpHost.endsWith("gmail.com")) {
+            runCatching { message.setRecipients(Message.RecipientType.BCC, null as String?); append(a, Box.SENT, message, Flags.Flag.SEEN) }
+        }
     }
+
+    fun saveDraft(a: Account, o: Outgoing) = append(a, Box.DRAFTS, compose(a, o, strict = false), Flags.Flag.DRAFT)
 }

@@ -1,0 +1,231 @@
+package de.nico.mail
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.CalendarContract
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.app.NotificationCompat
+import androidx.core.content.FileProvider
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.URL
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.HttpsURLConnection
+
+const val MAX_ATTACHMENTS = 20_000_000
+
+fun readFile(context: Context, uri: Uri, inline: Boolean): OutFile {
+    var name = "datei"
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) name = it.getString(0) ?: name
+    }
+    val out = ByteArrayOutputStream()
+    context.contentResolver.openInputStream(uri)!!.use { input ->
+        val buffer = ByteArray(65536)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            require(out.size() <= MAX_ATTACHMENTS) { "Datei ist größer als 20 MB" }
+        }
+    }
+    return OutFile(safeName(name), context.contentResolver.getType(uri) ?: "application/octet-stream", out.toByteArray(), inline)
+}
+
+/** Öffnet einen Anhang über den FileProvider; die Datei liegt nur im Cache der App. */
+fun openAttachment(context: Context, attachment: Attachment, bytes: ByteArray) {
+    val dir = File(context.cacheDir, "attachments").apply { deleteRecursively(); mkdirs() }
+    val file = File(dir, safeName(attachment.name)).apply { writeBytes(bytes) }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: attachment.type
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(intent, attachment.name))
+}
+
+fun saveToDownloads(context: Context, name: String, type: String, bytes: ByteArray) {
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        val values = android.content.ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, safeName(name))
+            put(MediaStore.Downloads.MIME_TYPE, type)
+        }
+        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Speichern nicht möglich")
+        context.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+    } else {
+        val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: error("Kein Speicher")
+        File(dir, safeName(name)).writeBytes(bytes)
+    }
+}
+
+data class Event(val id: Long, val title: String, val begin: Long, val end: Long, val allDay: Boolean, val calendar: String)
+
+object Calendars {
+    fun allowed(context: Context) =
+        context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+    fun upcoming(context: Context, days: Int = 60): List<Event> {
+        if (!allowed(context)) return emptyList()
+        val now = System.currentTimeMillis()
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+            ContentUris.appendId(it, now)
+            ContentUris.appendId(it, now + days * 86_400_000L)
+        }.build()
+        val columns = arrayOf(
+            CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
+        )
+        val result = mutableListOf<Event>()
+        context.contentResolver.query(uri, columns, "${CalendarContract.Instances.VISIBLE} = 1", null, "${CalendarContract.Instances.BEGIN} ASC")?.use {
+            while (it.moveToNext() && result.size < 200) {
+                result += Event(it.getLong(0), it.getString(1) ?: "(ohne Titel)", it.getLong(2), it.getLong(3), it.getInt(4) == 1, it.getString(5) ?: "")
+            }
+        }
+        return result
+    }
+
+    /** Die Kalender-App zeigt den ausgefüllten Termin, gespeichert wird erst dort. */
+    fun add(context: Context, title: String, description: String = "", begin: Long? = null) {
+        val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+            .putExtra(CalendarContract.Events.TITLE, title)
+            .putExtra(CalendarContract.Events.DESCRIPTION, description)
+        if (begin != null) intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+        context.startActivity(intent)
+    }
+
+    fun open(context: Context, id: Long) {
+        context.startActivity(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id)))
+    }
+}
+
+/** Absender-Logos direkt von der Webseite des Absenders (nur https). */
+object Logos {
+    private val free = setOf("gmail.com", "googlemail.com", "gmx.de", "gmx.net", "web.de", "outlook.com", "hotmail.com", "yahoo.com", "yahoo.de", "icloud.com", "t-online.de", "freenet.de", "posteo.de", "mail.de")
+    private val memory = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
+    private val missing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    fun domain(address: String): String? {
+        val d = address.substringAfter('@', "").lowercase()
+        if (!d.matches(Regex("[a-z0-9.-]+\\.[a-z]{2,}")) || d in free) return null
+        val labels = d.split('.')
+        return if (labels.size > 2 && labels[labels.size - 2].length > 3) labels.takeLast(2).joinToString(".") else d
+    }
+
+    fun cached(domain: String) = memory[domain]
+
+    fun fetch(context: Context, domain: String): ImageBitmap? {
+        memory[domain]?.let { return it }
+        if (domain in missing) return null
+        val file = File(File(context.cacheDir, "logos").apply { mkdirs() }, domain)
+        val bytes = if (file.exists()) file.readBytes() else listOf(
+            "https://$domain/apple-touch-icon.png", "https://www.$domain/apple-touch-icon.png",
+            "https://$domain/favicon.ico", "https://www.$domain/favicon.ico",
+        ).firstNotNullOfOrNull { download(it) }?.also { file.writeBytes(it) }
+        val bitmap = bytes?.let {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(it, 0, it.size, bounds)
+            if (bounds.outWidth in 1..1024 && bounds.outHeight in 1..1024) BitmapFactory.decodeByteArray(it, 0, it.size) else null
+        }?.asImageBitmap()
+        if (bitmap == null) missing += domain else memory[domain] = bitmap
+        return bitmap
+    }
+
+    private fun download(url: String): ByteArray? = runCatching {
+        val c = URL(url).openConnection() as HttpsURLConnection
+        c.connectTimeout = 4000
+        c.readTimeout = 4000
+        try {
+            if (c.responseCode != 200) return@runCatching null
+            val out = ByteArrayOutputStream()
+            c.inputStream.use { input ->
+                val buffer = ByteArray(8192)
+                while (out.size() < 300_000) {
+                    val n = input.read(buffer)
+                    if (n < 0) return@runCatching out.toByteArray()
+                    out.write(buffer, 0, n)
+                }
+            }
+            null
+        } finally {
+            c.disconnect()
+        }
+    }.getOrNull()
+}
+
+/** Abmelden per One-Click (RFC 8058), nur über https und ohne Weiterleitungen. */
+fun oneClickUnsubscribe(url: String) {
+    val c = URL(url).openConnection() as HttpsURLConnection
+    c.requestMethod = "POST"
+    c.instanceFollowRedirects = false
+    c.connectTimeout = 10000
+    c.readTimeout = 10000
+    c.doOutput = true
+    c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+    c.outputStream.use { it.write("List-Unsubscribe=One-Click".toByteArray()) }
+    val code = c.responseCode
+    c.disconnect()
+    require(code in 200..399) { "Abmelden fehlgeschlagen (HTTP $code)" }
+}
+
+class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val store = Store(applicationContext)
+        val settings = store.settings()
+        if (!settings.notifications) return Result.success()
+        val since = store.notifiedUntil
+        val fresh = store.accounts().flatMap { a ->
+            runCatching { MailClient.load(a, limit = 30) }.getOrDefault(emptyList())
+        }.filter { it.unread && it.date > since && it.fromAddress.lowercase() !in settings.blocked }
+        if (fresh.isEmpty()) return Result.success()
+        store.notifiedUntil = fresh.maxOf { it.date }
+        // Nur für relevante Mails, nicht für Werbung; beim ersten Lauf still
+        val relevant = fresh.filter { it.relevant }.sortedByDescending { it.date }
+        if (since == 0L || relevant.isEmpty()) return Result.success()
+        val manager = applicationContext.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel("mail", "Neue Mails", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(
+            applicationContext, 0, Intent(applicationContext, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val first = relevant.first()
+        val title = if (relevant.size == 1) first.from else "${relevant.size} neue Mails"
+        val text = if (relevant.size == 1) first.subject else relevant.joinToString { it.from }
+        val public = NotificationCompat.Builder(applicationContext, "mail")
+            .setSmallIcon(R.drawable.ic_notify).setContentTitle("Neue Mail").build()
+        manager.notify(
+            1,
+            NotificationCompat.Builder(applicationContext, "mail").setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public).build(),
+        )
+        return Result.success()
+    }
+
+    companion object {
+        fun schedule(context: Context, enabled: Boolean) {
+            val work = WorkManager.getInstance(context)
+            if (!enabled) {
+                work.cancelUniqueWork("new-mail")
+                return
+            }
+            val request = PeriodicWorkRequestBuilder<NewMailWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
+            work.enqueueUniquePeriodicWork("new-mail", ExistingPeriodicWorkPolicy.KEEP, request)
+        }
+    }
+}

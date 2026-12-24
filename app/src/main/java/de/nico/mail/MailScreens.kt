@@ -7,6 +7,8 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.net.Uri
+import android.text.format.DateFormat
+import android.text.format.Formatter
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -18,15 +20,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Forward
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Folder as FolderIcon
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.MarkEmailUnread
+import androidx.compose.material.icons.outlined.Unsubscribe as UnsubscribeIcon
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,8 +50,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -48,27 +65,28 @@ import kotlin.math.sqrt
 @Composable
 private fun OnShake(enabled: Boolean, action: () -> Unit) {
     val context = LocalContext.current
+    val latest by rememberUpdatedState(action)
     DisposableEffect(enabled) {
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         var last = 0L
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                val (x, y, z) = event.values
+                val x = event.values[0]
+                val y = event.values[1]
+                val z = event.values[2]
                 val force = sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH
                 val now = System.currentTimeMillis()
                 // Nur kräftiges Schütteln zählt
                 if (force > 2.5f && now - last > 1000) {
                     last = now
-                    action()
+                    latest()
                 }
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
         if (enabled) {
-            manager.registerListener(
-                listener, manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), SensorManager.SENSOR_DELAY_UI,
-            )
+            manager.registerListener(listener, manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), SensorManager.SENSOR_DELAY_UI)
         }
         onDispose { manager.unregisterListener(listener) }
     }
@@ -100,8 +118,10 @@ private fun HtmlView(html: String, images: Boolean, onLink: (Uri) -> Unit, modif
         },
         update = { view ->
             val img = if (images) "data: https:" else "data:"
-            val csp = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src $img; style-src 'unsafe-inline'\">"
-            val page = csp + html
+            val head = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src $img; style-src 'unsafe-inline'\">" +
+                "<meta name=\"viewport\" content=\"width=device-width\"><style>img{max-width:100%;height:auto}</style>"
+            // Weiterleitungen per meta refresh entfernen
+            val page = head + html.replace(Regex("(?i)<meta[^>]+http-equiv[^>]*>"), "")
             if (view.tag != page) {
                 view.tag = page
                 view.settings.blockNetworkLoads = !images
@@ -116,45 +136,106 @@ private fun HtmlView(html: String, images: Boolean, onLink: (Uri) -> Unit, modif
 @Composable
 fun ReadScreen(model: AppModel, mail: Mail) {
     val context = LocalContext.current
-    var expanded by remember { mutableStateOf(false) }
-    var images by remember { mutableStateOf(false) }
-    var hidden by remember { mutableStateOf(false) }
+    var expanded by remember(mail.key) { mutableStateOf(false) }
+    var images by remember(mail.key) { mutableStateOf(false) }
+    var hidden by remember(mail.key) { mutableStateOf(false) }
     var link by remember { mutableStateOf<Uri?>(null) }
+    var confirmUnsubscribe by remember { mutableStateOf(false) }
     val body = model.body
+    val spam = mail.box == Box.SPAM || mail.fromAddress.lowercase() in model.settings.blocked
     OnShake(model.settings.shake) { hidden = !hidden }
 
+    fun openUrl(url: String) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+    fun leave(action: () -> Unit) {
+        model.back()
+        action()
+    }
+    val plain = body?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html ?: "") } } ?: ""
+    fun reply(forward: Boolean) {
+        val quote = "\n\n\n--- " + (if (forward) "Weitergeleitete Nachricht" else "Ursprüngliche Nachricht") +
+            " ---\nVon: ${mail.from} <${mail.fromAddress}>\nBetreff: ${mail.subject}\n\n" + plain.take(20000)
+        val prefix = if (forward) "Fwd: " else "Re: "
+        val subject = if (mail.subject.startsWith(prefix, true)) mail.subject else prefix + mail.subject
+        val own = mail.box == Box.SENT
+        model.go(Screen.Compose(if (forward) "" else mail.fromAddress, subject, quote, if (own) "" else mail.account))
+    }
+
     Column(Modifier.fillMaxSize()) {
-        Header("") { model.screen = Screen.Inbox }
+        Header(mail.box.label, { model.back() })
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text(
                 mail.subject, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
             )
-            Text("${mail.from} <${mail.fromAddress}>", color = Grey, fontSize = 13.sp)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(
-                    { model.screen = Screen.Compose(mail.fromAddress, "Re: ${mail.subject}") },
-                    { Text("Antworten") },
-                )
-                AssistChip({ model.markRead(mail, false); model.screen = Screen.Inbox }, { Text("Ungelesen") })
-                AssistChip({ model.act(mail, SwipeAction.TRASH); model.screen = Screen.Inbox }, { Text("Löschen") })
-                AssistChip({ model.act(mail, SwipeAction.ARCHIVE); model.screen = Screen.Inbox }, { Text("Archivieren") })
-                if (body?.html != null && !images) AssistChip({ images = true }, { Text("Bilder laden") })
-            }
-            body?.attachments?.forEach { Text("📎 $it", color = Green, fontSize = 13.sp) }
-            if (hidden) AssistChip({ hidden = false }, { Text("Inhalt ausgeblendet · anzeigen") })
         }
+        ActionRow {
+            if (body?.unsubscribe != null && !spam) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { confirmUnsubscribe = true }
+            if (!spam) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }
+            ActionButton(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) }
+            if (mail.box == Box.SPAM) ActionButton(Icons.Outlined.Inbox, "Kein Spam") {
+                model.saveSettings(model.settings.copy(blocked = model.settings.blocked - mail.fromAddress.lowercase()))
+                leave { model.move(listOf(mail), Box.INBOX) }
+            } else {
+                ActionButton(Icons.Outlined.Warning, "Spam") { leave { model.move(listOf(mail), Box.SPAM) } }
+                ActionButton(Icons.Outlined.Block, "Blockieren") { leave { model.block(mail) } }
+            }
+        }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam)
+            Column(Modifier.padding(start = 10.dp)) {
+                Text(mail.from, fontWeight = FontWeight.Bold)
+                Text(mail.fromAddress, color = Grey, fontSize = 13.sp)
+                Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
+            }
+        }
+        if (spam) Text(
+            "Verdacht auf Spam: Links sind deaktiviert und Bilder werden nicht geladen.",
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
+        )
+        // Anhänge immer oben
+        if (body != null && body.attachments.isNotEmpty() && !spam) {
+            ActionRow {
+                body.attachments.forEach { a ->
+                    ActionButton(Icons.Outlined.AttachFile, "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}") {
+                        model.attachment(mail, a) { bytes ->
+                            runCatching { openAttachment(context, a, bytes) }.onFailure { model.error = "Keine App zum Öffnen gefunden" }
+                        }
+                    }
+                }
+                ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, body.attachments) }
+            }
+        }
+        if (body?.html != null && !images && !spam && !hidden) ActionRow {
+            ActionButton(Icons.Outlined.Image, "Bilder laden") { images = true }
+        }
+        if (hidden) ActionRow { AssistChip({ hidden = false }, { Text("Inhalt ausgeblendet · anzeigen") }) }
+
         if (body == null) {
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        } else if (body.html != null && !hidden) {
+            Column(Modifier.weight(1f)) {}
+        } else if (body.html != null && !hidden && !spam) {
             HtmlView(body.html, images, { link = it }, Modifier.fillMaxWidth().weight(1f))
         } else {
-            val text = body.text.ifBlank { body.html?.replace(Regex("<[^>]*>"), " ") ?: "" }
-            val shown = remember(text, hidden) { if (hidden) scramble(text) else text }
-            SelectionContainer(Modifier.weight(1f)) {
-                Text(shown, Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
+            val shown = remember(plain, hidden) { if (hidden) scramble(plain) else plain }
+            Column(Modifier.weight(1f).verticalScrollable()) {
+                if (spam) Text(shown, Modifier.padding(16.dp)) else SelectionContainer { Text(shown, Modifier.padding(16.dp)) }
             }
+        }
+
+        // Schwebende Antwortleiste
+        Row(Modifier.fillMaxWidth().padding(12.dp).panel(28), horizontalArrangement = Arrangement.SpaceEvenly) {
+            if (mail.box == Box.DRAFTS) {
+                TextButton({ model.go(Screen.Compose(mail.fromAddress, mail.subject, plain, mail.account)) }) { Text("Weiter schreiben") }
+            } else if (!spam) {
+                IconButton({ reply(false) }) { Icon(Icons.AutoMirrored.Outlined.Reply, "Antworten", tint = Green) }
+                IconButton({ reply(true) }) { Icon(Icons.AutoMirrored.Outlined.Forward, "Weiterleiten") }
+            }
+            IconButton({ leave { model.markRead(listOf(mail), false) } }) { Icon(Icons.Outlined.MarkEmailUnread, "Ungelesen") }
+            IconButton({ leave { model.move(listOf(mail), Box.TRASH) } }) { Icon(Icons.Outlined.Delete, "Löschen") }
+            IconButton({ leave { model.move(listOf(mail), Box.ARCHIVE) } }) { Icon(Icons.Outlined.Archive, "Archivieren") }
         }
     }
 
@@ -162,14 +243,13 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     link?.let { uri ->
         AlertDialog(
             onDismissRequest = { link = null },
-            title = { Text("Link öffnen?") },
-            text = { Text(uri.toString().take(500)) },
+            title = { Text("Dieser Link führt zu") },
+            text = { Column(Modifier.widthIn(max = 400.dp).verticalScrollable()) { Text("${uri.host ?: ""}\n\n${uri.toString().take(500)}") } },
             confirmButton = {
                 TextButton({
-                    if (uri.scheme in listOf("http", "https")) {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                    } else if (uri.scheme == "mailto") {
-                        model.screen = Screen.Compose(uri.schemeSpecificPart.substringBefore('?'))
+                    when (uri.scheme?.lowercase()) {
+                        "http", "https" -> openUrl(uri.toString())
+                        "mailto" -> model.go(Screen.Compose(uri.schemeSpecificPart.substringBefore('?')))
                     }
                     link = null
                 }) { Text("Öffnen") }
@@ -177,26 +257,18 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             dismissButton = { TextButton({ link = null }) { Text("Abbrechen") } },
         )
     }
-}
-
-@Composable
-fun ComposeScreen(model: AppModel, start: Screen.Compose) {
-    var from by rememberSaveable { mutableStateOf(model.accounts.first().email) }
-    var to by rememberSaveable { mutableStateOf(start.to) }
-    var subject by rememberSaveable { mutableStateOf(start.subject) }
-    var text by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Header("Neue Mail") { model.screen = Screen.Inbox }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            model.accounts.forEach { FilterChip(from == it.email, { from = it.email }, { Text(it.email) }) }
-        }
-        Field("An", to) { to = it }
-        Field("Betreff", subject) { subject = it }
-        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().weight(1f), label = { Text("Nachricht") })
-        if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Button(
-            { model.send(from, to.trim(), subject, text) },
-            Modifier.fillMaxWidth().padding(bottom = 12.dp), enabled = to.contains('@') && !model.busy,
-        ) { Text("Senden") }
+    if (confirmUnsubscribe && body?.unsubscribe != null) {
+        AlertDialog(
+            onDismissRequest = { confirmUnsubscribe = false },
+            title = { Text("Abmelden?") },
+            text = { Text("Von ${mail.fromAddress} abmelden.") },
+            confirmButton = {
+                TextButton({
+                    confirmUnsubscribe = false
+                    model.unsubscribe(mail, body.unsubscribe, body.oneClick, ::openUrl)
+                }) { Text("Abmelden") }
+            },
+            dismissButton = { TextButton({ confirmUnsubscribe = false }) { Text("Abbrechen") } },
+        )
     }
 }

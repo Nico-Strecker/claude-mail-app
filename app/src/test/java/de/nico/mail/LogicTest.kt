@@ -1,0 +1,59 @@
+package de.nico.mail
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LogicTest {
+    private fun mail(from: String, subject: String, unread: Boolean = true, date: Long = 1000) =
+        Mail("me@x.de", 1, from, from, subject, date, unread, false)
+
+    @Test fun categories() {
+        assertEquals("", Categorize.of("lena@example.de", false))
+        assertEquals("Social", Categorize.of("info@mail.linkedin.com", true))
+        assertEquals("Werbung", Categorize.of("angebote@shop.de", true))
+        assertEquals("Updates", Categorize.of("noreply@bahn.de", true))
+        assertEquals("", Categorize.of("hallo@max.de", false))
+    }
+
+    @Test fun codes() {
+        assertEquals("482 913", Detect.code("Dein Code", "Dein Bestätigungscode lautet 482 913."))
+        assertEquals("55012", Detect.code("Login", "Einmalpasswort: 55012"))
+        assertNull(Detect.code("Hallo", "Wir sehen uns 2026, ruf 12345 an"))
+    }
+
+    @Test fun folderRulesAndTicker() {
+        val f = Folder("Rechnungen", listOf(Condition(Field.SUBJECT, "rechnung")))
+        assertTrue(f.matches(mail("a@b.de", "Deine Rechnung")))
+        assertFalse(f.matches(mail("a@b.de", "Hallo")))
+        val counts = Ticker.counts(listOf(f), listOf(mail("a@b.de", "Rechnung", unread = false, date = 5000)), 2000)
+        assertEquals(listOf(Tick("Rechnungen", "1 neu")), Ticker.ticks(counts))
+    }
+
+    @Test fun configRoundTrip() {
+        val folders = listOf(Folder("A", listOf(Condition(Field.FROM, "x")), true, TickerMode.NEW, setOf("k")))
+        assertEquals(folders, Config.folders(Config.json(folders)))
+        val s = Settings(days = 3, blocked = setOf("a@b.de"), footer = "Gruß")
+        assertEquals(s, Config.settings(Config.json(s)))
+    }
+
+    @Test fun markdownIsEscaped() {
+        val html = Markdown.html("**fett** <script>\n[x](javascript:alert(1))", true)
+        assertTrue(html.contains("<b>fett</b>"))
+        assertFalse(html.contains("<script>"))
+        assertFalse(html.contains("href=\"javascript"))
+    }
+
+    @Test fun fileNamesCannotEscape() {
+        assertEquals("passwd", safeName("../../etc/passwd"))
+        assertEquals("anhang", safeName(".."))
+    }
+
+    @Test fun unsubscribeOnlyHttps() {
+        assertNull(Unsubscribe.https("<http://a.de/u>"))
+        assertEquals("https://a.de/u", Unsubscribe.https("<mailto:u@a.de>, <https://a.de/u>"))
+        assertEquals("u@a.de", Unsubscribe.mailto("<mailto:u@a.de?subject=x>"))
+    }
+}
