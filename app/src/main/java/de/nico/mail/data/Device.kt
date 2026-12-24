@@ -120,9 +120,11 @@ object Calendars {
     }
 }
 
-/** Absender-Logos direkt von der Webseite des Absenders (nur https). */
+/**
+ * Absender-Logos direkt von der Webseite des Absenders (nur https). Gespeichert wird je Domain,
+ * nicht je Mail; bei vertrauten Absendern wird zusätzlich die Startseite nach Symbolen durchsucht.
+ */
 object Logos {
-    private val free = setOf("gmail.com", "googlemail.com", "gmx.de", "gmx.net", "web.de", "outlook.com", "hotmail.com", "yahoo.com", "yahoo.de", "icloud.com", "t-online.de", "freenet.de", "posteo.de", "mail.de")
     /** Höchstens 8 MB im Speicher; auf der Platte bleiben Logos 30 Tage, Fehlschläge 7 Tage. */
     private val memory = object : LruCache<String, ImageBitmap>(8 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024
@@ -130,44 +132,61 @@ object Logos {
     private val missing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private const val DAY = 86_400_000L
+    private const val LIMIT = 400_000
 
-    fun domain(address: String): String? {
-        val d = address.substringAfter('@', "").lowercase()
-        if (!d.matches(Regex("[a-z0-9.-]+\\.[a-z]{2,}")) || d in free) return null
-        val labels = d.split('.')
-        return if (labels.size > 2 && labels[labels.size - 2].length > 3) labels.takeLast(2).joinToString(".") else d
-    }
+    fun cached(domains: List<String>): ImageBitmap? = domains.firstNotNullOfOrNull { memory.get(it) }
 
-    fun cached(domain: String): ImageBitmap? = memory.get(domain)
+    /** Erst die Absender-Domain, dann die übergeordnete (support.example.de -> example.de). */
+    fun fetch(context: Context, domains: List<String>, deep: Boolean): ImageBitmap? =
+        domains.firstNotNullOfOrNull { single(context, it, false) }
+            ?: if (deep) domains.asReversed().firstNotNullOfOrNull { single(context, it, true) } else null
 
-    fun fetch(context: Context, domain: String): ImageBitmap? {
-        cached(domain)?.let { return it }
-        if (domain in missing) return null
+    private fun single(context: Context, domain: String, deep: Boolean): ImageBitmap? {
+        memory.get(domain)?.let { return it }
+        val key = if (deep) "$domain.seite" else domain
+        if (key in missing) return null
         // Mehrere Zeilen desselben Absenders laden nur einmal
         synchronized(locks.getOrPut(domain) { Any() }) {
-            cached(domain)?.let { return it }
-            val file = File(File(context.cacheDir, "logos").apply { mkdirs() }, domain)
-            val age = System.currentTimeMillis() - file.lastModified()
-            // Eine leere Datei merkt sich "kein Logo" auch nach einem Neustart
-            if (file.exists() && file.length() == 0L && age < 7 * DAY) {
-                missing += domain
-                return null
-            }
-            val stored = if (file.exists() && file.length() > 0) file.readBytes() else null
-            val bytes = if (stored != null && age < 30 * DAY) stored else {
-                val fresh = listOf(
-                    "https://$domain/apple-touch-icon.png", "https://www.$domain/apple-touch-icon.png",
-                    "https://$domain/favicon.ico", "https://www.$domain/favicon.ico",
-                ).firstNotNullOfOrNull { url -> download(url)?.takeIf { decode(it) != null } }
-                // Ohne Netz bleibt das alte Logo erhalten
-                if (fresh != null) file.writeBytes(fresh) else if (stored == null && online(context)) file.writeBytes(ByteArray(0))
-                fresh ?: stored
+            memory.get(domain)?.let { return it }
+            if (key in missing) return null
+            val dir = File(context.cacheDir, "logos").apply { mkdirs() }
+            val file = File(dir, domain)
+            // Eine leere Datei merkt sich "nichts gefunden" auch nach einem Neustart
+            val none = File(dir, "$key.fehlt")
+            val now = System.currentTimeMillis()
+            val stored = if (file.exists()) file.readBytes() else null
+            var bytes = stored
+            if (stored == null || now - file.lastModified() > 30 * DAY) {
+                if (none.exists() && now - none.lastModified() < 7 * DAY) {
+                    if (stored == null) {
+                        missing += key
+                        return null
+                    }
+                } else {
+                    val fresh = if (deep) fromPage(domain) else direct(domain)
+                    // Ohne Netz bleibt das alte Logo erhalten
+                    if (fresh != null) file.writeBytes(fresh) else if (online(context)) none.writeBytes(ByteArray(0))
+                    bytes = fresh ?: stored
+                }
             }
             val bitmap = bytes?.let { decode(it) }
-            if (bitmap == null) missing += domain else memory.put(domain, bitmap)
+            if (bitmap == null) missing += key else memory.put(domain, bitmap)
             return bitmap
         }
     }
+
+    private fun direct(domain: String) = listOf(
+        "https://$domain/apple-touch-icon.png", "https://www.$domain/apple-touch-icon.png",
+        "https://$domain/favicon.ico", "https://www.$domain/favicon.ico",
+    ).firstNotNullOfOrNull { image(it) }
+
+    /** Das Symbol, das auch im Browser-Tab erscheint. */
+    private fun fromPage(domain: String): ByteArray? = listOf("https://www.$domain/", "https://$domain/")
+        .firstNotNullOfOrNull { page ->
+            download(page, cut = true)?.let { (html, url) -> Icons.links(String(html), url).firstNotNullOfOrNull { image(it) } }
+        }
+
+    private fun image(url: String) = download(url, cut = false)?.first?.takeIf { decode(it) != null }
 
     private fun online(context: Context) =
         context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
@@ -181,22 +200,24 @@ object Logos {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
     }
 
-    private fun download(url: String): ByteArray? = runCatching {
+    /** Liefert Inhalt und endgültige Adresse; [cut] schneidet große Seiten ab statt sie zu verwerfen. */
+    private fun download(url: String, cut: Boolean): Pair<ByteArray, String>? = runCatching {
         val c = URL(url).openConnection() as HttpsURLConnection
         c.connectTimeout = 4000
         c.readTimeout = 4000
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) MailApp")
         try {
             if (c.responseCode != 200) return@runCatching null
             val out = ByteArrayOutputStream()
             c.inputStream.use { input ->
                 val buffer = ByteArray(8192)
-                while (out.size() < 300_000) {
+                while (out.size() < LIMIT) {
                     val n = input.read(buffer)
-                    if (n < 0) return@runCatching out.toByteArray()
+                    if (n < 0) return@runCatching out.toByteArray() to c.url.toString()
                     out.write(buffer, 0, n)
                 }
             }
-            null
+            if (cut) out.toByteArray() to c.url.toString() else null
         } finally {
             c.disconnect()
         }

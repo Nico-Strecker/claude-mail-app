@@ -151,6 +151,7 @@ private fun Navigation(model: AppModel) {
                     is Screen.FolderEdit -> FolderEditScreen(model, s.name)
                     Screen.Search -> SearchScreen(model)
                     Screen.Cleanup -> CleanupScreen(model)
+                    Screen.Trusted -> TrustedScreen(model)
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.SettingsView -> SettingsScreen(model)
                 }

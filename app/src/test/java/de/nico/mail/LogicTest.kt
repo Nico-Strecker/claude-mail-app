@@ -83,6 +83,15 @@ class LogicTest {
         assertFalse(Events.looksLikeEvent("Angebot", "Nur bis 31.12."))
     }
 
+    @Test fun logoSources() {
+        assertEquals(listOf("support.check24.de", "check24.de"), Icons.domains("a@support.check24.de"))
+        assertEquals(listOf("news.shop.co.uk", "shop.co.uk"), Icons.domains("a@news.shop.co.uk"))
+        assertEquals(emptyList<String>(), Icons.domains("a@gmail.com"))
+        val html = "<link rel='icon' href='/a.png' sizes='32x32'><link rel=\"apple-touch-icon\" href=\"https://cdn.x.de/t.png\">" +
+            "<link rel='icon' href='/v.svg'><link rel='stylesheet' href='/s.css'><link rel=icon href=http://x.de/i.png>"
+        assertEquals(listOf("https://cdn.x.de/t.png", "https://www.x.de/a.png"), Icons.links(html, "https://www.x.de/"))
+    }
+
     @Test fun unsubscribeOnlyHttps() {
         assertNull(Unsubscribe.https("<http://a.de/u>"))
         assertEquals("https://a.de/u", Unsubscribe.https("<mailto:u@a.de>, <https://a.de/u>"))

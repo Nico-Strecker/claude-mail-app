@@ -164,7 +164,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             }
         }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam)
+            Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, trusted = trusted)
             Column(Modifier.padding(start = 10.dp)) {
                 Text(mail.from, fontWeight = FontWeight.Bold)
                 Text(mail.fromAddress, color = Grey, fontSize = 13.sp)

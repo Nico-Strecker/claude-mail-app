@@ -47,6 +47,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import de.nico.mail.domain.Icons
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -126,11 +127,13 @@ private val avatarColors = listOf(
 )
 
 @Composable
-fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40) {
+fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40, trusted: Boolean = false) {
     val context = LocalContext.current
-    val domain = remember(address, logos) { if (logos) Logos.domain(address) else null }
-    val logo by produceState(domain?.let { Logos.cached(it) }, domain) {
-        value = domain?.let { withContext(Dispatchers.IO) { runCatching { Logos.fetch(context, it) }.getOrNull() } }
+    val domains = remember(address, logos) { if (logos) Icons.domains(address) else emptyList() }
+    val logo by produceState(Logos.cached(domains), domains, trusted) {
+        value = if (domains.isEmpty()) null else withContext(Dispatchers.IO) {
+            runCatching { Logos.fetch(context, domains, trusted) }.getOrNull()
+        }
     }
     val image = logo
     val tint = avatarColors[Math.floorMod(address.lowercase().hashCode(), avatarColors.size)]

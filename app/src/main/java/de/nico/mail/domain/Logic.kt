@@ -181,3 +181,31 @@ object Events {
         return word.containsMatchIn(all) && whenever.containsMatchIn(all)
     }
 }
+
+/** Wo man nach dem Logo eines Absenders sucht. */
+object Icons {
+    private val free = setOf("gmail.com", "googlemail.com", "gmx.de", "gmx.net", "web.de", "outlook.com", "hotmail.com", "yahoo.com", "yahoo.de", "icloud.com", "t-online.de", "freenet.de", "posteo.de", "mail.de")
+    private val suffixes = setOf("co.uk", "org.uk", "com.au", "co.at", "or.at", "co.jp", "com.br", "co.nz", "com.tr")
+
+    /** support.check24.de -> [support.check24.de, check24.de] */
+    fun domains(address: String): List<String> {
+        val domain = address.substringAfter('@', "").lowercase()
+        if (!domain.matches(Regex("[a-z0-9.-]+\\.[a-z]{2,}")) || domain in free) return emptyList()
+        val labels = domain.split('.')
+        return (0..labels.size - 2).map { labels.drop(it).joinToString(".") }.filter { it !in suffixes && it !in free }
+    }
+
+    /** Symbole aus dem HTML einer Webseite, große zuerst; nur https. */
+    fun links(html: String, base: String): List<String> =
+        Regex("(?i)<link\\s[^>]*>").findAll(html).map { it.value }.mapNotNull { tag ->
+            fun attribute(name: String) =
+                Regex("(?i)\\b$name\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))").find(tag)
+                    ?.let { m -> m.groupValues.drop(2).firstOrNull { it.isNotEmpty() } }
+            val rel = attribute("rel")?.lowercase() ?: return@mapNotNull null
+            val href = attribute("href") ?: return@mapNotNull null
+            if ("icon" !in rel || "mask-icon" in rel || href.substringBefore('?').endsWith(".svg", true)) return@mapNotNull null
+            val url = runCatching { java.net.URI(base).resolve(href.trim().replace(" ", "%20")).toString() }.getOrNull()
+            val size = attribute("sizes")?.substringBefore('x')?.toIntOrNull() ?: if ("apple" in rel) 180 else 32
+            url?.takeIf { it.startsWith("https://") }?.let { it to size }
+        }.sortedByDescending { it.second }.map { it.first }.distinct().take(4).toList()
+}

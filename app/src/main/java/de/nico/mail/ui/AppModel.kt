@@ -31,6 +31,7 @@ sealed interface Screen {
     data class FolderEdit(val name: String?) : Screen
     data object Search : Screen
     data object Cleanup : Screen
+    data object Trusted : Screen
     data object Calendar : Screen
     data object SettingsView : Screen
 }

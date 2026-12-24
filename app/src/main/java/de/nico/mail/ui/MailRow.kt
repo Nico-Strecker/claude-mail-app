@@ -154,7 +154,7 @@ fun MailRow(model: AppModel, mail: Mail, swipeable: Boolean, modifier: Modifier 
         ) {
             if (selected) {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(Green), contentAlignment = Alignment.Center) { Text("✓", color = Black) }
-            } else Avatar(mail.from, mail.fromAddress, model.settings.logos, 42)
+            } else Avatar(mail.from, mail.fromAddress, model.settings.logos, 42, mail.fromAddress.lowercase() in model.settings.trusted)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val weight = if (mail.unread) FontWeight.Bold else FontWeight.Normal
                 Row(verticalAlignment = Alignment.CenterVertically) {
