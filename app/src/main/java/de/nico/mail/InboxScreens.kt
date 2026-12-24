@@ -370,7 +370,10 @@ fun InboxScreen(model: AppModel) {
                         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         MailList(model, visible) { if (!other) InfoBar(model, visible) }
                     }
-                    AnimatedVisibility(tickerOpen, Modifier.offset(y = 50.dp).zIndex(2f)) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = tickerOpen,
+                        modifier = Modifier.offset(y = 50.dp).zIndex(2f),
+                    ) {
                         TickerList(model, tab, currentTick)
                     }
                 }
