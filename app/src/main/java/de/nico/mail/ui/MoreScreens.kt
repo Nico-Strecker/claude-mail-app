@@ -95,7 +95,7 @@ fun CleanupScreen(model: AppModel) {
     val context = LocalContext.current
     var delete by remember { mutableStateOf<String?>(null) }
     var unsubscribe by remember { mutableStateOf<Mail?>(null) }
-    val senders = model.visible().filter { !it.relevant }.groupBy { it.fromAddress.lowercase() }.values
+    val senders = model.visibleMails.filter { !it.relevant }.groupBy { it.fromAddress.lowercase() }.values
         .sortedWith(compareByDescending<List<Mail>> { list -> list.count { it.unread } }.thenByDescending { it.size })
         .take(30)
     Column(Modifier.fillMaxSize()) {
