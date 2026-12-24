@@ -126,7 +126,7 @@ fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40) {
         value = domain?.let { withContext(Dispatchers.IO) { runCatching { Logos.fetch(context, it) }.getOrNull() } }
     }
     val image = logo
-    Box(Modifier.size(size.dp).clip(CircleShape).background(Panel), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(GreenDark), contentAlignment = Alignment.Center) {
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         else Text(name.trim('"', '\'', ' ').take(1).uppercase(), color = Green, fontWeight = FontWeight.Bold)
     }

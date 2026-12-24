@@ -21,6 +21,7 @@ fun MailTheme(content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = darkColorScheme(
         primary = Green, onPrimary = Black, background = Black, onBackground = White,
         surface = Black, onSurface = White, surfaceContainerHigh = Panel,
+        surfaceContainerLow = Color(0xFF0C0C0C), surfaceContainer = Panel, surfaceContainerHighest = Line, onSurfaceVariant = Grey,
         secondaryContainer = GreenDark, onSecondaryContainer = White, outline = Line,
     ),
     content = content,
