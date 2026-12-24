@@ -22,6 +22,8 @@ def tap(label, wait=1.5):
                 adb("shell", "input", "tap", str(x), str(y))
                 time.sleep(wait)
                 return
+        # weiter unten auf der Seite
+        adb("shell", "input", "swipe", "540", "1500", "540", "900", "300")
         time.sleep(1)
     shot("fehler")
     sys.exit(f"SMOKE: '{label}' nicht gefunden")

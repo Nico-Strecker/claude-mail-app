@@ -108,10 +108,10 @@ private fun ProviderCard(p: Provider, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(background).border(1.dp, border, shape)
-            .clickable(onClick = onClick).padding(14.dp),
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Black), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Black), contentAlignment = Alignment.Center) {
             Text(p.badge, color = Green, fontWeight = FontWeight.ExtraBold)
         }
         Column(Modifier.padding(start = 14.dp)) {
