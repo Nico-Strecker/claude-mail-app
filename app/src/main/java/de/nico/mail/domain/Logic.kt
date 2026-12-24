@@ -1,4 +1,5 @@
-package de.nico.mail
+package de.nico.mail.domain
+
 
 /** Reine Logik ohne Android-Abhängigkeiten, damit sie testbar bleibt. */
 object Categorize {

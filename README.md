@@ -5,7 +5,7 @@ Eigene Android-Mail-App (Kotlin, Jetpack Compose), IMAP/SMTP ohne eigene Server 
 ## APK holen
 GitHub > **Actions** > neuester Lauf von „APK bauen“ > Artefakt `mail-app-apk` herunterladen, entpacken, installieren.
 
-Debug-Builds werden bei jedem Lauf neu signiert: vor einem Update die alte App deinstallieren.
+Builds ohne Signatur-Secret werden bei jedem Lauf neu signiert: vor einem Update die alte App deinstallieren.
 
 ## Sicherheit
 - Passwörter AES-GCM-verschlüsselt mit Schlüssel im Android-Keystore, kein App-Backup

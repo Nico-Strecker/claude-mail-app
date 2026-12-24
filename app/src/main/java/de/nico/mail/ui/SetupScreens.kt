@@ -1,4 +1,7 @@
-package de.nico.mail
+package de.nico.mail.ui
+
+import de.nico.mail.data.*
+import de.nico.mail.domain.*
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode

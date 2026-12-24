@@ -24,10 +24,10 @@ jobs:
             echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/mail.keystore"
             echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/mail.keystore" >> "$GITHUB_ENV"
           fi
-      - run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
+      - run: gradle :app:testDebugUnitTest :app:assembleRelease --stacktrace
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: mail-app-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk

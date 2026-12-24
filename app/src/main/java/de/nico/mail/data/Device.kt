@@ -1,4 +1,8 @@
-package de.nico.mail
+package de.nico.mail.data
+
+import de.nico.mail.domain.*
+import de.nico.mail.MainActivity
+import de.nico.mail.R
 
 import android.Manifest
 import android.app.NotificationChannel

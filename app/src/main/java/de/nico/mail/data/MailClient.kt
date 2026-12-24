@@ -1,4 +1,6 @@
-package de.nico.mail
+package de.nico.mail.data
+
+import de.nico.mail.domain.*
 
 import com.sun.mail.imap.IMAPFolder
 import com.sun.mail.imap.IMAPStore
@@ -65,38 +67,62 @@ object MailClient {
         putAll(testProps)
     }
 
-    private fun <T> withStore(a: Account, block: (IMAPStore) -> T): T {
-        val store = Session.getInstance(imapProps()).getStore("imaps") as IMAPStore
-        store.connect(a.imapHost, a.imapPort, a.email, a.password)
-        try {
-            return block(store)
-        } finally {
-            runCatching { store.close() }
+    /** Zwei Verbindungen je Konto: Laden im Hintergrund blockiert das Öffnen nicht. */
+    private enum class Lane { SYNC, USER }
+
+    private class Connection {
+        var store: IMAPStore? = null
+    }
+
+    private val pool = java.util.concurrent.ConcurrentHashMap<Pair<Account, Lane>, Connection>()
+
+    /** Verbindung wiederverwenden statt für jede Aktion neu anzumelden. */
+    private fun <T> withStore(a: Account, lane: Lane = Lane.USER, block: (IMAPStore) -> T): T {
+        val connection = pool.getOrPut(a to lane) { Connection() }
+        synchronized(connection) {
+            // isConnected prüft mit NOOP, ob der Server die Verbindung noch hält
+            val store = connection.store?.takeIf { it.isConnected }
+                ?: (Session.getInstance(imapProps()).getStore("imaps") as IMAPStore).also {
+                    it.connect(a.imapHost, a.imapPort, a.email, a.password)
+                    connection.store = it
+                }
+            try {
+                return block(store)
+            } catch (e: javax.mail.MessagingException) {
+                runCatching { store.close() }
+                connection.store = null
+                throw e
+            }
         }
     }
 
+    fun disconnect() {
+        pool.values.forEach { c -> runCatching { c.store?.close() } }
+        pool.clear()
+    }
+
     private val attributes = mapOf(
-        Box.DRAFTS to "\\Drafts", Box.SENT to "\\Sent", Box.ARCHIVE to "\\Archive",
-        Box.TRASH to "\\Trash", Box.SPAM to "\\Junk",
+        Mailbox.DRAFTS to "\\Drafts", Mailbox.SENT to "\\Sent", Mailbox.ARCHIVE to "\\Archive",
+        Mailbox.TRASH to "\\Trash", Mailbox.SPAM to "\\Junk",
     )
     private val names = mapOf(
-        Box.DRAFTS to listOf("drafts", "entwürfe", "entwurf"),
-        Box.SENT to listOf("sent", "gesendet", "sent items", "sent messages"),
-        Box.ARCHIVE to listOf("archive", "archiv", "all mail", "alle nachrichten"),
-        Box.TRASH to listOf("trash", "papierkorb", "gelöscht", "deleted", "deleted items"),
-        Box.SPAM to listOf("spam", "junk", "spamverdacht", "junk e-mail"),
+        Mailbox.DRAFTS to listOf("drafts", "entwürfe", "entwurf"),
+        Mailbox.SENT to listOf("sent", "gesendet", "sent items", "sent messages"),
+        Mailbox.ARCHIVE to listOf("archive", "archiv", "all mail", "alle nachrichten"),
+        Mailbox.TRASH to listOf("trash", "papierkorb", "gelöscht", "deleted", "deleted items"),
+        Mailbox.SPAM to listOf("spam", "junk", "spamverdacht", "junk e-mail"),
     )
 
-    private fun find(store: IMAPStore, box: Box): IMAPFolder? {
-        if (box == Box.INBOX) return store.getFolder("INBOX") as IMAPFolder
+    private fun find(store: IMAPStore, box: Mailbox): IMAPFolder? {
+        if (box == Mailbox.INBOX) return store.getFolder("INBOX") as IMAPFolder
         val all = store.defaultFolder.list("*").map { it as IMAPFolder }
         fun attr(name: String) = all.firstOrNull { f -> f.attributes.any { it.equals(name, true) } }
         return attr(attributes.getValue(box))
-            ?: (if (box == Box.ARCHIVE) attr("\\All") else null)
+            ?: (if (box == Mailbox.ARCHIVE) attr("\\All") else null)
             ?: all.firstOrNull { it.name.lowercase() in names.getValue(box) }
     }
 
-    private fun <T> withBox(a: Account, box: Box, block: (IMAPStore, IMAPFolder) -> T): T = withStore(a) { store ->
+    private fun <T> withBox(a: Account, box: Mailbox, lane: Boolean = false, block: (IMAPStore, IMAPFolder) -> T): T = withStore(a, if (lane) Lane.SYNC else Lane.USER) { store ->
         val folder = find(store, box) ?: error("Ordner „${box.label}“ gibt es auf dem Server nicht")
         folder.open(ImapBox.READ_WRITE)
         try {
@@ -107,7 +133,7 @@ object MailClient {
         }
     }
 
-    fun check(a: Account) = withBox(a, Box.INBOX) { _, _ -> }
+    fun check(a: Account) = withBox(a, Mailbox.INBOX) { _, _ -> }
 
     private fun profile() = FetchProfile().apply {
         add(FetchProfile.Item.ENVELOPE)
@@ -127,9 +153,9 @@ object MailClient {
         }
     }.getOrDefault(false)
 
-    private fun toMail(a: Account, box: Box, folder: IMAPFolder, m: Message, preview: String): Mail {
+    private fun toMail(a: Account, box: Mailbox, folder: IMAPFolder, m: Message, preview: String): Mail {
         // Bei Gesendet/Entwürfen ist der Empfänger die interessante Person
-        val own = box == Box.SENT || box == Box.DRAFTS
+        val own = box == Mailbox.SENT || box == Mailbox.DRAFTS
         val addresses = if (own) m.getRecipients(Message.RecipientType.TO) else m.from
         val who = addresses?.firstOrNull() as? InternetAddress
         return Mail(
@@ -167,8 +193,8 @@ object MailClient {
         .replace(Regex("[ \\t\\u200c]+"), " ").replace(Regex("\\s*\\n\\s*"), "\n").trim()
 
     /** [known] enthält schon geladene Vorschautexte, damit sie nicht erneut geholt werden. */
-    fun load(a: Account, box: Box = Box.INBOX, limit: Int = 300, known: Map<Long, String> = emptyMap()): List<Mail> =
-        withBox(a, box) { _, folder ->
+    fun load(a: Account, box: Mailbox = Mailbox.INBOX, limit: Int = 300, known: Map<Long, String> = emptyMap()): List<Mail> =
+        withBox(a, box, lane = true) { _, folder ->
             val count = folder.messageCount
             if (count == 0) return@withBox emptyList()
             val messages = folder.getMessages(maxOf(1, count - limit + 1), count)
@@ -185,9 +211,9 @@ object MailClient {
         }
 
     /** Serverseitige Suche in Posteingang, Archiv und Gesendet (auch im Text). */
-    fun search(a: Account, query: String): List<Mail> = withStore(a) { store ->
+    fun search(a: Account, query: String): List<Mail> = withStore(a, Lane.SYNC) { store ->
         val term = OrTerm(arrayOf(FromStringTerm(query), SubjectTerm(query), BodyTerm(query)))
-        listOf(Box.INBOX, Box.ARCHIVE, Box.SENT).flatMap { box ->
+        listOf(Mailbox.INBOX, Mailbox.ARCHIVE, Mailbox.SENT).flatMap { box ->
             val folder = find(store, box) ?: return@flatMap emptyList<Mail>()
             folder.open(ImapBox.READ_ONLY)
             try {
@@ -215,7 +241,7 @@ object MailClient {
 
     private fun fileName(p: Part) = p.fileName?.let { runCatching { MimeUtility.decodeText(it) }.getOrDefault(it) }
 
-    fun body(a: Account, box: Box, uid: Long, markRead: Boolean = true): Body = withBox(a, box) { _, folder ->
+    fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true): Body = withBox(a, box) { _, folder ->
         val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
         val parts = mutableListOf<Part>().also { leaves(m, it) }
         var text = ""
@@ -250,7 +276,7 @@ object MailClient {
     private fun attachment(i: Int, p: Part) =
         Attachment(i, fileName(p) ?: "Anhang", p.contentType.substringBefore(';').trim().lowercase(), maxOf(0, p.size))
 
-    fun attachmentBytes(a: Account, box: Box, uid: Long, index: Int): ByteArray = withBox(a, box) { _, folder ->
+    fun attachmentBytes(a: Account, box: Mailbox, uid: Long, index: Int): ByteArray = withBox(a, box) { _, folder ->
         val m = folder.getMessageByUID(uid) ?: error("Mail nicht mehr vorhanden")
         val parts = mutableListOf<Part>().also { leaves(m, it) }
         bytes(parts[index])
@@ -259,7 +285,7 @@ object MailClient {
     private fun messages(folder: IMAPFolder, uids: List<Long>): Array<Message> =
         folder.getMessagesByUID(uids.toLongArray()).filterNotNull().toTypedArray()
 
-    fun setRead(a: Account, box: Box, uids: List<Long>, read: Boolean) = withBox(a, box) { _, folder ->
+    fun setRead(a: Account, box: Mailbox, uids: List<Long>, read: Boolean) = withBox(a, box) { _, folder ->
         folder.setFlags(messages(folder, uids), Flags(Flags.Flag.SEEN), read)
     }
 
@@ -274,14 +300,14 @@ object MailClient {
         }
     }
 
-    fun move(a: Account, box: Box, uids: List<Long>, to: Box) = withBox(a, box) { store, folder ->
+    fun move(a: Account, box: Mailbox, uids: List<Long>, to: Mailbox) = withBox(a, box) { store, folder ->
         val target = find(store, to) ?: error("Ordner „${to.label}“ gibt es auf dem Server nicht")
         moveMessages(store, folder, messages(folder, uids), target)
     }
 
     /** Alle Mails eines Absenders aus dem Posteingang in den Papierkorb. */
-    fun trashFrom(a: Account, address: String) = withBox(a, Box.INBOX) { store, folder ->
-        val target = find(store, Box.TRASH) ?: error("Kein Papierkorb auf dem Server gefunden")
+    fun trashFrom(a: Account, address: String) = withBox(a, Mailbox.INBOX) { store, folder ->
+        val target = find(store, Mailbox.TRASH) ?: error("Kein Papierkorb auf dem Server gefunden")
         val hits = folder.search(FromStringTerm(address)).filter {
             (it.from?.firstOrNull() as? InternetAddress)?.address.equals(address, true)
         }.toTypedArray<Message>()
@@ -348,7 +374,7 @@ object MailClient {
         fileName = MimeUtility.encodeText(f.name, "UTF-8", null)
     }
 
-    private fun append(a: Account, box: Box, m: MimeMessage, flag: Flags.Flag) = withStore(a) { store ->
+    private fun append(a: Account, box: Mailbox, m: MimeMessage, flag: Flags.Flag) = withStore(a) { store ->
         val folder = find(store, box) ?: return@withStore
         m.setFlag(flag, true)
         folder.appendMessages(arrayOf<Message>(m))
@@ -363,9 +389,9 @@ object MailClient {
         }
         // Gmail legt Gesendetes selbst ab
         if (!a.smtpHost.endsWith("gmail.com")) {
-            runCatching { message.setRecipients(Message.RecipientType.BCC, null as String?); append(a, Box.SENT, message, Flags.Flag.SEEN) }
+            runCatching { message.setRecipients(Message.RecipientType.BCC, null as String?); append(a, Mailbox.SENT, message, Flags.Flag.SEEN) }
         }
     }
 
-    fun saveDraft(a: Account, o: Outgoing) = append(a, Box.DRAFTS, compose(a, o, strict = false), Flags.Flag.DRAFT)
+    fun saveDraft(a: Account, o: Outgoing) = append(a, Mailbox.DRAFTS, compose(a, o, strict = false), Flags.Flag.DRAFT)
 }

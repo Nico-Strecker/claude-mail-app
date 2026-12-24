@@ -1,4 +1,7 @@
-package de.nico.mail
+package de.nico.mail.ui
+
+import de.nico.mail.data.*
+import de.nico.mail.domain.*
 
 import android.Manifest
 import android.content.Intent

@@ -1,6 +1,15 @@
-package de.nico.mail
+package de.nico.mail.ui
 
+import de.nico.mail.data.*
+import de.nico.mail.domain.*
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box as Area
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,15 +89,21 @@ fun ActionRow(content: @Composable () -> Unit) = Row(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) { content() }
 
+/** Umschalter, dessen Markierung weich zur Auswahl gleitet. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, pick: (Int) -> Unit) =
-    Row(modifier.clip(RoundedCornerShape(24.dp)).background(Panel).padding(4.dp)) {
-        options.forEachIndexed { i, label ->
-            Box(
-                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(21.dp))
-                    .background(if (selected == i) GreenDark else Panel).clickable { pick(i) },
-                contentAlignment = Alignment.Center,
-            ) { Text(label, color = if (selected == i) Green else Grey, fontWeight = FontWeight.Bold, maxLines = 1) }
+    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).padding(4.dp)) {
+        val width = maxWidth / options.size
+        val x by animateDpAsState(width * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "pill")
+        Area(Modifier.offset(x = x).width(width).height(42.dp).clip(RoundedCornerShape(21.dp)).background(GreenDark))
+        Row {
+            options.forEachIndexed { i, label ->
+                val color by animateColorAsState(if (selected == i) Green else Grey, label = "text")
+                Area(
+                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(21.dp)).clickable { pick(i) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, color = color, fontWeight = FontWeight.Bold, maxLines = 1) }
+            }
         }
     }
 
@@ -105,7 +121,7 @@ fun Section(title: String) =
 @Composable
 fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40) {
     val context = LocalContext.current
-    val domain = if (logos) Logos.domain(address) else null
+    val domain = remember(address, logos) { if (logos) Logos.domain(address) else null }
     val logo by produceState(domain?.let { Logos.cached(it) }, domain) {
         value = domain?.let { withContext(Dispatchers.IO) { runCatching { Logos.fetch(context, it) }.getOrNull() } }
     }

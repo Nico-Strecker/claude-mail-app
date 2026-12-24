@@ -1,4 +1,7 @@
-package de.nico.mail
+package de.nico.mail.ui
+
+import de.nico.mail.data.*
+import de.nico.mail.domain.*
 
 import android.content.Context
 import android.content.Intent
@@ -12,6 +15,7 @@ import android.text.format.Formatter
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -141,8 +145,8 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     var hidden by remember(mail.key) { mutableStateOf(false) }
     var link by remember { mutableStateOf<Uri?>(null) }
     var confirmUnsubscribe by remember { mutableStateOf(false) }
-    val body = model.body
-    val spam = mail.box == Box.SPAM || mail.fromAddress.lowercase() in model.settings.blocked
+    val body = model.body(mail)
+    val spam = mail.box == Mailbox.SPAM || mail.fromAddress.lowercase() in model.settings.blocked
     OnShake(model.settings.shake) { hidden = !hidden }
 
     fun openUrl(url: String) {
@@ -158,7 +162,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             " ---\nVon: ${mail.from} <${mail.fromAddress}>\nBetreff: ${mail.subject}\n\n" + plain.take(20000)
         val prefix = if (forward) "Fwd: " else "Re: "
         val subject = if (mail.subject.startsWith(prefix, true)) mail.subject else prefix + mail.subject
-        val own = mail.box == Box.SENT
+        val own = mail.box == Mailbox.SENT
         model.go(Screen.Compose(if (forward) "" else mail.fromAddress, subject, quote, if (own) "" else mail.account))
     }
 
@@ -168,18 +172,18 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             Text(
                 mail.subject, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth().animateContentSize().clickable { expanded = !expanded },
             )
         }
         ActionRow {
             if (body?.unsubscribe != null && !spam) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { confirmUnsubscribe = true }
             if (!spam) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }
             ActionButton(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) }
-            if (mail.box == Box.SPAM) ActionButton(Icons.Outlined.Inbox, "Kein Spam") {
+            if (mail.box == Mailbox.SPAM) ActionButton(Icons.Outlined.Inbox, "Kein Spam") {
                 model.saveSettings(model.settings.copy(blocked = model.settings.blocked - mail.fromAddress.lowercase()))
-                leave { model.move(listOf(mail), Box.INBOX) }
+                leave { model.move(listOf(mail), Mailbox.INBOX) }
             } else {
-                ActionButton(Icons.Outlined.Warning, "Spam") { leave { model.move(listOf(mail), Box.SPAM) } }
+                ActionButton(Icons.Outlined.Warning, "Spam") { leave { model.move(listOf(mail), Mailbox.SPAM) } }
                 ActionButton(Icons.Outlined.Block, "Blockieren") { leave { model.block(mail) } }
             }
         }
@@ -227,15 +231,15 @@ fun ReadScreen(model: AppModel, mail: Mail) {
 
         // Schwebende Antwortleiste
         Row(Modifier.fillMaxWidth().padding(12.dp).panel(28), horizontalArrangement = Arrangement.SpaceEvenly) {
-            if (mail.box == Box.DRAFTS) {
+            if (mail.box == Mailbox.DRAFTS) {
                 TextButton({ model.go(Screen.Compose(mail.fromAddress, mail.subject, plain, mail.account)) }) { Text("Weiter schreiben") }
             } else if (!spam) {
                 IconButton({ reply(false) }) { Icon(Icons.AutoMirrored.Outlined.Reply, "Antworten", tint = Green) }
                 IconButton({ reply(true) }) { Icon(Icons.AutoMirrored.Outlined.Forward, "Weiterleiten") }
             }
             IconButton({ leave { model.markRead(listOf(mail), false) } }) { Icon(Icons.Outlined.MarkEmailUnread, "Ungelesen") }
-            IconButton({ leave { model.move(listOf(mail), Box.TRASH) } }) { Icon(Icons.Outlined.Delete, "Löschen") }
-            IconButton({ leave { model.move(listOf(mail), Box.ARCHIVE) } }) { Icon(Icons.Outlined.Archive, "Archivieren") }
+            IconButton({ leave { model.move(listOf(mail), Mailbox.TRASH) } }) { Icon(Icons.Outlined.Delete, "Löschen") }
+            IconButton({ leave { model.move(listOf(mail), Mailbox.ARCHIVE) } }) { Icon(Icons.Outlined.Archive, "Archivieren") }
         }
     }
 

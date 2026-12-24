@@ -1,5 +1,9 @@
 package de.nico.mail
 
+import de.nico.mail.data.*
+import de.nico.mail.domain.*
+import de.nico.mail.ui.*
+
 import com.icegreen.greenmail.util.GreenMail
 import com.icegreen.greenmail.util.ServerSetupTest
 import org.junit.After
@@ -34,6 +38,7 @@ class MailClientTest {
     }
 
     @After fun stop() {
+        MailClient.disconnect()
         MailClient.testProps = emptyMap()
         server.stop()
     }
@@ -50,29 +55,29 @@ class MailClientTest {
         assertTrue(mail.unread)
         assertTrue(mail.hasAttachment)
 
-        val body = MailClient.body(account, Box.INBOX, mail.uid)
+        val body = MailClient.body(account, Mailbox.INBOX, mail.uid)
         assertTrue(body.text.contains("Hallo"))
         assertTrue(body.html!!.contains("<b>du</b>"))
         assertTrue(body.html!!.contains("data:image/png;base64,"))
         val a = body.attachments.single()
         assertEquals("notiz.txt", a.name)
-        assertEquals("hallo", String(MailClient.attachmentBytes(account, Box.INBOX, mail.uid, a.index)))
+        assertEquals("hallo", String(MailClient.attachmentBytes(account, Mailbox.INBOX, mail.uid, a.index)))
         assertTrue(!MailClient.load(account).single().unread)
 
-        assertEquals(1, MailClient.search(account, "Grüße".take(2)).count { it.box == Box.INBOX })
+        assertEquals(1, MailClient.search(account, "Grüße".take(2)).count { it.box == Mailbox.INBOX })
 
-        MailClient.move(account, Box.INBOX, listOf(mail.uid), Box.ARCHIVE)
+        MailClient.move(account, Mailbox.INBOX, listOf(mail.uid), Mailbox.ARCHIVE)
         assertTrue(MailClient.load(account).isEmpty())
-        assertEquals(1, MailClient.load(account, Box.ARCHIVE).size)
-        assertEquals(1, MailClient.load(account, Box.SENT).size)
+        assertEquals(1, MailClient.load(account, Mailbox.ARCHIVE).size)
+        assertEquals(1, MailClient.load(account, Mailbox.SENT).size)
     }
 
     @Test fun draftsAndTrashBySender() {
         MailClient.saveDraft(account, Outgoing("unfertig", "", "", "Entwurf", "…", false, emptyList()))
-        assertEquals("Entwurf", MailClient.load(account, Box.DRAFTS).single().subject)
+        assertEquals("Entwurf", MailClient.load(account, Mailbox.DRAFTS).single().subject)
         repeat(2) { MailClient.send(account, Outgoing("me@test.de", "", "", "n$it", "x", false, emptyList())) }
         MailClient.trashFrom(account, "me@test.de")
         assertTrue(MailClient.load(account).isEmpty())
-        assertEquals(2, MailClient.load(account, Box.TRASH).size)
+        assertEquals(2, MailClient.load(account, Mailbox.TRASH).size)
     }
 }

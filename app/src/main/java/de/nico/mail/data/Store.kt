@@ -1,4 +1,6 @@
-package de.nico.mail
+package de.nico.mail.data
+
+import de.nico.mail.domain.*
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec

@@ -1,15 +1,22 @@
-package de.nico.mail
+package de.nico.mail.ui
 
 import android.app.Application
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import de.nico.mail.data.*
+import de.nico.mail.domain.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -20,7 +27,7 @@ sealed interface Screen {
     data class Read(val mail: Mail) : Screen
     data class Compose(val to: String = "", val subject: String = "", val text: String = "", val from: String = "") : Screen
     data class FolderView(val name: String) : Screen
-    data class BoxView(val box: Box) : Screen
+    data class BoxView(val box: Mailbox) : Screen
     data class FolderEdit(val name: String?) : Screen
     data object Search : Screen
     data object Cleanup : Screen
@@ -28,70 +35,96 @@ sealed interface Screen {
     data object SettingsView : Screen
 }
 
+/** Eintrag im Navigationsstapel; die id hält z. B. die Scrollposition beim Zurückgehen. */
+data class Entry(val id: Int, val screen: Screen)
+
+/** Noch nicht ausgeführtes Verschieben, das sich rückgängig machen lässt. */
+class Undo(val label: String, val mails: List<Mail>, val job: Job)
+
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
-    private val network = Mutex()
 
     var accounts by mutableStateOf(store.accounts()); private set
     var folders by mutableStateOf(store.folders()); private set
     var settings by mutableStateOf(store.settings()); private set
-    var mails by mutableStateOf(store.cachedMails()); private set
+    var mails by mutableStateOf(listOf<Mail>()); private set
     var boxMails by mutableStateOf(listOf<Mail>()); private set
     var results by mutableStateOf(listOf<Mail>()); private set
-    var body by mutableStateOf<Body?>(null); private set
-    var busy by mutableStateOf(false); private set
+    private var bodies by mutableStateOf(mapOf<String, Body>())
     var syncEnabled by mutableStateOf(store.syncEnabled); private set
     var error by mutableStateOf<String?>(null)
     var notice by mutableStateOf<String?>(null)
+    var undo by mutableStateOf<Undo?>(null); private set
     /** null = alle Konten */
     var account by mutableStateOf<String?>(null)
     var selected by mutableStateOf(setOf<String>())
     /** Mails, für die gerade ein virtueller Ordner gewählt wird. */
     var assigning by mutableStateOf<List<Mail>>(emptyList())
-    var screen by mutableStateOf<Screen>(if (accounts.isEmpty()) Screen.Welcome else Screen.Inbox)
-        private set
-    private val history = ArrayDeque<Screen>()
-    private var running = 0
+
+    private var running by mutableIntStateOf(0)
+    val busy get() = running > 0
+
+    private var nextId = 0
+    var stack by mutableStateOf(listOf(Entry(0, if (accounts.isEmpty()) Screen.Welcome else Screen.Inbox))); private set
+    val screen get() = stack.last().screen
+
+    /** Verschobene Mails: ein gleichzeitig laufendes Laden darf sie nicht zurückbringen. */
+    private val gone = mutableSetOf<String>()
+    /** Lokal geänderter Gelesen-Status, solange der Server ihn noch nicht bestätigt hat. */
+    private val readState = mutableMapOf<String, Boolean>()
+
+    /** Mails des gewählten Kontos ohne blockierte Absender. */
+    val visibleMails by derivedStateOf {
+        mails.filter { (account == null || it.account == account) && it.fromAddress.lowercase() !in settings.blocked }
+    }
+    private val relevant by derivedStateOf { visibleMails.partition { it.relevant } }
+
+    fun tab(other: Boolean) = if (other) relevant.second else relevant.first
 
     init {
-        refresh()
+        viewModelScope.launch {
+            // Cache im Hintergrund entschlüsseln, damit der Start nicht hängt
+            val cached = withContext(Dispatchers.IO) { store.cachedMails() }
+            if (mails.isEmpty()) mails = cached
+            refresh()
+        }
     }
+
+    // Navigation
 
     fun go(s: Screen) {
         selected = emptySet()
-        history.addLast(screen)
-        screen = s
+        stack = stack + Entry(++nextId, s)
     }
 
     fun back() {
-        if (selected.isNotEmpty()) {
-            selected = emptySet()
-            return
+        when {
+            selected.isNotEmpty() -> selected = emptySet()
+            stack.size > 1 -> stack = stack.dropLast(1)
+            else -> home()
         }
-        screen = history.removeLastOrNull() ?: if (accounts.isEmpty()) Screen.Welcome else Screen.Inbox
     }
 
     fun home() {
-        history.clear()
         selected = emptySet()
-        screen = if (accounts.isEmpty()) Screen.Welcome else Screen.Inbox
+        val root = if (accounts.isEmpty()) Screen.Welcome else Screen.Inbox
+        stack = if (stack.first().screen == root) listOf(stack.first()) else listOf(Entry(++nextId, root))
     }
 
-    val canGoBack get() = selected.isNotEmpty() || (screen != Screen.Inbox && screen != Screen.Welcome)
+    val canGoBack get() = selected.isNotEmpty() || stack.size > 1
 
-    private fun io(spinner: Boolean = true, block: suspend () -> Unit) {
-        viewModelScope.launch {
-            if (spinner) {
-                running++
-                busy = true
-            }
-            try {
-                network.withLock { block() }
-            } catch (e: Exception) {
-                error = e.message ?: e.javaClass.simpleName
-            } finally {
-                if (spinner) busy = --running > 0
-            }
+    // Netzwerk
+
+    private fun io(spinner: Boolean = true, block: suspend () -> Unit) = viewModelScope.launch {
+        if (spinner) running++
+        try {
+            block()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: e.javaClass.simpleName
+        } finally {
+            if (spinner) running--
         }
     }
 
@@ -99,72 +132,89 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun acc(email: String) = accounts.firstOrNull { it.email == email } ?: error("Konto $email fehlt")
 
-    /** Mails des gewählten Kontos ohne blockierte Absender. */
-    fun visible(list: List<Mail> = mails) =
-        list.filter { (account == null || it.account == account) && it.fromAddress.lowercase() !in settings.blocked }
+    private fun targets() = accounts.filter { account == null || it.email == account }
 
-    private suspend fun reload() {
-        val result = mutableListOf<Mail>()
-        for (a in accounts) {
-            val old = mails.filter { it.account == a.email }
-            try {
-                result += net { MailClient.load(a, known = old.associate { it.uid to it.preview }) }
-            } catch (e: Exception) {
-                error = "${a.email}: ${e.message}"
-                result += old
-            }
-        }
-        mails = result.sortedByDescending { it.date }
-        net { store.cacheMails(mails) }
-        mails.maxOfOrNull { it.date }?.let { store.notifiedUntil = maxOf(store.notifiedUntil, it) }
-    }
+    private var loading: Job? = null
 
     fun refresh() {
-        if (accounts.isNotEmpty()) io { reload() }
+        if (accounts.isEmpty() || loading?.isActive == true) return
+        loading = io {
+            val previous = mails
+            // Alle Konten gleichzeitig laden
+            val loaded = coroutineScope {
+                accounts.map { a ->
+                    async(Dispatchers.IO) {
+                        val old = previous.filter { it.account == a.email }
+                        runCatching { MailClient.load(a, known = old.associate { it.uid to it.preview }) }
+                            .getOrElse { error = "${a.email}: ${it.message}"; old }
+                    }
+                }.awaitAll().flatten()
+            }
+            mails = loaded.filterNot { it.key in gone }
+                .map { m -> readState[m.key]?.let { m.copy(unread = !it) } ?: m }
+                .sortedByDescending { it.date }
+            val snapshot = mails
+            net { store.cacheMails(snapshot) }
+            snapshot.maxOfOrNull { it.date }?.let { store.notifiedUntil = maxOf(store.notifiedUntil, it) }
+            prefetch()
+        }
     }
+
+    /** Die neuesten Mails vorab holen, damit sie sofort aufgehen. */
+    private fun prefetch() = io(spinner = false) {
+        tab(false).take(6).filter { it.key !in bodies }.forEach { m ->
+            runCatching { net { MailClient.body(acc(m.account), m.box, m.uid, markRead = false) } }
+                .onSuccess { remember(m.key, it) }
+        }
+    }
+
+    private fun remember(key: String, body: Body) {
+        bodies = (bodies - key + (key to body)).entries.toList().takeLast(30).associate { it.toPair() }
+    }
+
+    fun body(mail: Mail) = bodies[mail.key]
 
     fun addAccount(a: Account) = io {
         net { MailClient.check(a) }
         accounts = accounts.filterNot { it.email.equals(a.email, true) } + a
         store.saveAccounts(accounts)
         home()
-        reload()
+        loading?.cancel()
+        refresh()
     }
 
     fun removeAccount(a: Account) {
         accounts = accounts - a
         store.saveAccounts(accounts)
         mails = mails.filterNot { it.account == a.email }
-        store.cacheMails(mails)
+        val snapshot = mails
+        io(spinner = false) { net { store.cacheMails(snapshot); MailClient.disconnect() } }
         if (account == a.email) account = null
         if (accounts.isEmpty()) home()
     }
 
-    fun openBox(box: Box) {
-        if (box == Box.INBOX) return home()
+    fun openBox(box: Mailbox) {
+        if (box == Mailbox.INBOX) return home()
         boxMails = emptyList()
         go(Screen.BoxView(box))
         loadBox(box)
     }
 
-    fun loadBox(box: Box) = io {
-        val targets = accounts.filter { account == null || it.email == account }
+    fun loadBox(box: Mailbox) = io {
         val result = mutableListOf<Mail>()
-        for (a in targets) {
+        for (a in targets()) {
             try {
                 result += net { MailClient.load(a, box, limit = 100) }
             } catch (e: Exception) {
                 error = "${a.email}: ${e.message}"
             }
         }
-        boxMails = result.sortedByDescending { it.date }
+        boxMails = result.filterNot { it.key in gone }.sortedByDescending { it.date }
     }
 
     fun search(query: String) = io {
         results = emptyList()
-        results = accounts.filter { account == null || it.email == account }.flatMap { a ->
-            net { MailClient.search(a, query) }
-        }.sortedByDescending { it.date }
+        results = targets().flatMap { a -> net { MailClient.search(a, query) } }.sortedByDescending { it.date }
     }
 
     private fun update(keys: Set<String>, change: (Mail) -> Mail) {
@@ -173,54 +223,82 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         results = results.map { if (it.key in keys) change(it) else it }
     }
 
-    private fun remove(keys: Set<String>) {
-        mails = mails.filterNot { it.key in keys }
-        boxMails = boxMails.filterNot { it.key in keys }
-        results = results.filterNot { it.key in keys }
-    }
-
     private fun grouped(list: List<Mail>) = list.groupBy { it.account to it.box }
 
     fun markRead(list: List<Mail>, read: Boolean) {
-        update(list.map { it.key }.toSet()) { it.copy(unread = !read) }
+        val keys = list.map { it.key }.toSet()
+        keys.forEach { readState[it] = read }
+        update(keys) { it.copy(unread = !read) }
         io(spinner = false) {
             grouped(list).forEach { (k, v) -> net { MailClient.setRead(acc(k.first), k.second, v.map { it.uid }, read) } }
-            net { store.cacheMails(mails) }
+            keys.forEach { readState.remove(it) }
+            val snapshot = mails
+            net { store.cacheMails(snapshot) }
         }
     }
 
-    fun move(list: List<Mail>, to: Box) {
-        val keys = list.map { it.key }.toSet()
-        remove(keys)
+    /** Sofort aus der Liste nehmen; auf dem Server erst nach Ablauf der Rückgängig-Zeit. */
+    fun move(list: List<Mail>, to: Mailbox) {
+        val moving = list.filter { it.box != to }
+        if (moving.isEmpty()) return
+        val keys = moving.map { it.key }.toSet()
+        val before = Triple(mails, boxMails, results)
+        gone += keys
+        mails = mails.filterNot { it.key in keys }
+        boxMails = boxMails.filterNot { it.key in keys }
+        results = results.filterNot { it.key in keys }
         selected = emptySet()
-        io(spinner = false) {
+        fun restore() {
+            gone -= keys
+            mails = (mails + before.first.filter { it.key in keys }).sortedByDescending { it.date }
+            boxMails = (boxMails + before.second.filter { it.key in keys }).sortedByDescending { it.date }
+            results = (results + before.third.filter { it.key in keys }).sortedByDescending { it.date }
+        }
+        lateinit var job: Job
+        job = viewModelScope.launch {
+            delay(4000)
+            if (undo?.job === job) undo = null
             try {
-                grouped(list).forEach { (k, v) ->
-                    if (k.second != to) net { MailClient.move(acc(k.first), k.second, v.map { it.uid }, to) }
-                }
-                net { store.cacheMails(mails) }
-                if (to == Box.INBOX) reload()
+                grouped(moving).forEach { (k, v) -> net { MailClient.move(acc(k.first), k.second, v.map { it.uid }, to) } }
+                val snapshot = mails
+                net { store.cacheMails(snapshot) }
+                if (to == Mailbox.INBOX) refresh()
             } catch (e: Exception) {
-                mails = (mails + list.filter { it.box == Box.INBOX }).distinctBy { it.key }.sortedByDescending { it.date }
-                throw e
+                restore()
+                error = e.message
             }
         }
+        val what = if (moving.size == 1) "Mail" else "${moving.size} Mails"
+        undo = Undo("$what → ${to.label}", moving, job)
+        job.invokeOnCompletion { if (job.isCancelled) restore() }
+    }
+
+    fun undoMove() {
+        undo?.job?.cancel()
+        undo = null
+    }
+
+    fun dismissUndo() {
+        undo = null
     }
 
     fun swipe(mail: Mail, action: SwipeAction) = when (action) {
-        SwipeAction.READ -> markRead(listOf(mail), true)
-        SwipeAction.TRASH -> move(listOf(mail), Box.TRASH)
-        SwipeAction.ARCHIVE -> move(listOf(mail), Box.ARCHIVE)
+        SwipeAction.READ -> markRead(listOf(mail), mail.unread)
+        SwipeAction.TRASH -> move(listOf(mail), Mailbox.TRASH)
+        SwipeAction.ARCHIVE -> move(listOf(mail), Mailbox.ARCHIVE)
         SwipeAction.FOLDER -> assigning = listOf(mail)
     }
 
     fun open(mail: Mail) {
-        body = null
         go(Screen.Read(mail))
+        val cached = bodies[mail.key]
+        if (cached != null) {
+            if (mail.unread) markRead(listOf(mail), true)
+            return
+        }
         io {
             val loaded = net { MailClient.body(acc(mail.account), mail.box, mail.uid) }
-            // Nur anzeigen, wenn noch dieselbe Mail offen ist
-            if ((screen as? Screen.Read)?.mail?.key == mail.key) body = loaded
+            remember(mail.key, loaded)
             update(setOf(mail.key)) { it.copy(unread = false) }
         }
     }
@@ -276,16 +354,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val owners = mails.filter { it.fromAddress.equals(address, true) }.map { it.account }.distinct()
         io {
             owners.forEach { net { MailClient.trashFrom(acc(it), address) } }
-            remove(mails.filter { it.fromAddress.equals(address, true) }.map { it.key }.toSet())
-            net { store.cacheMails(mails) }
+            val keys = mails.filter { it.fromAddress.equals(address, true) }.map { it.key }.toSet()
+            gone += keys
+            mails = mails.filterNot { it.key in keys }
+            val snapshot = mails
+            net { store.cacheMails(snapshot) }
         }
     }
 
     fun block(mail: Mail) {
         saveSettings(settings.copy(blocked = settings.blocked + mail.fromAddress.lowercase()))
-        move(listOf(mail), Box.SPAM)
-        notice = "Absender blockiert"
+        move(listOf(mail), Mailbox.SPAM)
     }
+
+    // Konfiguration
 
     fun saveSettings(s: Settings) {
         val notificationsChanged = s.notifications != settings.notifications

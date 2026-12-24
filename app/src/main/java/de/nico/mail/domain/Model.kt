@@ -1,4 +1,5 @@
-package de.nico.mail
+package de.nico.mail.domain
+
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,14 +24,14 @@ data class Mail(
     val bulk: Boolean,
     val hasAttachment: Boolean = false,
     val preview: String = "",
-    val box: Box = Box.INBOX,
+    val box: Mailbox = Mailbox.INBOX,
 ) {
     val key get() = "$account/$box/$uid"
     val category: String get() = Categorize.of(fromAddress, bulk)
     val relevant get() = category.isEmpty()
 }
 
-enum class Box(val label: String) {
+enum class Mailbox(val label: String) {
     INBOX("Posteingang"), DRAFTS("Entwürfe"), SENT("Gesendet"), ARCHIVE("Archiv"), TRASH("Papierkorb"), SPAM("Spam")
 }
 

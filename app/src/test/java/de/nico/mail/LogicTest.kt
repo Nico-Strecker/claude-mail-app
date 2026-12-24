@@ -1,5 +1,9 @@
 package de.nico.mail
 
+import de.nico.mail.data.*
+import de.nico.mail.domain.*
+import de.nico.mail.ui.*
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

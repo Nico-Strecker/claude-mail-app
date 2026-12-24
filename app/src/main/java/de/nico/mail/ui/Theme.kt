@@ -1,4 +1,7 @@
-package de.nico.mail
+package de.nico.mail.ui
+
+import de.nico.mail.data.*
+import de.nico.mail.domain.*
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
