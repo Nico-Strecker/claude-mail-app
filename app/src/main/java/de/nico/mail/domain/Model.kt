@@ -22,10 +22,11 @@ data class Mail(
     val date: Long,
     val unread: Boolean,
     val bulk: Boolean,
-    val hasAttachment: Boolean = false,
+    val attachments: List<String> = emptyList(),
     val preview: String = "",
     val box: Mailbox = Mailbox.INBOX,
 ) {
+    val hasAttachment get() = attachments.isNotEmpty()
     val key get() = "$account/$box/$uid"
     val category: String get() = Categorize.of(fromAddress, bulk)
     val relevant get() = category.isEmpty()
@@ -66,6 +67,7 @@ data class Settings(
     val swipeRight: SwipeAction = SwipeAction.READ,
     val swipeLeft: SwipeAction = SwipeAction.TRASH,
     val shake: Boolean = false,
+    val darkMails: Boolean = true,
     val footer: String = "",
     val currentFirst: Boolean = true,
     val logos: Boolean = true,
@@ -111,7 +113,7 @@ object Config {
 
     fun json(s: Settings): JSONObject = JSONObject()
         .put("days", s.days).put("swipeRight", s.swipeRight.name).put("swipeLeft", s.swipeLeft.name)
-        .put("shake", s.shake).put("footer", s.footer)
+        .put("shake", s.shake).put("darkMails", s.darkMails).put("footer", s.footer)
         .put("currentFirst", s.currentFirst).put("logos", s.logos).put("notifications", s.notifications)
         .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
 
@@ -123,10 +125,13 @@ object Config {
             o.optInt("days", d.days),
             SwipeAction.valueOf(o.optString("swipeRight", d.swipeRight.name)),
             SwipeAction.valueOf(o.optString("swipeLeft", d.swipeLeft.name)),
-            o.optBoolean("shake"), o.optString("footer"),
-            o.optBoolean("currentFirst", true), o.optBoolean("logos", true), o.optBoolean("notifications", true),
-            o.optString("defaultFrom"), List(blocked.length()) { blocked.getString(it) }.toSet(),
-            List(trusted.length()) { trusted.getString(it) }.toSet(),
+            o.optBoolean("shake"),
+            footer = o.optString("footer"),
+            currentFirst = o.optBoolean("currentFirst", true), logos = o.optBoolean("logos", true),
+            notifications = o.optBoolean("notifications", true),
+            defaultFrom = o.optString("defaultFrom"), blocked = List(blocked.length()) { blocked.getString(it) }.toSet(),
+            trusted = List(trusted.length()) { trusted.getString(it) }.toSet(),
+            darkMails = o.optBoolean("darkMails", true),
         )
     }
 }

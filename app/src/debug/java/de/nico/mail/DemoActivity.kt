@@ -13,7 +13,10 @@ class DemoActivity : Activity() {
         val now = System.currentTimeMillis()
         var uid = 0L
         fun mail(from: String, address: String, subject: String, preview: String, hours: Int, unread: Boolean, bulk: Boolean = false, file: Boolean = false) =
-            Mail(me, ++uid, from, address, subject, now - hours * 3_600_000L, unread, bulk, file, preview)
+            Mail(
+                me, ++uid, from, address, subject, now - hours * 3_600_000L, unread, bulk,
+                if (file) listOf("rechnung-dezember.pdf", "agb.pdf") else emptyList(), preview,
+            )
         Store(this).apply {
             saveAccounts(listOf(Account(me, "demo", "imap.invalid", 993, "smtp.invalid", 465)))
             cacheMails(

@@ -147,11 +147,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         loadingOlder = true
         loading = io(spinner = false) {
             for (a in targets().filter { it.email !in complete }) {
-                val oldest = mails.filter { it.account == a.email }.minOfOrNull { it.uid } ?: continue
+                val oldest = mails.filter { it.account == a.email }.minOfOrNull { it.uid }
+                if (oldest == null) {
+                    complete = complete + a.email
+                    continue
+                }
                 val older = try {
                     net { MailClient.loadOlder(a, oldest, MailClient.PAGE) }
                 } catch (e: Exception) {
                     error = "${a.email}: ${e.message}"
+                    // Erst nach dem nächsten "Neu laden" wieder versuchen
+                    complete = complete + a.email
                     continue
                 }
                 if (older.size < MailClient.PAGE) complete = complete + a.email
@@ -165,6 +171,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         if (accounts.isEmpty() || loading?.isActive == true) return
         loading = io {
+            complete = emptySet()
             val previous = mails
             // Alle Konten gleichzeitig laden
             val loaded = coroutineScope {
@@ -327,6 +334,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             remember(mail.key, loaded)
             update(setOf(mail.key)) { it.copy(unread = false) }
         }
+    }
+
+    /** Anhang direkt aus der Liste öffnen. */
+    fun attachment(mail: Mail, name: String, use: (Attachment, ByteArray) -> Unit) = io {
+        val body = bodies[mail.key] ?: net { MailClient.body(acc(mail.account), mail.box, mail.uid, markRead = false) }
+        remember(mail.key, body)
+        val a = body.attachments.firstOrNull { it.name == name } ?: error("Anhang nicht gefunden")
+        use(a, net { MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) })
     }
 
     fun attachment(mail: Mail, a: Attachment, use: (ByteArray) -> Unit) = io {

@@ -316,6 +316,9 @@ fun SettingsScreen(model: AppModel) {
             Section("NACH LINKS WISCHEN")
             Choices(SwipeAction.entries, s.swipeLeft, { it.label }) { save(s.copy(swipeLeft = it)) }
 
+            Section("DARSTELLUNG")
+            Toggle("Mails dunkel anzeigen", "Lässt sich je Mail umschalten", s.darkMails) { save(s.copy(darkMails = it)) }
+
             Section("PRIVATSPHÄRE")
             Toggle("Schütteln zum Verbergen", "Der Mailtext wird unlesbar. Betreff und Absender bleiben.", s.shake) { save(s.copy(shake = it)) }
             Toggle("Absender-Logos", "Werden von der Webseite des Absenders geladen; diese sieht deine IP-Adresse.", s.logos) { save(s.copy(logos = it)) }

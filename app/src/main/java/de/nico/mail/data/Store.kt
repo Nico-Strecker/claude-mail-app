@@ -101,7 +101,8 @@ class Store(private val context: Context) {
             Mail(
                 it.getString("account"), it.getLong("uid"), it.getString("from"), it.getString("address"),
                 it.getString("subject"), it.getLong("date"), it.getBoolean("unread"), it.getBoolean("bulk"),
-                it.getBoolean("attachment"), it.getString("preview"),
+                it.optJSONArray("files")?.let { f -> List(f.length()) { i -> f.getString(i) } } ?: emptyList(),
+                it.getString("preview"),
             )
         }
     }.getOrDefault(emptyList())
@@ -112,7 +113,7 @@ class Store(private val context: Context) {
             a.put(
                 JSONObject().put("account", it.account).put("uid", it.uid).put("from", it.from)
                     .put("address", it.fromAddress).put("subject", it.subject).put("date", it.date)
-                    .put("unread", it.unread).put("bulk", it.bulk).put("attachment", it.hasAttachment)
+                    .put("unread", it.unread).put("bulk", it.bulk).put("files", JSONArray(it.attachments))
                     .put("preview", it.preview)
             )
         }

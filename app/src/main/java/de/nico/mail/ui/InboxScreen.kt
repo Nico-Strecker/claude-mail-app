@@ -13,7 +13,11 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -158,6 +162,10 @@ fun InboxScreen(model: AppModel) {
         drawerContent = { ModalDrawerSheet(Modifier.width(320.dp)) { Drawer(model) { scope.launch { drawer.close() } } } },
     ) {
         Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.fillMaxWidth().height(220.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF17200F), Color.Transparent))),
+            )
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.animateContentSize()) {
                     if (model.selected.isNotEmpty()) {
@@ -165,7 +173,7 @@ fun InboxScreen(model: AppModel) {
                     } else {
                         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton({ scope.launch { drawer.open() } }) { Icon(Icons.Outlined.Home, "Konten öffnen", tint = Green) }
-                            Text("Posteingang", Modifier.weight(1f).padding(start = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("Posteingang", Modifier.weight(1f).padding(start = 4.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
                             IconButton({ model.go(Screen.Search) }) { Icon(Icons.Outlined.Search, "Suchen") }
                         }
                     }

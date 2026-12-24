@@ -144,14 +144,15 @@ object MailClient {
         add("Precedence")
     }
 
-    private fun hasAttachment(p: Part, depth: Int = 0): Boolean = runCatching {
+    private fun attachmentNames(p: Part, depth: Int = 0): List<String> = runCatching {
         when {
-            depth > 6 -> false
-            Part.ATTACHMENT.equals(p.disposition, true) -> true
-            p.isMimeType("multipart/*") -> (p.content as Multipart).let { mp -> (0 until mp.count).any { hasAttachment(mp.getBodyPart(it), depth + 1) } }
-            else -> false
+            depth > 6 -> emptyList()
+            p.isMimeType("multipart/*") && !Part.ATTACHMENT.equals(p.disposition, true) ->
+                (p.content as Multipart).let { mp -> (0 until mp.count).flatMap { attachmentNames(mp.getBodyPart(it), depth + 1) } }
+            Part.ATTACHMENT.equals(p.disposition, true) -> listOf(fileName(p) ?: "Anhang")
+            else -> emptyList()
         }
-    }.getOrDefault(false)
+    }.getOrDefault(emptyList())
 
     private fun toMail(a: Account, box: Mailbox, folder: IMAPFolder, m: Message, preview: String): Mail {
         // Bei Gesendet/Entwürfen ist der Empfänger die interessante Person
@@ -168,7 +169,7 @@ object MailClient {
             unread = !m.isSet(Flags.Flag.SEEN),
             bulk = m.getHeader("List-Unsubscribe") != null ||
                 m.getHeader("Precedence")?.any { it.equals("bulk", true) } == true,
-            hasAttachment = m.isMimeType("multipart/mixed") && hasAttachment(m),
+            attachments = if (m.isMimeType("multipart/mixed")) attachmentNames(m) else emptyList(),
             preview = preview,
             box = box,
         )

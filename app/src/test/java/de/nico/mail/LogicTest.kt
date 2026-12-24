@@ -54,6 +54,18 @@ class LogicTest {
         assertEquals("anhang", safeName(".."))
     }
 
+    @Test fun dateGroups() {
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        fun at(s: String) = java.time.LocalDateTime.parse(s).atZone(zone).toInstant().toEpochMilli()
+        val now = at("2026-12-24T12:00")
+        assertEquals("Heute", When.group(at("2026-12-24T00:10"), now, zone))
+        assertEquals("Gestern", When.group(at("2026-12-23T23:50"), now, zone))
+        assertEquals("Letzte 7 Tage", When.group(at("2026-12-19T08:00"), now, zone))
+        assertEquals("Diesen Monat", When.group(at("2026-12-02T08:00"), now, zone))
+        assertEquals("November 2026", When.group(at("2026-11-02T08:00"), now, zone))
+        assertEquals("00:10", When.short(at("2026-12-24T00:10"), now, zone))
+    }
+
     @Test fun unsubscribeOnlyHttps() {
         assertNull(Unsubscribe.https("<http://a.de/u>"))
         assertEquals("https://a.de/u", Unsubscribe.https("<mailto:u@a.de>, <https://a.de/u>"))

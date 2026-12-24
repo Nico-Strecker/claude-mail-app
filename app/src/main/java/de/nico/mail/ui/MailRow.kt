@@ -1,12 +1,18 @@
 package de.nico.mail.ui
 
-import android.text.format.DateUtils
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -50,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.nico.mail.data.openAttachment
 import de.nico.mail.domain.*
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -123,36 +130,62 @@ fun MailRow(model: AppModel, mail: Mail, swipeable: Boolean, modifier: Modifier 
     val selected = mail.key in model.selected
     val haptics = LocalHapticFeedback.current
     val background by animateColorAsState(if (selected) GreenDark else Panel, label = "selection")
-    val time = remember(mail.date) { DateUtils.getRelativeTimeSpanString(mail.date).toString() }
+    val time = remember(mail.date) { When.short(mail.date, System.currentTimeMillis()) }
+    val context = LocalContext.current
     fun toggle() {
         model.selected = if (mail.key in model.selected) model.selected - mail.key else model.selected + mail.key
     }
     Swipeable(model, mail, swipeable && !selecting, modifier) {
+        val shape = RoundedCornerShape(20.dp)
+        // Ungelesene bekommen einen sanften grünen Schimmer
+        val fill = Brush.horizontalGradient(listOf(if (mail.unread && !selected) Color(0xFF1A2114) else background, background))
         Row(
-            Modifier.fillMaxWidth().background(Black).padding(horizontal = 10.dp, vertical = 3.dp)
-                .panel(14, background)
+            Modifier.fillMaxWidth().background(Black).padding(horizontal = 14.dp, vertical = 4.dp)
+                .clip(shape).background(fill)
+                .border(1.dp, if (selected) Green else if (mail.unread) Color(0xFF34422A) else Line, shape)
                 .combinedClickable(
                     onClick = { if (model.selected.isNotEmpty()) toggle() else model.open(mail) },
                     onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); toggle() },
-                ).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                ).padding(horizontal = 14.dp, vertical = 13.dp),
         ) {
             if (selected) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(Green), contentAlignment = Alignment.Center) { Text("✓", color = Black) }
-            } else Avatar(mail.from, mail.fromAddress, model.settings.logos)
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Green), contentAlignment = Alignment.Center) { Text("✓", color = Black) }
+            } else Avatar(mail.from, mail.fromAddress, model.settings.logos, 42)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val weight = if (mail.unread) FontWeight.Bold else FontWeight.Normal
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(mail.from, Modifier.weight(1f), fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (mail.hasAttachment) Icon(Icons.Outlined.AttachFile, "Mit Anhang", Modifier.size(14.dp), tint = Grey)
-                    Text(time, Modifier.padding(start = 6.dp), color = if (mail.unread) Green else Grey, fontSize = 12.sp, maxLines = 1)
+                    Text(mail.from, Modifier.weight(1f), fontWeight = weight, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(time, Modifier.padding(start = 8.dp), color = if (mail.unread) Green else Grey, fontSize = 12.sp, maxLines = 1)
+                    if (mail.unread) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(Green))
                 }
-                Text(mail.subject, color = if (mail.unread) White else Grey, fontSize = 14.sp, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(mail.subject, color = if (mail.unread) White else Color(0xFFBDBDBD), fontSize = 14.sp, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (mail.preview.isNotEmpty()) Text(mail.preview, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (mail.hasAttachment) AttachmentPills(mail.attachments) { name ->
+                    if (model.selected.isNotEmpty()) toggle()
+                    else model.attachment(mail, name) { a, bytes ->
+                        runCatching { openAttachment(context, a, bytes) }.onFailure { model.error = "Keine App zum Öffnen gefunden" }
+                    }
+                }
             }
         }
     }
 }
+
+@Composable
+private fun AttachmentPills(names: List<String>, open: (String) -> Unit) =
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        names.take(2).forEach { name ->
+            Row(
+                Modifier.weight(1f, fill = false).clip(CircleShape).background(Black).border(1.dp, Line, CircleShape)
+                    .clickable { open(name) }.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.AttachFile, null, Modifier.size(13.dp), tint = Green)
+                Text(name, Modifier.padding(start = 4.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            }
+        }
+        if (names.size > 2) Text("+${names.size - 2}", color = Grey, fontSize = 12.sp)
+    }
 
 @Composable
 fun MailList(
@@ -174,8 +207,20 @@ fun MailList(
     }
     androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth(), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
         item(key = "header", contentType = "header") { header() }
-        items(mails.size, key = { mails[it].key }, contentType = { "mail" }) {
-            MailRow(model, mails[it], swipeable, Modifier.animateItem())
+        val now = System.currentTimeMillis()
+        var last = ""
+        mails.forEach { mail ->
+            val group = When.group(mail.date, now)
+            if (group != last) {
+                last = group
+                item(key = "group-$group", contentType = "group") {
+                    Text(
+                        group, Modifier.animateItem().padding(start = 24.dp, top = 14.dp, bottom = 6.dp),
+                        color = Grey, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            item(key = mail.key, contentType = "mail") { MailRow(model, mail, swipeable, Modifier.animateItem()) }
         }
         if (mails.isEmpty() && !model.busy && !model.loadingOlder) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
         if (onEnd != null && model.loadingOlder) item(key = "older") {

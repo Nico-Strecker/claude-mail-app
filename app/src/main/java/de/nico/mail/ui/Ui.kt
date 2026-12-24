@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -118,6 +119,12 @@ fun Input(label: String, value: String, modifier: Modifier = Modifier, type: Key
 fun Section(title: String) =
     Text(title, Modifier.padding(top = 18.dp, bottom = 4.dp), color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
 
+/** Gedeckte Farben, je Absender immer dieselbe. */
+private val avatarColors = listOf(
+    Color(0xFF94B872), Color(0xFF7FA8B8), Color(0xFFB8A072), Color(0xFFA892C0),
+    Color(0xFFC08E86), Color(0xFF7DB8A2), Color(0xFF8E9CC4), Color(0xFFB8849E),
+)
+
 @Composable
 fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40) {
     val context = LocalContext.current
@@ -126,8 +133,12 @@ fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40) {
         value = domain?.let { withContext(Dispatchers.IO) { runCatching { Logos.fetch(context, it) }.getOrNull() } }
     }
     val image = logo
-    Box(Modifier.size(size.dp).clip(CircleShape).background(GreenDark), contentAlignment = Alignment.Center) {
+    val tint = avatarColors[Math.floorMod(address.lowercase().hashCode(), avatarColors.size)]
+    // Logos bekommen einen hellen Grund, damit dunkle Zeichen sichtbar bleiben
+    val background = if (image != null) Brush.linearGradient(listOf(White, White))
+    else Brush.linearGradient(listOf(tint.copy(alpha = 0.38f), tint.copy(alpha = 0.14f)))
+    Box(Modifier.size(size.dp).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        else Text(name.trim('"', '\'', ' ').take(1).uppercase(), color = Green, fontWeight = FontWeight.Bold)
+        else Text(name.trim('"', '\'', ' ').take(1).uppercase(), color = tint, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp)
     }
 }

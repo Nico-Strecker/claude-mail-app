@@ -34,6 +34,8 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder as FolderIcon
@@ -65,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import kotlin.math.sqrt
 
 @Composable
@@ -102,7 +106,7 @@ private fun scramble(text: String) = text.map { if (it.isLetterOrDigit()) "ɐqɔ
 
 /** HTML ohne JavaScript; Netzwerkzugriff (Bilder, Zählpixel) erst auf Wunsch. */
 @Composable
-private fun HtmlView(html: String, images: Boolean, onLink: (Uri) -> Unit, modifier: Modifier) {
+internal fun HtmlView(html: String, images: Boolean, dark: Boolean, onLink: (Uri) -> Unit, modifier: Modifier) {
     AndroidView(
         factory = { context ->
             WebView(context).apply {
@@ -113,6 +117,7 @@ private fun HtmlView(html: String, images: Boolean, onLink: (Uri) -> Unit, modif
                 settings.loadWithOverviewMode = true
                 settings.builtInZoomControls = true
                 settings.displayZoomControls = false
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         if (request.hasGesture()) onLink(request.url)
@@ -122,11 +127,16 @@ private fun HtmlView(html: String, images: Boolean, onLink: (Uri) -> Unit, modif
             }
         },
         update = { view ->
+            // Wie in Outlook: helle Mails werden farblich umgerechnet, Bilder bleiben erhalten
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.settings, dark)
+            }
+            view.setBackgroundColor(if (dark) android.graphics.Color.TRANSPARENT else android.graphics.Color.WHITE)
             val img = if (images) "data: https:" else "data:"
             val head = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src $img; style-src 'unsafe-inline'\">" +
-                "<meta name=\"viewport\" content=\"width=device-width\"><style>img{max-width:100%;height:auto}</style>"
+                "<meta name=\"viewport\" content=\"width=device-width\"><style>body{margin:14px;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>"
             // Weiterleitungen per meta refresh entfernen
-            val page = head + html.replace(Regex("(?i)<meta[^>]+http-equiv[^>]*>"), "")
+            val page = (if (dark) "<!--dunkel-->" else "") + head + html.replace(Regex("(?i)<meta[^>]+http-equiv[^>]*>"), "")
             if (view.tag != page) {
                 view.tag = page
                 view.settings.blockNetworkLoads = !images
@@ -143,6 +153,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     val context = LocalContext.current
     var expanded by remember(mail.key) { mutableStateOf(false) }
     var images by remember(mail.key) { mutableStateOf(false) }
+    var light by remember(mail.key) { mutableStateOf(!model.settings.darkMails) }
     var hidden by remember(mail.key) { mutableStateOf(false) }
     var link by remember { mutableStateOf<Uri?>(null) }
     var confirmUnsubscribe by remember { mutableStateOf(false) }
@@ -217,6 +228,9 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             }
         }
         if (body?.html != null && !spam && !hidden) ActionRow {
+            ActionButton(
+                if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel" else "Hell",
+            ) { light = !light }
             if (!showImages) {
                 ActionButton(Icons.Outlined.Image, "Bilder laden") { images = true }
                 ActionButton(Icons.Outlined.VerifiedUser, "Absender vertrauen") { model.trust(mail.fromAddress, true) }
@@ -233,10 +247,14 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Column(Modifier.weight(1f)) {}
         } else if (body.html != null && !hidden && !spam) {
-            HtmlView(body.html, showImages, { link = it }, Modifier.fillMaxWidth().weight(1f))
+            HtmlView(
+                body.html, showImages, !light, { link = it },
+                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 4.dp)
+                    .panel(20, if (light) androidx.compose.ui.graphics.Color.White else Panel),
+            )
         } else {
             val shown = remember(plain, hidden) { if (hidden) scramble(plain) else plain }
-            Column(Modifier.weight(1f).verticalScrollable()) {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).panel(20).verticalScrollable()) {
                 if (spam) Text(shown, Modifier.padding(16.dp)) else SelectionContainer { Text(shown, Modifier.padding(16.dp)) }
             }
         }

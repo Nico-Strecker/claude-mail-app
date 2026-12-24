@@ -53,7 +53,7 @@ class MailClientTest {
         val mail = MailClient.load(account).single()
         assertEquals("Grüße", mail.subject)
         assertTrue(mail.unread)
-        assertTrue(mail.hasAttachment)
+        assertEquals(listOf("notiz.txt"), mail.attachments)
 
         val body = MailClient.body(account, Mailbox.INBOX, mail.uid)
         assertTrue(body.text.contains("Hallo"))
