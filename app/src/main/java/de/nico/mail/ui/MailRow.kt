@@ -181,7 +181,7 @@ private fun AttachmentPills(names: List<String>, open: (String) -> Unit) =
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Outlined.AttachFile, null, Modifier.size(13.dp), tint = Green)
-                Text(name, Modifier.padding(start = 4.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                Text(name, Modifier.padding(start = 4.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (names.size > 2) Text("+${names.size - 2}", color = Grey, fontSize = 12.sp)
