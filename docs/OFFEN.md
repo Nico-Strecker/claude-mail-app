@@ -27,6 +27,16 @@ Haken = umgesetzt. Was offen ist, kommt beim nächsten "weitermachen".
 - [x] Regeln als Baukasten (Wenn → Dann) mit "älter als"
 - [x] Kalender: doppelte Termine zusammenfassen
 
+## Durchlauf 25.12.
+- [x] Fehler nicht mehr als Dialog: Punkt am ⋮, "Meldungen", kurzer Hinweis nur nach eigenen Aktionen
+- [x] Kopfbereich bündig, Ladebalken unter "Posteingang", Ordner-Liste hängt genau unter der Leiste
+- [x] Relevant/Sonstige/E-Mail erneut antippen scrollt nach oben
+- [x] Gelöschte Mails kommen nicht wieder (Verschieben wird gespeichert und nachgeholt)
+- [x] Suche bleibt oben, Treffer werden in Sortierrichtung angehängt
+- [x] "Bilder laden" unten direkt an der Mail
+- [x] Kontaktfotos (bei Einrichtung wählbar, in den Einstellungen umschaltbar)
+- [x] "Route"-Button bei Adressen (Mail und Kalender)
+
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)
 - [ ] Suche in Stufen (Betreff, Absender, Inhalt) mit zweifarbigem Ladebalken

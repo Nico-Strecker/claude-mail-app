@@ -1,6 +1,7 @@
 package de.nico.mail.ui
 
 import de.nico.mail.data.AccountImages
+import de.nico.mail.data.Contacts
 import de.nico.mail.data.Logos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
@@ -273,6 +274,8 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
                 val domains = LogoSources.domains(mail.fromAddress)
                 when {
                     AccountImages.load(context, AccountImages.sender(address)) != null -> "Von dir gewählt" to "Eigenes Bild für $address"
+                    model.settings.contactPhotos && verdict.risk == Risk.NONE && Contacts.photo(context, address) != null ->
+                        "Aus deinen Kontakten" to "Foto des Kontakts mit $address"
                     !model.settings.logos -> "Buchstabe" to "Absender-Logos sind ausgeschaltet"
                     domains.isEmpty() -> "Buchstabe" to "Privater Postfach-Anbieter: kein Anbieter-Logo"
                     else -> Logos.source(context, domains)?.let { "Von der Webseite" to it }

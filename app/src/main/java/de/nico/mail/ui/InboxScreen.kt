@@ -78,6 +78,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import de.nico.mail.domain.*
 import kotlinx.coroutines.launch
 
@@ -106,7 +117,7 @@ private fun InfoBar(model: AppModel, mails: List<Mail>) {
     val infos = remember(mails) { Detect.infos(mails.filter { (it.relevant || it.category == "Updates") && model.verdict(it).risk == Risk.NONE }, System.currentTimeMillis()) }
     if (infos.isEmpty()) return
     Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp),
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         infos.forEach { info ->
@@ -126,15 +137,15 @@ private fun InfoBar(model: AppModel, mails: List<Mail>) {
 }
 
 @Composable
-fun BottomBar(model: AppModel, calendar: Boolean) =
-    Segmented(listOf("✉  E-Mail", "▦  Kalender"), if (calendar) 1 else 0, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+fun BottomBar(model: AppModel, calendar: Boolean, again: () -> Unit = {}) =
+    Segmented(listOf("✉  E-Mail", "▦  Kalender"), if (calendar) 1 else 0, Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
         if (it == 1 && !calendar) model.go(Screen.Calendar)
-        if (it == 0 && calendar) model.home()
+        if (it == 0) if (calendar) model.home() else again()
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InboxTab(model: AppModel, other: Boolean, ticker: @Composable () -> Unit) {
+private fun InboxTab(model: AppModel, other: Boolean, top: Int, ticker: @Composable () -> Unit) {
     var category by rememberSaveable { mutableStateOf("Alle") }
     val tab = model.tab(other)
     val sort = model.sort
@@ -153,9 +164,9 @@ private fun InboxTab(model: AppModel, other: Boolean, ticker: @Composable () -> 
                 }
             }
         }
-        PullBar(model.busy, { model.refresh() }) {
+        PullBar(model.busy, { model.refresh() }, bar = false) {
             // Ticker und Hinweise gehören zur Liste und rollen mit weg
-            MailList(model, visible, onEnd = model::loadOlder, header = {
+            MailList(model, visible, onEnd = model::loadOlder, top = top, header = {
                 Column {
                     ticker()
                     if (!other) InfoBar(model, model.tab(false))
@@ -168,12 +179,12 @@ private fun InboxTab(model: AppModel, other: Boolean, ticker: @Composable () -> 
 /** Herunterziehen zum Neuladen, mit unserem Balken statt des Kreises. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PullBar(busy: Boolean, refresh: () -> Unit, content: @Composable () -> Unit) {
+private fun PullBar(busy: Boolean, refresh: () -> Unit, bar: Boolean = true, content: @Composable () -> Unit) {
     val state = rememberPullToRefreshState()
     PullToRefreshBox(
         busy, refresh, Modifier.fillMaxSize(), state = state,
         indicator = {
-            if (busy) LoadingBar()
+            if (busy) { if (bar) LoadingBar() }
             else if (state.distanceFraction > 0.02f) Box(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth(state.distanceFraction.coerceAtMost(1f) * 0.9f)
                     .height(3.dp).background(Green, CircleShape),
@@ -189,6 +200,20 @@ fun InboxScreen(model: AppModel) {
     var currentTick by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
+    // Erneutes Antippen scrollt nach oben
+    var topRelevant by rememberSaveable { mutableIntStateOf(0) }
+    var topOther by rememberSaveable { mutableIntStateOf(0) }
+    // Die Ordner-Liste hängt genau unter der Ticker-Leiste, wo auch immer die gerade ist
+    var areaTop by remember { mutableFloatStateOf(0f) }
+    var stripBottom by remember { mutableFloatStateOf(0f) }
+    val closeOnScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                tickerOpen = false
+                return Offset.Zero
+            }
+        }
+    }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val tabs = rememberSaveableStateHolder()
@@ -217,10 +242,19 @@ fun InboxScreen(model: AppModel) {
                                 if (chosen == null) Icon(Icons.Outlined.Home, "Konten öffnen", tint = Green)
                                 else Box(Modifier.semantics { contentDescription = "Konten öffnen" }) { AccountImage(model, chosen, 42) }
                             }
-                            Text("Posteingang", Modifier.weight(1f).padding(start = 12.dp), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 1)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text("Posteingang", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 1)
+                                // Beim ersten Einbinden dauert es: sagen, was passiert
+                                if (model.loadingOlder) Text("wird geladen · ${model.visibleMails.size} Mails", color = Grey, fontSize = 11.sp, maxLines = 1)
+                            }
                             Box {
                                 IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "Mehr") }
+                                if (model.unseen) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(9.dp).background(Red, CircleShape))
                                 DropdownMenu(menu, { menu = false }) {
+                                    if (model.problems.isNotEmpty()) DropdownMenuItem(
+                                        { Text("Meldungen (${model.problems.size})") }, { menu = false; model.go(Screen.Messages) },
+                                        leadingIcon = { Icon(Icons.Outlined.ErrorOutline, null, tint = Red) },
+                                    )
                                     DropdownMenuItem(
                                         { Text("Statistik") }, { menu = false; model.go(Screen.Stats) },
                                         leadingIcon = { Icon(Icons.Outlined.BarChart, null, tint = Green) },
@@ -241,20 +275,15 @@ fun InboxScreen(model: AppModel) {
                         }
                     }
                 }
-                Box(Modifier.weight(1f)) {
-                    Column(Modifier.fillMaxSize()) {
-                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(16.dp, 4.dp)) {
+                // Fester Platz unter der Überschrift, damit beim Laden nichts verrutscht
+                Box(Modifier.fillMaxWidth().height(7.dp)) { if (model.busy || model.loadingOlder) LoadingBar() }
+                Box(Modifier.weight(1f).onGloballyPositioned { areaTop = it.boundsInRoot().top }) {
+                    Column(Modifier.fillMaxSize().nestedScroll(closeOnScroll)) {
+                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(14.dp, 2.dp)) {
+                            if (other == (it == 1)) { if (other) topOther++ else topRelevant++ }
                             other = it == 1
                             tickerOpen = false
                             model.selected = emptySet()
-                        }
-                        // Beim ersten Einbinden dauert es: sagen, was passiert
-                        if (model.loadingOlder) {
-                            LoadingBar()
-                            Text(
-                                "Postfach wird noch geladen · ${model.visibleMails.size} Mails",
-                                Modifier.align(Alignment.CenterHorizontally), color = Grey, fontSize = 11.sp,
-                            )
                         }
                         AnimatedContent(
                             other,
@@ -267,16 +296,20 @@ fun InboxScreen(model: AppModel) {
                             label = "tab",
                         ) { shown ->
                             tabs.SaveableStateProvider(shown) {
-                                InboxTab(model, shown) {
-                                    TickerStrip(model, counts, tickerOpen, { tickerOpen = !tickerOpen }) { currentTick = it }
+                                InboxTab(model, shown, if (shown) topOther else topRelevant) {
+                                    Box(Modifier.onGloballyPositioned { if (shown == other) stripBottom = it.boundsInRoot().bottom }) {
+                                        TickerStrip(model, counts, tickerOpen, { tickerOpen = !tickerOpen }) { currentTick = it }
+                                    }
                                 }
                             }
                         }
                     }
-                    val top = 102.dp + (if (other) 56.dp else 0.dp)
-                    Overlay(tickerOpen, Modifier.offset(y = top).zIndex(2f)) { TickerList(model, counts, currentTick) }
+                    Overlay(
+                        tickerOpen,
+                        Modifier.offset { IntOffset(0, (stripBottom - areaTop + 4.dp.toPx()).roundToInt()) }.zIndex(2f),
+                    ) { TickerList(model, counts, currentTick) }
                 }
-                BottomBar(model, false)
+                BottomBar(model, false) { if (other) topOther++ else topRelevant++ }
             }
             FloatingActionButton(
                 { model.go(Screen.Compose()) },

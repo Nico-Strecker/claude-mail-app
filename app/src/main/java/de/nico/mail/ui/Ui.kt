@@ -1,5 +1,8 @@
 package de.nico.mail.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -7,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -102,13 +106,31 @@ fun GradientPill(modifier: Modifier, onClick: () -> Unit, content: @Composable (
 /** Zählt bei geänderten eigenen Bildern hoch, damit sie neu gezeichnet werden. */
 var imageVersion by mutableIntStateOf(0)
 
+/** Spiegelt die Einstellung, damit jedes Absenderbild sie kennt. */
+var contactPhotos by mutableStateOf(false)
+
+/** Schalter für Kontaktfotos: fragt beim Einschalten nach der Berechtigung. */
+@Composable
+fun rememberContactPhotos(model: AppModel): (Boolean) -> Unit {
+    val context = LocalContext.current
+    fun save(on: Boolean) {
+        Contacts.reset()
+        model.saveSettings(model.settings.copy(contactPhotos = on))
+        imageVersion++
+    }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) save(true) else model.fail("Ohne Zugriff auf die Kontakte gibt es keine Kontaktfotos")
+    }
+    return { on -> if (on && !Contacts.allowed(context)) request.launch(android.Manifest.permission.READ_CONTACTS) else save(on) }
+}
+
 /** Dünner Balken mit wanderndem Licht; überall derselbe statt eines Kreises. */
 @Composable
 fun LoadingBar(modifier: Modifier = Modifier, color: Color = Color(0xFFB9DC9A), base: Color = GreenDark) {
     val x by rememberInfiniteTransition(label = "laden").animateFloat(
         -0.4f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing)), label = "licht",
     )
-    Canvas(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).height(3.dp).clip(CircleShape)) {
+    Canvas(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp).height(3.dp).clip(CircleShape)) {
         drawRect(base)
         drawRect(
             Brush.horizontalGradient(listOf(Color.Transparent, color, Color.Transparent), x * size.width, (x + 0.4f) * size.width),
@@ -148,7 +170,7 @@ fun ActionButton(icon: ImageVector, label: String, modifier: Modifier = Modifier
 
 @Composable
 fun ActionRow(content: @Composable () -> Unit) = Row(
-    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) { content() }
 
@@ -188,26 +210,32 @@ private val avatarColors = listOf(
 )
 
 @Composable
-fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40) {
+fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40, contact: Boolean = true) {
     val context = LocalContext.current
     val domains = remember(address, logos) { if (logos) LogoSources.domains(address) else emptyList() }
     val version = imageVersion
-    val logo by produceState(Logos.cached(domains), domains, address, version) {
+    // Bei verdächtigen Mails kein Kontaktfoto: eine gefälschte Adresse darf nicht vertraut aussehen
+    val contacts = contact && contactPhotos
+    val start = (if (contacts) Contacts.cached(address)?.let { it.asImageBitmap() to true } else null)
+        ?: Logos.cached(domains)?.let { it to false }
+    val loaded by produceState(start, domains, address, version, contacts) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                // Ein selbst gewähltes Logo geht immer vor
-                AccountImages.load(context, AccountImages.sender(address))?.asImageBitmap()
-                    ?: if (domains.isEmpty()) null else Logos.fetch(context, domains, true)
+                // Ein selbst gewähltes Logo geht immer vor, dann das Kontaktfoto
+                AccountImages.load(context, AccountImages.sender(address))?.asImageBitmap()?.let { it to false }
+                    ?: (if (contacts) Contacts.photo(context, address)?.asImageBitmap()?.let { it to true } else null)
+                    ?: if (domains.isEmpty()) null else Logos.fetch(context, domains, true)?.let { it to false }
             }.getOrNull()
         }
     }
-    val image = logo
+    val image = loaded?.first
+    val photo = loaded?.second == true
     val tint = avatarColors[Math.floorMod(address.lowercase().hashCode(), avatarColors.size)]
     // Logos bekommen einen hellen Grund, damit dunkle Zeichen sichtbar bleiben
     val background = if (image != null) Brush.linearGradient(listOf(White, White))
     else Brush.linearGradient(listOf(tint.copy(alpha = 0.38f), tint.copy(alpha = 0.14f)))
     Box(Modifier.size(size.dp).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
-        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = if (photo) ContentScale.Crop else ContentScale.Fit)
         else Text(name.trim('"', '\'', ' ').take(1).uppercase(), color = tint, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp)
     }
 }

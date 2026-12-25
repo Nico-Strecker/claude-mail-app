@@ -98,6 +98,22 @@ class Store(private val context: Context) {
         get() = prefs.getStringSet("ruleDone", emptySet())!!.toSet()
         set(v) = prefs.edit().putStringSet("ruleDone", v.toList().takeLast(3000).toSet()).apply()
 
+    /** Verschiebungen, die der Server noch nicht bestätigt hat (nur Konto, Ordner und Nummer). */
+    var pending: List<PendingMove>
+        get() = array("pending").mapNotNull { o ->
+            runCatching {
+                PendingMove(
+                    o.getString("a"), Mailbox.valueOf(o.getString("b")), o.getLong("u"),
+                    Mailbox.valueOf(o.getString("t")), o.optInt("n"),
+                )
+            }.getOrNull()
+        }
+        set(list) {
+            val a = JSONArray()
+            list.forEach { a.put(JSONObject().put("a", it.account).put("b", it.box.name).put("u", it.uid).put("t", it.to.name).put("n", it.tries)) }
+            prefs.edit().putString("pending", a.toString()).commit()
+        }
+
     private val cacheFile get() = File(context.filesDir, "mails2.bin")
     private val oldCacheFile get() = File(context.filesDir, "mails.bin")
 

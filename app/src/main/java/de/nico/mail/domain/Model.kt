@@ -43,6 +43,11 @@ enum class Mailbox(val label: String) {
     INBOX("Posteingang"), DRAFTS("Entwürfe"), SENT("Gesendet"), ARCHIVE("Archiv"), TRASH("Papierkorb"), SPAM("Spam")
 }
 
+/** Vorgemerktes Verschieben; [key] entspricht [Mail.key]. */
+data class PendingMove(val account: String, val box: Mailbox, val uid: Long, val to: Mailbox, val tries: Int = 0) {
+    val key get() = "$account/$box/$uid"
+}
+
 enum class Field(val label: String) { FROM("Absender"), SUBJECT("Betreff"), ATTACHMENT("Anhang"), AGE("Älter als") }
 
 data class Condition(val field: Field, val value: String) {
@@ -102,6 +107,8 @@ data class Settings(
     val inMenu: Set<String> = emptySet(),
     val marquee: Boolean = true,
     val unreadDot: Boolean = false,
+    /** Absenderbild aus den Kontakten des Handys, nur mit Zustimmung. */
+    val contactPhotos: Boolean = false,
 )
 
 private fun conditions(list: List<Condition>) = JSONArray().also { a ->
@@ -148,7 +155,7 @@ object Config {
         .put("currentFirst", s.currentFirst).put("logos", s.logos).put("spamCheck", s.spamCheck).put("notifications", s.notifications)
         .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
         .put("suspects", JSONArray(s.suspects.toList())).put("inMenu", JSONArray(s.inMenu.toList()))
-        .put("marquee", s.marquee).put("unreadDot", s.unreadDot)
+        .put("marquee", s.marquee).put("unreadDot", s.unreadDot).put("contactPhotos", s.contactPhotos)
         .put("rules", JSONArray().also { a ->
             s.rules.forEach { r ->
                 a.put(JSONObject().put("name", r.name).put("since", r.since).put("groups", JSONArray(r.groups.map { conditions(it) })))
@@ -163,7 +170,7 @@ object Config {
         fun set(key: String) = o.optJSONArray(key)?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: emptySet()
         return Settings(
             suspects = set("suspects"), inMenu = set("inMenu"),
-            marquee = o.optBoolean("marquee", true), unreadDot = o.optBoolean("unreadDot"),
+            marquee = o.optBoolean("marquee", true), unreadDot = o.optBoolean("unreadDot"), contactPhotos = o.optBoolean("contactPhotos"),
             rules = List(rules.length()) { i ->
                 val r = rules.getJSONObject(i)
                 val groups = r.getJSONArray("groups")

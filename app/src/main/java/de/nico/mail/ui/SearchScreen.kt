@@ -84,7 +84,7 @@ fun SearchScreen(model: AppModel) {
 
     val since = remember(range, ranged) { if (ranged) range.start() else 0L }
     val query = SearchQuery(text, from, subject, body, unread, attachment, since)
-    LaunchedEffect(query) { model.search(query) }
+    LaunchedEffect(query, model.sort) { model.search(query) }
     // Nur beim ersten Öffnen die Tastatur zeigen, nicht nach der Rückkehr aus einer Mail
     LaunchedEffect(Unit) {
         if (!focused) {
@@ -152,7 +152,7 @@ fun SearchScreen(model: AppModel) {
                 SortMenu(model, sorting) { sorting = false }
             }
         }
-        Box(Modifier.weight(1f)) { MailList(model, list, swipeable = false, onEnd = model::searchMore, loading = model.searching) }
+        Box(Modifier.weight(1f)) { MailList(model, list, swipeable = false, onEnd = model::searchMore, loading = model.searching, pin = "$query ${model.sort}") }
         if (all.size > list.size) TextButton({ model.shown += 1000 }, Modifier.fillMaxWidth()) {
             Text("Mehr anzeigen (${all.size - list.size} weitere)")
         }

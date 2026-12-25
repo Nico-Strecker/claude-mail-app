@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.nico.mail.data.*
 import de.nico.mail.domain.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -18,7 +19,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 sealed interface Screen {
@@ -39,6 +43,7 @@ sealed interface Screen {
     data object Cleanup : Screen
     data object Trusted : Screen
     data object Stats : Screen
+    data object Messages : Screen
     data object Calendar : Screen
     data object SettingsView : Screen
 }
@@ -47,7 +52,10 @@ sealed interface Screen {
 data class Entry(val id: Int, val screen: Screen)
 
 /** Noch nicht ausgeführtes Verschieben, das sich rückgängig machen lässt. */
-class Undo(val label: String, val mails: List<Mail>, val job: Job)
+class Undo(val label: String, val mails: List<Mail>, val job: Job, val revert: () -> Unit)
+
+/** Etwas ist schiefgelaufen; steht unter ⋮ › Meldungen. */
+data class Problem(val text: String, val time: Long)
 
 private const val SEARCH_PAGE = 30
 private const val RESULT_STEP = 1000
@@ -63,7 +71,27 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var results by mutableStateOf(listOf<Mail>()); private set
     private var bodies by mutableStateOf(mapOf<String, Body>())
     var syncEnabled by mutableStateOf(store.syncEnabled); private set
-    var error by mutableStateOf<String?>(null)
+    var problems by mutableStateOf(listOf<Problem>()); private set
+    var unseen by mutableStateOf(false)
+    /** Kurzer Hinweis am unteren Rand, nur nach eigenen Aktionen; blockiert nichts. */
+    var banner by mutableStateOf<String?>(null)
+
+    /** Merken, ohne zu stören: Punkt am ⋮-Menü. */
+    fun note(text: String?) {
+        val shown = friendly(text)
+        problems = (listOf(Problem(shown, System.currentTimeMillis())) + problems.filterNot { it.text == shown }).take(30)
+        unseen = true
+    }
+
+    fun fail(text: String?) {
+        note(text)
+        banner = friendly(text)
+    }
+
+    fun clearProblems() {
+        problems = emptyList()
+        unseen = false
+    }
     var notice by mutableStateOf<String?>(null)
     var undo by mutableStateOf<Undo?>(null); private set
     /** null = alle Konten */
@@ -102,7 +130,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val screen get() = stack.last().screen
 
     /** Verschobene Mails: ein gleichzeitig laufendes Laden darf sie nicht zurückbringen. */
-    private val gone = mutableSetOf<String>()
+    private val gone = store.pending.map { it.key }.toMutableSet()
+    /** Noch in der Rückgängig-Zeit; darf nicht vorzeitig zum Server. */
+    private val held = mutableSetOf<String>()
+    private val waiting = mutableListOf<CompletableDeferred<Unit>>()
+    private val sending = Mutex()
     /** Lokal geänderter Gelesen-Status, solange der Server ihn noch nicht bestätigt hat. */
     private val readState = mutableMapOf<String, Boolean>()
 
@@ -118,7 +150,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         updateBlocklist()
         viewModelScope.launch {
             // Cache im Hintergrund entschlüsseln, damit der Start nicht hängt
-            val cached = withContext(Dispatchers.IO) { store.cachedMails() }
+            val cached = withContext(Dispatchers.IO) { store.cachedMails() }.filterNot { it.key in gone }
             if (mails.isEmpty()) mails = cached
             refresh()
         }
@@ -151,14 +183,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // Netzwerk
 
-    private fun io(spinner: Boolean = true, block: suspend () -> Unit) = viewModelScope.launch {
+    private fun io(spinner: Boolean = true, quiet: Boolean = !spinner, block: suspend () -> Unit) = viewModelScope.launch {
         if (spinner) running++
         try {
             block()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: e.javaClass.simpleName
+            val text = e.message ?: e.javaClass.simpleName
+            if (quiet) note(text) else fail(text)
         } finally {
             if (spinner) running--
         }
@@ -196,7 +229,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        error = "${a.email}: ${e.message}"
+                        note("${a.email}: ${e.message}")
                         // Erst nach dem nächsten "Neu laden" wieder versuchen
                         complete = complete + a.email
                         continue
@@ -228,7 +261,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (accounts.isEmpty() || loading?.isActive == true) return
         // Neu laden geht vor: ein laufendes Nachladen älterer Mails wird abgebrochen
         older?.cancel()
-        loading = io {
+        loading = io(quiet = true) {
+            // Was beim letzten Mal nicht beim Server ankam, zuerst nachholen
+            flushPending()
             complete = emptySet()
             val previous = mails
             // Alle Konten gleichzeitig laden
@@ -237,7 +272,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     async(Dispatchers.IO) {
                         val old = previous.filter { it.account == a.email }
                         runCatching { MailClient.load(a, known = old.associateBy { it.uid }) }
-                            .getOrElse { error = "${a.email}: ${it.message}"; old }
+                            .onSuccess { withContext(Dispatchers.Main) { solved(a.email) } }
+                            .getOrElse { withContext(Dispatchers.Main) { note("${a.email}: ${it.message}") }; old }
                     }
                 }.awaitAll().flatten()
             }
@@ -249,6 +285,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             mails.maxOfOrNull { it.date }?.let { store.notifiedUntil = maxOf(store.notifiedUntil, it) }
             prefetch()
         }.also { job -> job.invokeOnCompletion { if (!job.isCancelled) viewModelScope.launch { loadOlder() } } }
+    }
+
+    /** Ein Konto ist wieder erreichbar: alte Meldungen dazu sind erledigt. */
+    private fun solved(email: String) {
+        problems = problems.filterNot { it.text.startsWith("$email:") }
+        if (problems.isEmpty()) unseen = false
     }
 
     /** Sofort in der Liste als gelesen zeigen, den Server im Hintergrund nachziehen. */
@@ -295,7 +337,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Nur für die Demo-Ansicht im Debug-Build. */
     fun preload(mail: Mail, body: Body) = remember(mail.key, body)
 
-    fun addAccount(a: Account) = io {
+    fun addAccount(a: Account) = io(quiet = false) {
         net { MailClient.check(a) }
         accounts = accounts.filterNot { it.email.equals(a.email, true) } + a
         store.saveAccounts(accounts)
@@ -327,28 +369,34 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             try {
                 result += net { MailClient.load(a, box, limit = 100) }
             } catch (e: Exception) {
-                error = "${a.email}: ${e.message}"
+                fail("${a.email}: ${e.message}")
             }
         }
         boxMails = result.filterNot { it.key in gone }.sortedByDescending { it.date }
     }
 
-    // Suche: Treffer laufen seitenweise ein, zwei Seiten werden vorausgeladen
+    // Suche: Treffer laufen seitenweise in Sortierrichtung ein, damit unten angehängt wird statt dazwischen
 
-    private class Source(val account: Account, val box: Mailbox, val ids: ArrayDeque<Long>)
+    private class Source(val account: Account, val box: Mailbox, val ids: ArrayDeque<Long>) {
+        val buffer = mutableListOf<Mail>()
+        /** Bis zu diesem Datum ist der Ordner schon durchgesehen. */
+        var edge: Long? = null
+    }
 
     private val sources = mutableListOf<Source>()
     private var searchJob: Job? = null
-    private var lastQuery: SearchQuery? = null
+    private var lastQuery: Pair<SearchQuery, Boolean>? = null
     var searching by mutableStateOf(false); private set
     /** So viele Treffer werden angezeigt, bis man "Mehr" wählt. */
     var shown by mutableIntStateOf(RESULT_STEP)
     var sort by mutableStateOf(SortMode.NEWEST)
 
     fun search(query: SearchQuery) {
+        val oldestFirst = sort == SortMode.OLDEST
         // Zurück aus einer Mail: Ergebnisse behalten
-        if (query == lastQuery) return
-        lastQuery = query
+        val key = query to oldestFirst
+        if (key == lastQuery) return
+        lastQuery = key
         searchJob?.cancel()
         sources.clear()
         // Ohne Eingabe erscheint alles: erst das Geladene, dann Archiv und Gesendet vom Server
@@ -361,61 +409,91 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             // Erst suchen, wenn kurz nicht mehr getippt wird
             if (!query.isEmpty) delay(350)
             try {
+                val found = Channel<Source>(Channel.UNLIMITED)
                 coroutineScope {
-                    targets().forEach { a ->
-                        launch {
-                            val found = Channel<Source>(Channel.UNLIMITED)
-                            launch(Dispatchers.IO) {
-                                try {
-                                    MailClient.searchIds(a, query) { box, ids -> found.trySend(Source(a, box, ArrayDeque(ids))) }
-                                } catch (e: Exception) {
-                                    withContext(Dispatchers.Main) { error = "${a.email}: ${e.message}" }
-                                } finally {
-                                    found.close()
+                    val searches = targets().map { a ->
+                        launch(Dispatchers.IO) {
+                            try {
+                                MailClient.searchIds(a, query) { box, ids ->
+                                    found.trySend(Source(a, box, ArrayDeque(if (oldestFirst) ids.reversed() else ids)))
                                 }
-                            }
-                            for (source in found) {
-                                sources += source
-                                pull(source, query)
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) { note("${a.email}: ${e.message}") }
                             }
                         }
                     }
+                    launch {
+                        searches.forEach { it.join() }
+                        found.close()
+                    }
+                    for (source in found) {
+                        sources += source
+                        // Noch nichts zu sehen: die ersten Treffer sofort zeigen
+                        if (results.isEmpty()) {
+                            fetch(source, query, oldestFirst)
+                            add(source.buffer)
+                        }
+                    }
                 }
+                merge(query, oldestFirst)
             } finally {
-                if (lastQuery == query) searching = false
+                if (lastQuery == key) searching = false
             }
         }
     }
 
-    private suspend fun pull(source: Source, query: SearchQuery) {
-        var found = 0
-        var pages = 0
-        // Erste Seite plus zwei auf Vorrat; bei Filtern, die nur das Gerät kennt, weiter blättern
-        while (source.ids.isNotEmpty() && found < 3 * SEARCH_PAGE && pages++ < 12) {
-            val ids = List(minOf(SEARCH_PAGE, source.ids.size)) { source.ids.removeFirst() }
-            val page = try {
-                net { MailClient.byUids(source.account, source.box, ids) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = "${source.account.email}: ${e.message}"
-                return
-            }.filter { query.accepts(it) && it.key !in gone && it.fromAddress.lowercase() !in settings.blocked }
-            found += page.size
-            // Gmail führt dieselbe Mail in mehreren Ordnern
-            results = (results + page).distinctBy { Triple(it.account, it.date, it.subject) }.sortedByDescending { it.date }
+    private fun add(page: List<Mail>) {
+        // Gmail führt dieselbe Mail in mehreren Ordnern
+        if (page.isNotEmpty()) results = (results + page).distinctBy { Triple(it.account, it.date, it.subject) }.sortedByDescending { it.date }
+    }
+
+    private suspend fun fetch(source: Source, query: SearchQuery, oldestFirst: Boolean) {
+        if (source.ids.isEmpty()) return
+        val ids = List(minOf(SEARCH_PAGE, source.ids.size)) { source.ids.removeFirst() }
+        val page = try {
+            net { MailClient.byUids(source.account, source.box, ids) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            note("${source.account.email}: ${e.message}")
+            source.ids.clear()
+            return
+        }
+        source.edge = if (oldestFirst) page.maxOfOrNull { it.date } else page.minOfOrNull { it.date }
+        source.buffer += page.filter { query.accepts(it) && it.key !in gone && it.fromAddress.lowercase() !in settings.blocked }
+    }
+
+    /** Gibt nur frei, was kein anderer Ordner mehr überholen kann. */
+    private suspend fun merge(query: SearchQuery, oldestFirst: Boolean) {
+        var added = 0
+        var rounds = 0
+        sources.filter { it.edge == null }.forEach { fetch(it, query, oldestFirst) }
+        while (added < 3 * SEARCH_PAGE && rounds++ < 20) {
+            val open = sources.filter { it.ids.isNotEmpty() }
+            val edges = open.mapNotNull { it.edge }
+            val border = if (oldestFirst) edges.minOrNull() else edges.maxOrNull()
+            val ready = sources.flatMap { s ->
+                val (now, later) = s.buffer.partition { border == null || if (oldestFirst) it.date <= border else it.date >= border }
+                s.buffer.clear()
+                s.buffer += later
+                now
+            }
+            add(ready)
+            added += ready.size
+            val blocking = open.firstOrNull { it.edge == border } ?: open.firstOrNull() ?: break
+            fetch(blocking, query, oldestFirst)
         }
     }
 
     fun searchMore() {
-        val query = lastQuery ?: return
-        if (searching || sources.none { it.ids.isNotEmpty() }) return
+        val key = lastQuery ?: return
+        if (searching || sources.none { it.ids.isNotEmpty() || it.buffer.isNotEmpty() }) return
         searching = true
         searchJob = viewModelScope.launch {
             try {
-                sources.toList().forEach { pull(it, query) }
+                merge(key.first, key.second)
             } finally {
-                if (lastQuery == query) searching = false
+                if (lastQuery == key) searching = false
             }
         }
     }
@@ -446,37 +524,81 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val keys = moving.map { it.key }.toSet()
         val before = Triple(mails, boxMails, results)
         gone += keys
+        held += keys
+        // Sofort festhalten: beendet Android die App, wird es beim nächsten Start nachgeholt
+        store.pending = store.pending + moving.map { PendingMove(it.account, it.box, it.uid, to) }
         mails = mails.filterNot { it.key in keys }
         boxMails = boxMails.filterNot { it.key in keys }
         results = results.filterNot { it.key in keys }
         selected = emptySet()
-        fun restore() {
+        saveCache()
+        fun revert() {
             gone -= keys
+            held -= keys
+            store.pending = store.pending.filterNot { it.key in keys }
             mails = (mails + before.first.filter { it.key in keys }).sortedByDescending { it.date }
             boxMails = (boxMails + before.second.filter { it.key in keys }).sortedByDescending { it.date }
             results = (results + before.third.filter { it.key in keys }).sortedByDescending { it.date }
+            saveCache()
         }
+        val hurry = CompletableDeferred<Unit>()
+        waiting += hurry
         lateinit var job: Job
         job = viewModelScope.launch {
-            delay(4000)
+            withTimeoutOrNull(4000) { hurry.await() }
+            waiting -= hurry
+            held -= keys
             if (undo?.job === job) undo = null
-            try {
-                grouped(moving).forEach { (k, v) -> net { MailClient.move(acc(k.first), k.second, v.map { it.uid }, to) } }
-                val snapshot = mails
-                net { store.cacheMails(snapshot) }
-                if (to == Mailbox.INBOX) refresh()
-            } catch (e: Exception) {
-                restore()
-                error = e.message
-            }
+            flushPending()
+            if (to == Mailbox.INBOX) refresh()
         }
         val what = if (moving.size == 1) "Mail" else "${moving.size} Mails"
-        undo = Undo("$what → ${to.label}", moving, job)
-        job.invokeOnCompletion { if (job.isCancelled) restore() }
+        undo = Undo("$what → ${to.label}", moving, job, ::revert)
+    }
+
+    /** Die App geht in den Hintergrund: nicht länger auf "Rückgängig" warten. */
+    fun flush() {
+        waiting.toList().forEach { it.complete(Unit) }
+    }
+
+    private suspend fun flushPending() = sending.withLock {
+        val due = store.pending.filterNot { it.key in held }
+        due.groupBy { Triple(it.account, it.box, it.to) }.forEach { (group, moves) ->
+            val (email, box, to) = group
+            val keys = moves.map { it.key }.toSet()
+            fun forget() {
+                store.pending = store.pending.filterNot { it.key in keys }
+            }
+            val a = accounts.firstOrNull { it.email == email }
+            if (a == null) {
+                forget()
+                return@forEach
+            }
+            try {
+                net { MailClient.move(a, box, moves.map { it.uid }, to) }
+                forget()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val tries = moves.minOf { it.tries } + 1
+                // Ohne Netz bleibt es vorgemerkt; lehnt der Server dauerhaft ab, kommt die Mail zurück
+                if (e is javax.mail.MessagingException && tries < 5) {
+                    store.pending = store.pending.map { if (it.key in keys) it.copy(tries = tries) else it }
+                    note("$email: Verschieben wird nachgeholt. ${friendly(e.message)}")
+                } else {
+                    forget()
+                    gone -= keys
+                    fail("$email: Verschieben nach ${to.label} ging nicht. ${friendly(e.message)}")
+                }
+            }
+        }
     }
 
     fun undoMove() {
-        undo?.job?.cancel()
+        undo?.let {
+            it.job.cancel()
+            it.revert()
+        }
         undo = null
     }
 
@@ -548,7 +670,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 notice = "Abmeldung per Mail geschickt"
             }
             url != null -> openUrl(url)
-            else -> error = "Diese Mail bietet keine sichere Abmeldung an"
+            else -> fail("Diese Mail bietet keine sichere Abmeldung an")
         }
     }
 
@@ -556,7 +678,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun unsubscribeSender(mail: Mail, openUrl: (String) -> Unit) = io {
         val body = net { MailClient.body(acc(mail.account), mail.box, mail.uid, markRead = false) }
         val header = body.unsubscribe
-        if (header == null) error = "Dieser Absender bietet keine Abmeldung an"
+        if (header == null) fail("Dieser Absender bietet keine Abmeldung an")
         else unsubscribe(mail, header, body.oneClick, openUrl)
     }
 

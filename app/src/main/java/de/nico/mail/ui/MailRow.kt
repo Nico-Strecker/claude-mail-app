@@ -58,6 +58,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -214,7 +217,7 @@ fun MailRow(
                 .padding(horizontal = 14.dp, vertical = 13.dp),
         ) {
             Box {
-                Avatar(mail.from, mail.fromAddress, model.settings.logos, 42)
+                Avatar(mail.from, mail.fromAddress, model.settings.logos, 42, contact = verdict.risk == Risk.NONE)
                 // Auswahl: Logo bleibt, bekommt Ring und kleines Zeichen
                 androidx.compose.animation.AnimatedVisibility(selected, Modifier.matchParentSize(), scaleIn() + fadeIn(), scaleOut() + fadeOut()) {
                     Box(Modifier.border(2.dp, Green, CircleShape)) {
@@ -239,7 +242,7 @@ fun MailRow(
                 if (mail.hasAttachment) AttachmentPills(mail.attachments) { name ->
                     if (model.selected.isNotEmpty()) toggle()
                     else model.attachment(mail, name) { a, bytes ->
-                        runCatching { openAttachment(context, a, bytes) }.onFailure { model.error = "Keine App zum Öffnen gefunden" }
+                        runCatching { openAttachment(context, a, bytes) }.onFailure { model.fail("Keine App zum Öffnen gefunden") }
                     }
                 }
             }
@@ -267,8 +270,33 @@ private fun AttachmentPills(names: List<String>, open: (String) -> Unit) =
 fun MailList(
     model: AppModel, mails: List<Mail>, swipeable: Boolean = true,
     onEnd: (() -> Unit)? = null, loading: Boolean = false, header: (@Composable () -> Unit)? = null,
+    /** Zählt hoch, wenn die Liste nach ganz oben soll. */
+    top: Int = 0,
+    /** Bis zum ersten eigenen Scrollen oben bleiben; ein neuer Wert beginnt von vorn. */
+    pin: String? = null,
 ) {
     val state = rememberLazyListState()
+    var lastTop by rememberSaveable { mutableIntStateOf(top) }
+    LaunchedEffect(top) {
+        if (top != lastTop) {
+            lastTop = top
+            state.animateScrollToItem(0)
+        }
+    }
+    if (pin != null) {
+        var pinned by rememberSaveable { mutableStateOf("") }
+        var touched by rememberSaveable { mutableStateOf(false) }
+        val dragged by state.interactionSource.collectIsDraggedAsState()
+        if (dragged) touched = true
+        SideEffect {
+            if (pinned != pin) {
+                pinned = pin
+                touched = false
+            }
+            // Sonst hielte sich die Liste an "Suche läuft" fest und spränge ans Ende
+            if (!touched) state.requestScrollToItem(0)
+        }
+    }
     val haptics = LocalHapticFeedback.current
     val current by rememberUpdatedState(mails)
     var edge by remember { mutableFloatStateOf(0f) }

@@ -102,7 +102,7 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
             require(files.sumOf { it.bytes.size.toLong() } + file.bytes.size <= MAX_ATTACHMENTS) { "Anhänge zusammen größer als 20 MB" }
             files = files + file
             if (inline) text = text.insert("\n[Bild: ${file.name}]\n")
-        }.onFailure { model.error = it.message }
+        }.onFailure { model.fail(it.message) }
     }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { list -> list.forEach { add(it, false) } }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }

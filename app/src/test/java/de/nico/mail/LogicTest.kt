@@ -11,6 +11,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogicTest {
+    @org.junit.Test
+    fun findsPostalAddresses() {
+        fun only(text: String) = Places.find(text).singleOrNull()
+        org.junit.Assert.assertEquals("Hauptstraße 5, 91171 Greding", only("Besuchen Sie uns in der Hauptstraße 5, 91171 Greding und staunen."))
+        org.junit.Assert.assertEquals("Berliner Allee 12a, 40212 Düsseldorf", only("Büro:\n Berliner Allee 12a\n40212 D&uuml;sseldorf"))
+        org.junit.Assert.assertEquals("Am Anger 3, 85072 Eichstätt", only("Treffpunkt Am Anger 3 · 85072 Eichstätt"))
+        org.junit.Assert.assertEquals("Münchner Str. 7-9, 80331 München", only("Münchner Str. 7-9, D-80331 München"))
+        org.junit.Assert.assertTrue(Places.find("Ihre Bestellung 12345 ist unterwegs, Rechnung 5 Euro.").isEmpty())
+    }
+
+    @org.junit.Test
+    fun connectionErrorsAreReadable() {
+        org.junit.Assert.assertEquals(
+            "a@gmx.de: Keine Verbindung zu imap.gmx.net",
+            friendly("a@gmx.de: Couldn't connect to host, port: imap.gmx.net, 993; timeout 15000"),
+        )
+        org.junit.Assert.assertEquals("Anderes", friendly("Anderes"))
+    }
+
     private fun mail(from: String, subject: String, unread: Boolean = true, date: Long = 1000) =
         Mail("me@x.de", 1, from, from, subject, date, unread, false)
 

@@ -151,6 +151,14 @@ fun SetupScreen(model: AppModel) {
             Input("SMTP-Server", smtp, type = KeyboardType.Uri) { smtp = it }
             Input("SMTP-Port", smtpPort, type = KeyboardType.Number) { smtpPort = it }
         } }
+        val contacts = rememberContactPhotos(model)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Kontaktfotos verwenden")
+                Text("Fragt nach Zugriff auf deine Kontakte. Alles bleibt auf dem Handy.", color = Grey, fontSize = 12.sp)
+            }
+            androidx.compose.material3.Switch(model.settings.contactPhotos, contacts)
+        }
         if (model.busy) LoadingBar()
         val ready = email.contains('@') && password.isNotEmpty() && (!custom || (imap.isNotBlank() && smtp.isNotBlank()))
         Button(

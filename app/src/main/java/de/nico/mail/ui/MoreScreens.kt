@@ -150,10 +150,14 @@ fun CalendarScreen(model: AppModel) {
                             .clickable { runCatching { Calendars.open(context, e.id) } }.padding(12.dp),
                     ) {
                         Text(if (e.allDay) "ganztags" else DateFormat.format("HH:mm", e.begin).toString(), Modifier.width(72.dp), color = Green)
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text(e.title, fontWeight = FontWeight.Bold)
-                            Text(e.calendar, color = Grey, fontSize = 12.sp)
+                            Text(listOf(e.location, e.calendar).filter { it.isNotBlank() }.joinToString(" · "), color = Grey, fontSize = 12.sp)
                         }
+                        // Terminorte, die keine Links sind (Videokonferenzen), bekommen eine Route
+                        if (e.location.isNotBlank() && "://" !in e.location) androidx.compose.material3.TextButton({
+                            runCatching { showRoute(context, e.location) }.onFailure { model.fail("Keine Karten-App gefunden") }
+                        }) { Text("Route") }
                     }
                 }
             }
@@ -161,7 +165,7 @@ fun CalendarScreen(model: AppModel) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
             ActionButton(Icons.Outlined.Add, "Termin") {
-                runCatching { Calendars.add(context, "") }.onFailure { model.error = "Keine Kalender-App gefunden" }
+                runCatching { Calendars.add(context, "") }.onFailure { model.fail("Keine Kalender-App gefunden") }
             }
         }
         BottomBar(model, true)
@@ -240,6 +244,8 @@ fun SettingsScreen(model: AppModel) {
 
             Section("DARSTELLUNG")
             Toggle("Mails dunkel anzeigen", "Lässt sich je Mail umschalten", s.darkMails) { save(s.copy(darkMails = it)) }
+            val contacts = rememberContactPhotos(model)
+            Toggle("Kontaktfotos", "Bild aus deinen Kontakten, wenn die Adresse dort steht. Bleibt auf dem Handy.", s.contactPhotos, contacts)
             Toggle("Ungelesen-Punkt", "Zusätzlich zur Farbe ein Punkt vor dem Datum", s.unreadDot) { save(s.copy(unreadDot = it)) }
 
             Section("UI › E-MAIL")
@@ -305,5 +311,26 @@ fun SettingsScreen(model: AppModel) {
             confirmButton = { TextButton({ model.removeAccount(account); remove = null }) { Text("Entfernen") } },
             dismissButton = { TextButton({ remove = null }) { Text("Abbrechen") } },
         )
+    }
+}
+
+/** Was schiefgelaufen ist, ohne die Arbeit zu unterbrechen. */
+@Composable
+fun MessagesScreen(model: AppModel) {
+    androidx.compose.runtime.LaunchedEffect(model.problems) { model.unseen = false }
+    Column(Modifier.fillMaxSize()) {
+        Header("Meldungen", { model.back() }) {
+            if (model.problems.isNotEmpty()) androidx.compose.material3.TextButton({ model.clearProblems(); model.back() }) { Text("Alle entfernen") }
+        }
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+            items(model.problems.size) { i ->
+                val problem = model.problems[i]
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).panel(14).padding(14.dp)) {
+                    Text(android.text.format.DateFormat.format("dd.MM. HH:mm", problem.time).toString(), color = Grey, fontSize = 12.sp)
+                    androidx.compose.foundation.text.selection.SelectionContainer { Text(problem.text) }
+                }
+            }
+            if (model.problems.isEmpty()) item { Text("Alles in Ordnung.", Modifier.padding(24.dp), color = Grey) }
+        }
     }
 }

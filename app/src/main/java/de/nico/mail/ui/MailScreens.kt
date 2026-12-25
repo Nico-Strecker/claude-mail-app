@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Unsubscribe as UnsubscribeIcon
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -191,7 +192,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück") }
             if (collapsed) {
-                Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, 34)
+                Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, 34, contact = !spam && verdict.risk == Risk.NONE)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(
                         mail.subject,
@@ -240,14 +241,14 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 )
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { sender = true }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam)
+                        Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, contact = !spam && verdict.risk == Risk.NONE)
                         Column(Modifier.padding(start = 10.dp, end = 6.dp)) {
                             Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(mail.fromAddress, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { beside.forEach { SideButton(it.second) } }
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { beside.filter { it.first != "images" }.forEach { SideButton(it.second) } }
                 }
                 VerdictBanner(verdict) {
                     model.suspect(address, false)
@@ -258,6 +259,10 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
                 )
                 if (body != null && !spam) AttachmentBar(model, mail, body, plain) { confirmUnsubscribe = true }
+                // "Bilder laden" steht immer ganz unten im Kopf, direkt an der Mail
+                beside.firstOrNull { it.first == "images" }?.let {
+                    Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 2.dp), horizontalArrangement = Arrangement.End) { SideButton(it.second) }
+                }
             }
         }
 
@@ -368,7 +373,8 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
         body.attachments.any { "calendar" in it.type || it.name.endsWith(".ics", true) } || Events.looksLikeEvent(mail.subject, plain)
     }
     val files = body.attachments
-    if (files.isEmpty() && body.unsubscribe == null && !event) return
+    val addresses = remember(plain) { Places.find(plain) }
+    if (files.isEmpty() && body.unsubscribe == null && !event && addresses.isEmpty()) return
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val more by remember { derivedStateOf { scroll.value < scroll.maxValue } }
@@ -378,11 +384,16 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
                 files.forEach { a ->
                     ActionButton(Icons.Outlined.AttachFile, "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}") {
                         model.attachment(mail, a) { bytes ->
-                            runCatching { openAttachment(context, a, bytes) }.onFailure { model.error = "Keine App zum Öffnen gefunden" }
+                            runCatching { openAttachment(context, a, bytes) }.onFailure { model.fail("Keine App zum Öffnen gefunden") }
                         }
                     }
                 }
                 if (files.size > 1) ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, files) }
+                addresses.forEach { address ->
+                    ActionButton(Icons.Outlined.Directions, "Route · ${address.substringBefore(',').take(28)}") {
+                        runCatching { showRoute(context, address) }.onFailure { model.fail("Keine Karten-App gefunden") }
+                    }
+                }
                 if (body.unsubscribe != null) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden", onClick = unsubscribe)
                 if (event) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }
             }

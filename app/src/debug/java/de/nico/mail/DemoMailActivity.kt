@@ -25,7 +25,7 @@ class DemoMailActivity : ComponentActivity() {
         val text = (1..60).joinToString("") { "<p>Absatz $it: Dies ist eine lange Beispielmail zum Scrollen.</p>" }
         model.preload(
             mail,
-            Body("", "<div style='background:#fff;color:#222'>$text</div>", listOf(Attachment(0, "rechnung.pdf", "application/pdf", 120_000), Attachment(1, "bedingungen.pdf", "application/pdf", 80_000)), "<https://example.org/ab>", false, ""),
+            Body("", "<div style='background:#fff;color:#222'><p>Besuch uns: Hauptstraße 5, 91171 Greding</p>$text</div>", listOf(Attachment(0, "rechnung.pdf", "application/pdf", 120_000), Attachment(1, "bedingungen.pdf", "application/pdf", 80_000)), "<https://example.org/ab>", false, ""),
         )
         setContent { MailTheme { Surface(Modifier.fillMaxSize(), color = Black) { Box(Modifier.safeDrawingPadding()) { ReadScreen(model, mail) } } } }
     }

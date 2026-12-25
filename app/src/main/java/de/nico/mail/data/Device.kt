@@ -80,7 +80,18 @@ fun saveToDownloads(context: Context, name: String, type: String, bytes: ByteArr
     }
 }
 
-data class Event(val id: Long, val title: String, val begin: Long, val end: Long, val allDay: Boolean, val calendar: String)
+data class Event(
+    val id: Long, val title: String, val begin: Long, val end: Long, val allDay: Boolean, val calendar: String, val location: String = "",
+)
+
+/** Adresse an die Karten-App geben; erst beim Antippen verlässt sie die App. */
+fun showRoute(context: Context, address: String) {
+    val query = android.net.Uri.encode(address.take(200))
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=$query"))) }
+        .onFailure {
+            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=$query")))
+        }
+}
 
 object Calendars {
     fun allowed(context: Context) =
@@ -96,11 +107,12 @@ object Calendars {
         val columns = arrayOf(
             CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
             CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Instances.EVENT_LOCATION,
         )
         val result = mutableListOf<Event>()
         context.contentResolver.query(uri, columns, "${CalendarContract.Instances.VISIBLE} = 1", null, "${CalendarContract.Instances.BEGIN} ASC")?.use {
             while (it.moveToNext() && result.size < 200) {
-                result += Event(it.getLong(0), it.getString(1) ?: "(ohne Titel)", it.getLong(2), it.getLong(3), it.getInt(4) == 1, it.getString(5) ?: "")
+                result += Event(it.getLong(0), it.getString(1) ?: "(ohne Titel)", it.getLong(2), it.getLong(3), it.getInt(4) == 1, it.getString(5) ?: "", it.getString(6)?.trim() ?: "")
             }
         }
         // Derselbe Termin aus Google- und Gerätekalender nur einmal

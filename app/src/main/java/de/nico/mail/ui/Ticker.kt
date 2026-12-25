@@ -64,7 +64,7 @@ fun TickerStrip(model: AppModel, counts: List<Count>, open: Boolean, toggle: () 
     val tick = if (ticks.isEmpty()) null else ticks[index % ticks.size]
     LaunchedEffect(tick) { current(tick?.folder) }
     val rotation by animateFloatAsState(if (open) 90f else 0f, label = "chevron")
-    Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(44.dp).panel(12), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(44.dp).panel(12), verticalAlignment = Alignment.CenterVertically) {
         AnimatedContent(
             targetState = if (open) null to true else tick to false,
             modifier = Modifier.weight(1f).fillMaxHeight().clickable {
@@ -96,7 +96,7 @@ fun TickerStrip(model: AppModel, counts: List<Count>, open: Boolean, toggle: () 
 fun TickerList(model: AppModel, counts: List<Count>, current: String?) {
     val sorted = if (model.settings.currentFirst) counts.sortedByDescending { it.name == current } else counts
     // Höchstens fünf Zeilen, der Rest wird gescrollt
-    LazyColumn(Modifier.padding(horizontal = 16.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(12.dp)).panel(12).heightIn(max = 280.dp)) {
+    LazyColumn(Modifier.padding(horizontal = 14.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(12.dp)).panel(12).heightIn(max = 280.dp)) {
         items(sorted, key = { it.name }) { c ->
             Row(
                 Modifier.fillMaxWidth().height(56.dp).background(if (c.name == current) GreenDark else Panel)

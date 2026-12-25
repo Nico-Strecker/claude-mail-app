@@ -35,6 +35,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +74,11 @@ class MainActivity : ComponentActivity() {
         NewMailWorker.schedule(this, model.settings.notifications)
         setContent { MailTheme { App(model) } }
     }
+
+    override fun onStop() {
+        super.onStop()
+        model.flush()
+    }
 }
 
 @Composable
@@ -89,6 +95,7 @@ fun App(model: AppModel) {
     LaunchedEffect(model.folders, model.settings) {
         if (model.syncEnabled) sync(true)
     }
+    LaunchedEffect(model.settings.contactPhotos) { contactPhotos = model.settings.contactPhotos }
     LaunchedEffect(model.notice) {
         model.notice?.let {
             android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
@@ -100,16 +107,9 @@ fun App(model: AppModel) {
         Box(Modifier.fillMaxSize()) {
             Navigation(model)
             UndoBar(model, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
+            Banner(model, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
         }
         if (model.assigning.isNotEmpty()) FolderPicker(model)
-        model.error?.let { message ->
-            AlertDialog(
-                onDismissRequest = { model.error = null },
-                title = { Text("Das hat nicht geklappt") },
-                text = { Text(message) },
-                confirmButton = { TextButton({ model.error = null }) { Text("OK") } },
-            )
-        }
     }
 }
 
@@ -171,12 +171,34 @@ private fun Navigation(model: AppModel) {
                     Screen.Cleanup -> CleanupScreen(model)
                     Screen.Trusted -> TrustedScreen(model)
                     Screen.Stats -> StatsScreen(model)
+                    Screen.Messages -> MessagesScreen(model)
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.SettingsView -> SettingsScreen(model)
                 }
                 }
             }
         }
+    }
+}
+
+/** Hinweis nach einer eigenen Aktion: verschwindet von selbst, nichts ist blockiert. */
+@Composable
+private fun Banner(model: AppModel, modifier: Modifier) {
+    val text = model.banner
+    var shown by remember { mutableStateOf("") }
+    if (text != null) shown = text
+    LaunchedEffect(text) {
+        if (text != null) {
+            kotlinx.coroutines.delay(7000)
+            model.banner = null
+        }
+    }
+    AnimatedVisibility(text != null, modifier.padding(16.dp, 0.dp, 16.dp, 150.dp), slideInVertically { it } + fadeIn(), slideOutVertically { it } + fadeOut()) {
+        val shape = RoundedCornerShape(16.dp)
+        Row(
+            Modifier.fillMaxWidth().shadow(14.dp, shape).clip(shape).background(androidx.compose.ui.graphics.Color(0xFF1C1C1C))
+                .border(1.dp, Red, shape).clickable { model.banner = null }.padding(horizontal = 16.dp, vertical = 12.dp),
+        ) { Text(shown, color = White, maxLines = 4) }
     }
 }
 
