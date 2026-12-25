@@ -190,7 +190,7 @@ fun InboxScreen(model: AppModel) {
                                 IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "Mehr") }
                                 DropdownMenu(menu, { menu = false }) {
                                     DropdownMenuItem(
-                                        { Text("Debug · Sortier-Einblick") }, { menu = false; model.go(Screen.Insight) },
+                                        { Text("Debug") }, { menu = false; model.go(Screen.Insight) },
                                         leadingIcon = { Icon(Icons.Outlined.Insights, null, tint = Green) },
                                     )
                                 }

@@ -113,7 +113,7 @@ pull()
 shot("nach_ziehen")
 
 tap("Mehr")
-tap("Debug · Sortier-Einblick", wait=3)
+tap("Debug", wait=3)
 shot("einblick")
 tap("Werbung")
 tap("Modekontor")
