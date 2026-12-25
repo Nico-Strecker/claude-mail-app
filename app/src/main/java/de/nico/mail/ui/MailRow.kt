@@ -181,7 +181,7 @@ private fun Swipeable(
             )
             val scale by animateFloatAsState(if (armed) 1.25f else 1f, spring(dampingRatio = 0.5f), label = "scale")
             Box(
-                Modifier.matchParentSize().padding(horizontal = 10.dp, vertical = 3.dp).panel(14, color).padding(horizontal = 22.dp),
+                Modifier.matchParentSize().padding(horizontal = 14.dp, vertical = 2.7.dp).panel(20, color).padding(horizontal = 22.dp),
                 contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd,
             ) { Icon(icon(action), action.label, Modifier.scale(scale), tint = if (armed) Black else White) }
         }
@@ -209,7 +209,7 @@ fun MailRow(
         // Ungelesene bekommen einen sanften grünen Schimmer
         val fill = Brush.horizontalGradient(listOf(if (mail.unread && !selected) Color(0xFF1A2114) else background, background))
         Row(
-            Modifier.fillMaxWidth().background(Black).padding(horizontal = 14.dp, vertical = 4.dp)
+            Modifier.fillMaxWidth().background(Black).padding(horizontal = 14.dp, vertical = 2.7.dp)
                 .clip(shape).background(fill)
                 .border(1.dp, if (selected) Green else if (mail.unread) Color(0xFF34422A) else Line, shape)
                 // Langes Drücken übernimmt die Liste (damit man weiterziehen kann)

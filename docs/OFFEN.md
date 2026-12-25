@@ -47,6 +47,7 @@ Haken = umgesetzt. Was offen ist, kommt beim nächsten "weitermachen".
 - [x] "Bilder laden" neben dem Absender statt in eigener Zeile
 - [x] Ordner anlegen bleibt in der Ordner-Liste erreichbar
 - [x] Logos: Abruf wie ein Browser, Serverantworten im Debug sichtbar (playstation.com am Handy prüfen)
+- [x] Gleiche Abstände oben, Mails enger (2/3)
 - [ ] Update ohne Deinstallieren: Signatur-Secrets in GitHub anlegen
 
 ## Später

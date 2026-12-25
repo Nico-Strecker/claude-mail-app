@@ -141,7 +141,7 @@ private fun InfoBar(model: AppModel, mails: List<Mail>) {
     }
     if (infos.isEmpty()) return
     Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
+        Modifier.horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         infos.forEach { info ->
@@ -192,7 +192,8 @@ private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) 
         PullBar(model.busy, { model.refresh() }, onPull = onPull) {
             // Ticker und Hinweise gehören zur Liste und rollen mit weg
             MailList(model, visible, onEnd = model::loadOlder, top = top, header = {
-                Column {
+                // In "Sonstige" bringen die Filter darüber den Abstand schon mit
+                Column(Modifier.padding(top = if (other) 0.dp else 8.dp)) {
                     ticker()
                     if (!other) InfoBar(model, model.tab(false))
                 }
@@ -316,7 +317,7 @@ fun InboxScreen(model: AppModel) {
                 StatusLine(model.busy || model.loadingOlder) { pull }
                 Box(Modifier.weight(1f).onGloballyPositioned { areaTop = it.boundsInRoot().top }) {
                     Column(Modifier.fillMaxSize().nestedScroll(closeOnScroll)) {
-                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(14.dp, 2.dp)) {
+                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 1.dp)) {
                             if (other == (it == 1)) { if (other) topOther++ else topRelevant++ }
                             other = it == 1
                             tickerOpen = false
