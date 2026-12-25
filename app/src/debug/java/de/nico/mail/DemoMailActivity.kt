@@ -3,6 +3,12 @@ package de.nico.mail
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Surface
+import de.nico.mail.data.Attachment
+import de.nico.mail.data.Body
+import de.nico.mail.domain.Mail
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -11,8 +17,22 @@ import androidx.compose.ui.unit.dp
 import de.nico.mail.ui.*
 
 class DemoMailActivity : ComponentActivity() {
+    private val model: AppModel by viewModels()
+
+    /** Die echte Leseansicht mit langer Beispielmail, um das Scrollen zu prüfen. */
+    private fun read() {
+        val mail = Mail("demo@example.org", 99, "Beispiel GmbH", "info@beispiel.example", "Ein ziemlich langer Betreff, der im eingeklappten Kopf durchlaufen soll", System.currentTimeMillis(), false, false)
+        val text = (1..60).joinToString("") { "<p>Absatz $it: Dies ist eine lange Beispielmail zum Scrollen.</p>" }
+        model.preload(
+            mail,
+            Body("", "<div style='background:#fff;color:#222'>$text</div>", listOf(Attachment(0, "rechnung.pdf", "application/pdf", 120_000), Attachment(1, "bedingungen.pdf", "application/pdf", 80_000)), "<https://example.org/ab>", false, ""),
+        )
+        setContent { MailTheme { Surface(Modifier.fillMaxSize(), color = Black) { Box(Modifier.safeDrawingPadding()) { ReadScreen(model, mail) } } } }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra("read", false)) return read()
         val html = "<div style='background:#ffffff;color:#222;font-family:sans-serif;padding:16px'>" +
             "<h2 style='color:#0a3d91'>Deine Rechnung ist da</h2><p>Hallo Nico,<br>deine Abrechnung für Dezember liegt bereit.</p>" +
             "<table style='width:100%;background:#f2f2f2'><tr><td>Betrag</td><td align='right'><b>42,10 EUR</b></td></tr></table>" +

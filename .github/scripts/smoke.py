@@ -105,6 +105,27 @@ def pull():
     time.sleep(1)
 
 
+def point(label):
+    return next((x, y) for text, x, y in nodes() if text == label)
+
+
+def motion(action, x, y):
+    adb("shell", "input", "motionevent", action, str(x), str(y))
+
+
+# Gedrückt halten und nach unten ziehen wählt mehrere aus
+dismiss()
+x, y = point("Modekontor")
+_, y2 = point("Netzwerk")
+motion("DOWN", x, y)
+time.sleep(1.2)
+for step in range(1, 9):
+    motion("MOVE", x, y + (y2 - y) * step // 8)
+motion("UP", x, y2)
+time.sleep(1.5)
+shot("auswahl")
+tap("Auswahl aufheben")
+
 # Mail öffnen, zurück, herunterziehen: die Liste muss stehen bleiben
 dismiss()
 tap("Modekontor", wait=4)
@@ -128,7 +149,7 @@ tap("Mehr")
 tap("Debug", wait=3)
 shot("einblick")
 tap("Werbung")
-tap("Modekontor")
+tap("Nur heute: 20 %")
 shot("einblick_mail")
 back()
 back()
@@ -166,6 +187,24 @@ adb("shell", "am", "force-stop", "de.nico.mail")
 adb("shell", "am", "start", "-W", "-n", "de.nico.mail/.DemoMailActivity", "--ez", "wide", "true")
 time.sleep(6)
 shot("mail_breit")
+# Lange Mail scrollen: der Kopf muss ohne Springen nach oben wandern
+adb("shell", "am", "force-stop", "de.nico.mail")
+adb("shell", "am", "start", "-W", "-n", "de.nico.mail/.DemoMailActivity", "--ez", "read", "true")
+time.sleep(6)
+shot("kopf_offen")
+adb("shell", "input", "swipe", "540", "1700", "540", "1500", "600")
+time.sleep(1.5)
+shot("kopf_etwas")
+adb("shell", "input", "swipe", "540", "1700", "540", "700", "600")
+time.sleep(2)
+shot("kopf_zu")
+adb("shell", "input", "swipe", "540", "700", "540", "760", "600")
+time.sleep(1.5)
+shot("kopf_bleibt_zu")
+for _ in range(4):
+    adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
+    time.sleep(1.5)
+shot("kopf_wieder_da")
 log = adb("logcat", "-d")
 if "FATAL EXCEPTION" in log:
     print("\n".join(l for l in log.splitlines() if "AndroidRuntime" in l)[-4000:])

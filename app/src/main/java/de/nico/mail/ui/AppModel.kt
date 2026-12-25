@@ -292,6 +292,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun body(mail: Mail) = bodies[mail.key]
 
+    /** Nur für die Demo-Ansicht im Debug-Build. */
+    fun preload(mail: Mail, body: Body) = remember(mail.key, body)
+
     fun addAccount(a: Account) = io {
         net { MailClient.check(a) }
         accounts = accounts.filterNot { it.email.equals(a.email, true) } + a
