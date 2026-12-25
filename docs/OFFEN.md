@@ -46,6 +46,8 @@ Haken = umgesetzt. Was offen ist, kommt beim nächsten "weitermachen".
 - [x] Hinweis-Boxen: Zahlarten sind keine Rechnung; Begründung per langem Drücken, ausblendbar
 - [x] "Bilder laden" neben dem Absender statt in eigener Zeile
 - [x] Ordner anlegen bleibt in der Ordner-Liste erreichbar
+- [x] Logos: Abruf wie ein Browser, Serverantworten im Debug sichtbar (playstation.com am Handy prüfen)
+- [ ] Update ohne Deinstallieren: Signatur-Secrets in GitHub anlegen
 
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)

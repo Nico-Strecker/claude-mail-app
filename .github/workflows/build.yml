@@ -23,6 +23,8 @@ jobs:
           if [ -n "$KEYSTORE" ]; then
             echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/mail.keystore"
             echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/mail.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Kein fester Signaturschlüssel: diese APK lässt sich nicht über eine ältere installieren (siehe README)."
           fi
       - run: gradle :app:testDebugUnitTest :app:assembleRelease --stacktrace
         env:

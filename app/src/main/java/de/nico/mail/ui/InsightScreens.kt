@@ -337,7 +337,10 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
                         ?: ("Anfangsbuchstabe" to "Kein Logo gefunden auf ${domains.joinToString()}")
                 }
             }
-            Answer(Icons.Outlined.Image, "Woher kommt das Bild?", logo.first, listOf(logo.second))
+            Answer(
+                Icons.Outlined.Image, "Woher kommt das Bild?", logo.first, listOf(logo.second),
+                checks = if (logo.second.startsWith("Kein Logo")) Logos.failure(context, LogoSources.domains(mail.fromAddress)).map { it to false } else emptyList(),
+            )
             Spacer(Modifier.height(20.dp))
         }
     }

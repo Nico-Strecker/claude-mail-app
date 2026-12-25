@@ -145,7 +145,12 @@ object Logos {
     private val missing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private const val DAY = 86_400_000L
+    private const val FOLDER = "logos2"
     private const val LIMIT = 400_000
+
+    @Volatile private var agent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+    /** Antworten der Server bei Fehlschlägen, für den Debug-Einblick. */
+    private val answers = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun cached(domains: List<String>): ImageBitmap? = domains.firstNotNullOfOrNull { memory.get(it) }
 
@@ -162,7 +167,8 @@ object Logos {
         synchronized(locks.getOrPut(domain) { Any() }) {
             memory.get(domain)?.let { return it }
             if (key in missing) return null
-            val dir = File(context.cacheDir, "logos").apply { mkdirs() }
+            runCatching { agent = android.webkit.WebSettings.getDefaultUserAgent(context) }
+            val dir = File(context.cacheDir, FOLDER).apply { mkdirs() }
             val file = File(dir, domain)
             // Eine leere Datei merkt sich "nichts gefunden" auch nach einem Neustart
             val none = File(dir, "$key.fehlt")
@@ -180,7 +186,7 @@ object Logos {
                     val fresh = found?.first
                     if (found != null) File(dir, "$domain.quelle").writeText(found.second)
                     // Ohne Netz bleibt das alte Logo erhalten
-                    if (fresh != null) file.writeBytes(fresh) else if (online(context)) none.writeBytes(ByteArray(0))
+                    if (fresh != null) file.writeBytes(fresh) else if (online(context)) none.writeText(report(domain))
                     bytes = fresh ?: stored
                 }
             }
@@ -206,10 +212,18 @@ object Logos {
 
     /** Woher das angezeigte Logo stammt (für den Debug-Einblick). */
     fun source(context: Context, domains: List<String>): String? {
-        val dir = File(context.cacheDir, "logos")
+        val dir = File(context.cacheDir, FOLDER)
         val domain = domains.firstOrNull { File(dir, it).exists() } ?: return null
         return File(dir, "$domain.quelle").takeIf { it.exists() }?.readText() ?: "https://$domain (früher gespeichert)"
     }
+
+    private fun report(domain: String) = answers.filterKeys { domain in it }.entries
+        .take(6).joinToString("\n") { "${it.key.removePrefix("https://")}: ${it.value}" }
+
+    /** Was die Server beim letzten erfolglosen Versuch geantwortet haben. */
+    fun failure(context: Context, domains: List<String>): List<String> = domains.flatMap { domain ->
+        listOf(domain, "$domain.seite").flatMap { File(File(context.cacheDir, FOLDER), "$it.fehlt").takeIf { f -> f.exists() }?.readLines().orEmpty() }
+    }.filter { it.isNotBlank() }.distinct().take(6)
 
     private fun online(context: Context) =
         context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
@@ -235,13 +249,18 @@ object Logos {
             c.instanceFollowRedirects = false
             c.connectTimeout = 4000
             c.readTimeout = 4000
-            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) MailApp")
+            c.setRequestProperty("User-Agent", agent)
+                c.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/*,text/html;q=0.9,*/*;q=0.8")
+                c.setRequestProperty("Accept-Language", "de-DE,de;q=0.9,en;q=0.8")
             try {
                 if (c.responseCode in 301..308) {
                     target = URL(target, c.getHeaderField("Location") ?: return@runCatching null)
                     return@repeat
                 }
-                if (c.responseCode != 200) return@runCatching null
+                if (c.responseCode != 200) {
+                    answers[url] = "Antwort ${c.responseCode}"
+                    return@runCatching null
+                }
                 val out = ByteArrayOutputStream()
                 c.inputStream.use { input ->
                     val buffer = ByteArray(8192)
@@ -257,7 +276,7 @@ object Logos {
             }
         }
         null
-    }.getOrNull()
+    }.onFailure { answers[url] = it.javaClass.simpleName }.getOrNull()
 }
 
 /** Abmelden per One-Click (RFC 8058), nur über https und ohne Weiterleitungen. */
