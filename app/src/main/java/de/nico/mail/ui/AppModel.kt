@@ -32,6 +32,9 @@ sealed interface Screen {
     data class FolderEdit(val name: String?) : Screen
     data object Search : Screen
     data object Rules : Screen
+    data object Insight : Screen
+    data class InsightList(val group: String) : Screen
+    data class InsightMail(val mail: Mail) : Screen
     data class RuleEdit(val name: String?) : Screen
     data object Cleanup : Screen
     data object Trusted : Screen
@@ -74,6 +77,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
         return Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, Blocklist::contains)
     }
+
+    fun listed(domain: String) = Blocklist.contains(domain)
 
     private fun updateBlocklist() = viewModelScope.launch {
         if (!settings.spamCheck) return@launch

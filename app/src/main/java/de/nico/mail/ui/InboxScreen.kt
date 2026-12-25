@@ -37,6 +37,10 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder as FolderIcon
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.outlined.MarkEmailRead
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DrawerValue
@@ -181,6 +185,16 @@ fun InboxScreen(model: AppModel) {
                                 Icon(Icons.Outlined.Home, "Konten öffnen", tint = Green)
                             }
                             Text("Posteingang", Modifier.weight(1f).padding(start = 12.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 1)
+                            Box {
+                                var menu by remember { mutableStateOf(false) }
+                                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "Mehr") }
+                                DropdownMenu(menu, { menu = false }) {
+                                    DropdownMenuItem(
+                                        { Text("Debug · Sortier-Einblick") }, { menu = false; model.go(Screen.Insight) },
+                                        leadingIcon = { Icon(Icons.Outlined.Insights, null, tint = Green) },
+                                    )
+                                }
+                            }
                             GradientPill(Modifier.height(44.dp).width(76.dp), { model.go(Screen.Search) }) {
                                 Icon(Icons.Outlined.Search, "Suchen", tint = Green)
                             }

@@ -5,17 +5,21 @@ package de.nico.mail.domain
 object Categorize {
     private val social = listOf("facebook", "facebookmail", "instagram", "linkedin", "twitter", "x", "tiktok", "reddit", "discord", "discordapp", "xing", "snapchat", "pinterest")
 
-    fun of(address: String, bulk: Boolean): String {
+    fun of(address: String, bulk: Boolean): String = decide(address, bulk).first
+
+    /** Kategorie (leer = Relevant) und der Grund dafür; die erste zutreffende Prüfung gewinnt. */
+    fun decide(address: String, bulk: Boolean): Pair<String, String> {
         val a = address.lowercase()
         val labels = a.substringAfter('@').split('.')
         val main = labels.getOrNull(labels.size - 2) ?: ""
         val local = a.substringBefore('@')
         return when {
-            main in social -> "Social"
-            local.startsWith("newsletter") || local == "news" -> "Newsletter"
-            local.startsWith("noreply") || local.startsWith("no-reply") || local.startsWith("notification") -> "Updates"
-            bulk -> "Werbung"
-            else -> ""
+            main in social -> "Social" to "„$main“ ist ein soziales Netzwerk"
+            local.startsWith("newsletter") || local == "news" -> "Newsletter" to "Die Adresse beginnt mit „$local@“"
+            local.startsWith("noreply") || local.startsWith("no-reply") || local.startsWith("notification") ->
+                "Updates" to "Automatische Absenderadresse „$local@“"
+            bulk -> "Werbung" to "Massenmail: trägt List-Unsubscribe oder Precedence: bulk"
+            else -> "" to "Kein Netzwerk, keine automatische Adresse, keine Massenmail"
         }
     }
 }
@@ -147,27 +151,37 @@ object Spam {
             Regex("[a-z]\\d+[a-z]+\\d").containsMatchIn(label)
         )
 
+    /** Die Punkte-Prüfungen einzeln, damit man nachsehen kann, was angeschlagen hat. */
+    fun signals(m: Mail): List<Step> {
+        val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
+        return listOf(
+            Step("Dein Anbieter hält die Mail für Spam", m.serverSpam, 3),
+            Step("Der Server durfte nicht für diese Domain senden (SPF)", m.spfFail, 2),
+            Step("Ungewöhnliche Domain-Endung .${labels.last()}", labels.last() in cheapEndings, 2),
+            Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2),
+        )
+    }
+
+    const val LIMIT = 3
+
     fun check(m: Mail, trusted: Boolean, listed: (String) -> Boolean): Verdict {
         val forged = "Der Absender ist vermutlich gefälscht (DMARC-Prüfung fehlgeschlagen)"
         if (m.dmarcFail) return Verdict(Risk.DANGER, listOf(forged))
         if (trusted) return Verdict(Risk.NONE)
         if (candidates(m.fromAddress).any(listed)) return Verdict(Risk.DANGER, listOf("Die Absender-Domain steht auf einer Phishing-Liste"))
 
-        val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
-        var score = 0
-        val reasons = mutableListOf<String>()
-        fun add(points: Int, reason: String) {
-            score += points
-            reasons += reason
+        val hits = signals(m).filter { it.hit }
+        var score = hits.sumOf { it.points }
+        val reasons = hits.map { it.title }.toMutableList()
+        if (m.from.equals(m.fromAddress, true) && score > 0) {
+            score += 1
+            reasons += "Kein Absendername"
         }
-        if (m.serverSpam) add(3, "Dein Anbieter hält die Mail für Spam")
-        if (m.spfFail) add(2, "Der Server durfte nicht für diese Domain senden (SPF)")
-        if (labels.last() in cheapEndings) add(2, "Ungewöhnliche Domain-Endung .${labels.last()}")
-        if (labels.dropLast(1).any(::looksRandom)) add(2, "Die Domain sieht zufällig erzeugt aus")
-        if (m.from.equals(m.fromAddress, true) && score > 0) add(1, "Kein Absendername")
-        return if (score >= 3) Verdict(Risk.SUSPECT, reasons) else Verdict(Risk.NONE)
+        return if (score >= LIMIT) Verdict(Risk.SUSPECT, reasons) else Verdict(Risk.NONE)
     }
 }
+
+data class Step(val title: String, val hit: Boolean, val points: Int = 0)
 
 object Events {
     private val word = Regex("(?i)termin|einladung|veranstaltung|meeting|besprechung|appointment|reservierung|buchung|webinar|konzert|invitation")

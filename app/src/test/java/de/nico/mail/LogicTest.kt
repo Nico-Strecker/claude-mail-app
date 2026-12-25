@@ -135,4 +135,13 @@ class LogicTest {
         assertEquals("gmx.net", providerDomain("a@gmx.de"))
         assertEquals("google.com", providerDomain("a@gmail.com"))
     }
+
+    @Test fun explanationsMatchSorting() {
+        assertEquals("Newsletter", Categorize.decide("news@shop.de", false).first)
+        assertEquals("Werbung", Categorize.decide("a@shop.de", true).first)
+        assertEquals("", Categorize.decide("lena@example.org", false).first)
+        val junk = mail("casey@xvhuiuiqequyfe.site", "x")
+        assertEquals(4, Spam.signals(junk).filter { it.hit }.sumOf { it.points })
+        assertEquals(Risk.SUSPECT, Spam.check(junk, false) { false }.risk)
+    }
 }
