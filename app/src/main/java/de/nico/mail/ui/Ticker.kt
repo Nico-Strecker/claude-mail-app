@@ -96,7 +96,8 @@ fun TickerStrip(model: AppModel, counts: List<Count>, open: Boolean, toggle: () 
 fun TickerList(model: AppModel, counts: List<Count>, current: String?) {
     val sorted = if (model.settings.currentFirst) counts.sortedByDescending { it.name == current } else counts
     // Höchstens fünf Zeilen, der Rest wird gescrollt
-    LazyColumn(Modifier.padding(horizontal = 14.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(12.dp)).panel(12).heightIn(max = 280.dp)) {
+    Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(12.dp)).panel(12)) {
+        LazyColumn(Modifier.heightIn(max = 280.dp)) {
         items(sorted, key = { it.name }) { c ->
             Row(
                 Modifier.fillMaxWidth().height(56.dp).background(if (c.name == current) GreenDark else Panel)
@@ -110,8 +111,8 @@ fun TickerList(model: AppModel, counts: List<Count>, current: String?) {
                 }
             }
         }
-        if (sorted.isEmpty()) item {
-            TextButton({ model.go(Screen.FolderEdit(null)) }) { Text("Virtuellen Ordner anlegen") }
         }
+        // Immer erreichbar, auch wenn schon Ordner da sind
+        TextButton({ model.go(Screen.FolderEdit(null)) }, Modifier.fillMaxWidth()) { Text("+ Virtuellen Ordner anlegen") }
     }
 }

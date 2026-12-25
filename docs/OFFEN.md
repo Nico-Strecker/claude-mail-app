@@ -45,6 +45,7 @@ Haken = umgesetzt. Was offen ist, kommt beim nächsten "weitermachen".
 - [x] Debug je Mail als Fragen und Antworten
 - [x] Hinweis-Boxen: Zahlarten sind keine Rechnung; Begründung per langem Drücken, ausblendbar
 - [x] "Bilder laden" neben dem Absender statt in eigener Zeile
+- [x] Ordner anlegen bleibt in der Ordner-Liste erreichbar
 
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)
