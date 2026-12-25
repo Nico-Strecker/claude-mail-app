@@ -84,6 +84,15 @@ private class MailWebView(context: android.content.Context) : WebView(context) {
     private var fed = 0f
     private var direction = 0f
     private var touching = false
+    private var startRaw = 0f
+    private var dragged = false
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+
+    init {
+        // Während der Kopf wandert, sieht die Seite keine Bewegung und hielte das Wischen für
+        // langes Drücken (Textauswahl). Wer gezogen hat, meint kein langes Drücken.
+        setOnLongClickListener { dragged }
+    }
 
     /**
      * Die Ansicht sieht nur die Bewegung, die der Kopf nicht braucht. Gerechnet wird mit
@@ -96,12 +105,15 @@ private class MailWebView(context: android.content.Context) : WebView(context) {
             MotionEvent.ACTION_DOWN -> {
                 touching = true
                 lastRaw = event.rawY
+                startRaw = event.rawY
+                dragged = false
                 fed = event.y
                 direction = 0f
             }
             MotionEvent.ACTION_MOVE -> {
                 val dy = lastRaw - event.rawY
                 lastRaw = event.rawY
+                if (kotlin.math.abs(event.rawY - startRaw) > slop) dragged = true
                 if (event.pointerCount == 1) {
                     var rest = dy
                     if (dy > 0 || scrollY <= 0) rest -= header.consume(dy)
