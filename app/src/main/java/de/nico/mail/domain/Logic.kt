@@ -198,7 +198,13 @@ object Events {
 
 /** Wo man nach dem Logo eines Absenders sucht. */
 object LogoSources {
-    private val free = setOf("gmail.com", "googlemail.com", "gmx.de", "gmx.net", "web.de", "outlook.com", "hotmail.com", "yahoo.com", "yahoo.de", "icloud.com", "t-online.de", "freenet.de", "posteo.de", "mail.de")
+    // Private Postfach-Anbieter: deren Logo sagt nichts über den Absender
+    private val free = setOf(
+        "gmail.com", "googlemail.com", "gmx.de", "gmx.net", "gmx.at", "gmx.ch", "gmx.com", "web.de", "outlook.com", "outlook.de",
+        "hotmail.com", "hotmail.de", "live.com", "live.de", "msn.com", "yahoo.com", "yahoo.de", "icloud.com", "me.com", "mac.com",
+        "t-online.de", "freenet.de", "posteo.de", "mail.de", "email.de", "arcor.de", "aol.com", "aol.de", "online.de", "mailbox.org",
+        "proton.me", "protonmail.com", "vodafone.de", "kabelmail.de",
+    )
     private val suffixes = setOf("co.uk", "org.uk", "com.au", "co.at", "or.at", "co.jp", "com.br", "co.nz", "com.tr")
 
     /** support.check24.de -> [support.check24.de, check24.de] */
@@ -273,4 +279,39 @@ fun providerDomain(email: String): String {
         domain.startsWith("hotmail.") || domain.startsWith("outlook.") || domain.startsWith("live.") -> "outlook.com"
         else -> domain
     }
+}
+
+/** Schutz beim Laden fremder Bilder. */
+object Safety {
+    /** Nur echte Rasterbilder (PNG, ICO, JPEG, GIF, WEBP, BMP); nie SVG oder HTML. */
+    fun isRaster(b: ByteArray): Boolean {
+        fun starts(vararg magic: Int) = b.size > magic.size && magic.indices.all { b[it] == magic[it].toByte() }
+        return starts(0x89, 0x50, 0x4E, 0x47) || starts(0, 0, 1, 0) || starts(0xFF, 0xD8, 0xFF) || starts(0x47, 0x49, 0x46, 0x38) ||
+            starts(0x42, 0x4D) || (starts(0x52, 0x49, 0x46, 0x46) && b.size > 12 && String(b, 8, 4) == "WEBP")
+    }
+
+    /** Keine Adressen im eigenen Netz: ein Link darf nicht den Router oder das Handy selbst ansprechen. */
+    fun isPublic(a: java.net.InetAddress): Boolean {
+        val b = a.address
+        val uniqueLocal = b.size == 16 && (b[0].toInt() and 0xFE) == 0xFC
+        val carrier = b.size == 4 && b[0].toInt() == 100 && (b[1].toInt() and 0xC0) == 64
+        return !(a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress || uniqueLocal || carrier)
+    }
+}
+
+enum class SortMode(val label: String) {
+    NEWEST("Neueste zuerst"), OLDEST("Älteste zuerst"), LARGEST("Größte zuerst"), SENDER("Nach Absender");
+
+    fun apply(list: List<Mail>) = when (this) {
+        NEWEST -> list
+        OLDEST -> list.asReversed()
+        LARGEST -> list.sortedByDescending { it.size }
+        SENDER -> list.sortedBy { it.from.lowercase() }
+    }
+}
+
+fun formatSize(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> String.format(java.util.Locale.GERMANY, "%.1f GB", bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> String.format(java.util.Locale.GERMANY, "%.1f MB", bytes / (1L shl 20).toDouble())
+    else -> "${bytes / 1024} KB"
 }

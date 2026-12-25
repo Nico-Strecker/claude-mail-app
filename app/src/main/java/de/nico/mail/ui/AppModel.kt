@@ -38,6 +38,7 @@ sealed interface Screen {
     data class RuleEdit(val name: String?) : Screen
     data object Cleanup : Screen
     data object Trusted : Screen
+    data object Stats : Screen
     data object Calendar : Screen
     data object SettingsView : Screen
 }
@@ -49,6 +50,7 @@ data class Entry(val id: Int, val screen: Screen)
 class Undo(val label: String, val mails: List<Mail>, val job: Job)
 
 private const val SEARCH_PAGE = 30
+private const val RESULT_STEP = 1000
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
@@ -75,7 +77,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun verdict(mail: Mail): Verdict {
         blocklist // neu bewerten, sobald die Liste geladen ist
         if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
-        return Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, Blocklist::contains)
+        val address = mail.fromAddress.lowercase()
+        val checked = Spam.check(mail, address in settings.trusted, Blocklist::contains)
+        return if (address in settings.suspects && checked.risk != Risk.DANGER) {
+            Verdict(Risk.SUSPECT, listOf("Von dir als vermutlich Spam markiert") + checked.reasons)
+        } else checked
     }
 
     fun listed(domain: String) = Blocklist.contains(domain)
@@ -172,31 +178,50 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var complete by mutableStateOf(setOf<String>())
     val hasOlder get() = targets().any { it.email !in complete }
 
-    /** Beim Scrollen ans Ende: die nächsten älteren Mails holen. */
+    /** Holt nach und nach das ganze Postfach, seitenweise im Hintergrund. */
     fun loadOlder() {
         if (older?.isActive == true || loading?.isActive == true || !hasOlder) return
         loadingOlder = true
         older = io(spinner = false) {
-            for (a in targets().filter { it.email !in complete }) {
-                val oldest = mails.filter { it.account == a.email }.minOfOrNull { it.uid }
-                if (oldest == null) {
-                    complete = complete + a.email
-                    continue
+            var pages = 0
+            while (hasOlder) {
+                for (a in targets().filter { it.email !in complete }) {
+                    val oldest = mails.filter { it.account == a.email }.minOfOrNull { it.uid }
+                    if (oldest == null) {
+                        complete = complete + a.email
+                        continue
+                    }
+                    val page = try {
+                        net { MailClient.loadOlder(a, oldest, MailClient.PAGE) }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = "${a.email}: ${e.message}"
+                        // Erst nach dem nächsten "Neu laden" wieder versuchen
+                        complete = complete + a.email
+                        continue
+                    }
+                    if (page.size < MailClient.PAGE) complete = complete + a.email
+                    mails = (mails + page.filterNot { it.key in gone }).distinctBy { it.key }.sortedByDescending { it.date }
+                    applyRules()
+                    if (++pages % 4 == 0) saveCache()
                 }
-                val older = try {
-                    net { MailClient.loadOlder(a, oldest, MailClient.PAGE) }
-                } catch (e: Exception) {
-                    error = "${a.email}: ${e.message}"
-                    // Erst nach dem nächsten "Neu laden" wieder versuchen
-                    complete = complete + a.email
-                    continue
-                }
-                if (older.size < MailClient.PAGE) complete = complete + a.email
-                mails = (mails + older.filterNot { it.key in gone }).distinctBy { it.key }.sortedByDescending { it.date }
+                // Anderes (Öffnen, Scrollen) zwischendurch drankommen lassen
+                delay(150)
             }
-            val snapshot = mails
-            net { store.cacheMails(snapshot) }
+            saveCache()
         }.also { job -> job.invokeOnCompletion { loadingOlder = false } }
+    }
+
+    private var caching: Job? = null
+
+    /** Mehrere Änderungen kurz sammeln und dann einmal schreiben. */
+    private fun saveCache() {
+        caching?.cancel()
+        caching = viewModelScope.launch {
+            delay(800)
+            saveCache()
+        }
     }
 
     fun refresh() {
@@ -211,7 +236,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 accounts.map { a ->
                     async(Dispatchers.IO) {
                         val old = previous.filter { it.account == a.email }
-                        runCatching { MailClient.load(a, limit = maxOf(MailClient.PAGE, old.size), known = old.associate { it.uid to it.preview }) }
+                        runCatching { MailClient.load(a, known = old.associateBy { it.uid }) }
                             .getOrElse { error = "${a.email}: ${it.message}"; old }
                     }
                 }.awaitAll().flatten()
@@ -220,11 +245,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 .map { m -> readState[m.key]?.let { m.copy(unread = !it) } ?: m }
                 .sortedByDescending { it.date }
             applyRules()
-            val snapshot = mails
-            net { store.cacheMails(snapshot) }
-            snapshot.maxOfOrNull { it.date }?.let { store.notifiedUntil = maxOf(store.notifiedUntil, it) }
+            saveCache()
+            mails.maxOfOrNull { it.date }?.let { store.notifiedUntil = maxOf(store.notifiedUntil, it) }
             prefetch()
-        }
+        }.also { job -> job.invokeOnCompletion { if (!job.isCancelled) viewModelScope.launch { loadOlder() } } }
     }
 
     /** Sofort in der Liste als gelesen zeigen, den Server im Hintergrund nachziehen. */
@@ -314,6 +338,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var searchJob: Job? = null
     private var lastQuery: SearchQuery? = null
     var searching by mutableStateOf(false); private set
+    /** So viele Treffer werden angezeigt, bis man "Mehr" wählt. */
+    var shown by mutableIntStateOf(RESULT_STEP)
+    var sort by mutableStateOf(SortMode.NEWEST)
 
     fun search(query: SearchQuery) {
         // Zurück aus einer Mail: Ergebnisse behalten
@@ -322,7 +349,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         searchJob?.cancel()
         sources.clear()
         // Ohne Eingabe erscheint alles: erst das Geladene, dann Archiv und Gesendet vom Server
-        results = visibleMails.filter(query::matchesLocally)
+        // Schon Gefundenes behalten, soweit es noch passt
+        results = (visibleMails + results).filter { query.matchesLocally(it) && it.key !in gone }
+            .distinctBy { Triple(it.account, it.date, it.subject) }.sortedByDescending { it.date }
+        shown = RESULT_STEP
         searching = true
         searchJob = viewModelScope.launch {
             // Erst suchen, wenn kurz nicht mehr getippt wird
@@ -402,8 +432,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         io(spinner = false) {
             grouped(list).forEach { (k, v) -> net { MailClient.setRead(acc(k.first), k.second, v.map { it.uid }, read) } }
             keys.forEach { readState.remove(it) }
-            val snapshot = mails
-            net { store.cacheMails(snapshot) }
+            saveCache()
         }
     }
 
@@ -413,7 +442,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (moving.isEmpty()) return
         val keys = moving.map { it.key }.toSet()
         val before = Triple(mails, boxMails, results)
-        animateRemoval()
         gone += keys
         mails = mails.filterNot { it.key in keys }
         boxMails = boxMails.filterNot { it.key in keys }
@@ -444,21 +472,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         job.invokeOnCompletion { if (job.isCancelled) restore() }
     }
 
-    /** Zeilen nur beim Löschen/Archivieren gleiten lassen, sonst springen sie nach Seitenwechseln. */
-    var animateList by mutableStateOf(false); private set
-    private var animation: Job? = null
-
-    private fun animateRemoval() {
-        animation?.cancel()
-        animateList = true
-        animation = viewModelScope.launch {
-            delay(700)
-            animateList = false
-        }
-    }
-
     fun undoMove() {
-        animateRemoval()
         undo?.job?.cancel()
         undo = null
     }
@@ -550,14 +564,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val keys = mails.filter { it.fromAddress.equals(address, true) }.map { it.key }.toSet()
             gone += keys
             mails = mails.filterNot { it.key in keys }
-            val snapshot = mails
-            net { store.cacheMails(snapshot) }
+            saveCache()
         }
     }
 
     fun trust(address: String, trusted: Boolean) {
         val a = address.lowercase()
-        saveSettings(settings.copy(trusted = if (trusted) settings.trusted + a else settings.trusted - a))
+        saveSettings(settings.copy(trusted = if (trusted) settings.trusted + a else settings.trusted - a,
+            suspects = if (trusted) settings.suspects - a else settings.suspects))
+    }
+
+    fun suspect(address: String, on: Boolean) {
+        val a = address.lowercase()
+        saveSettings(settings.copy(suspects = if (on) settings.suspects + a else settings.suspects - a,
+            trusted = if (on) settings.trusted - a else settings.trusted))
     }
 
     fun block(mail: Mail) {
@@ -599,7 +619,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setAccountImage(email: String, uri: android.net.Uri?) = io(spinner = false) {
         net { if (uri == null) AccountImages.remove(getApplication(), email) else AccountImages.save(getApplication(), email, uri) }
         iconVersion++
+        imageVersion++
     }
+
+    suspend fun quota(a: Account) = runCatching { net { MailClient.quota(a) } }.getOrNull()
 
     fun setSync(enabled: Boolean) {
         syncEnabled = enabled

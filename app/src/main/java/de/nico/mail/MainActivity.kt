@@ -170,6 +170,7 @@ private fun Navigation(model: AppModel) {
                     is Screen.RuleEdit -> RuleEditScreen(model, s.name)
                     Screen.Cleanup -> CleanupScreen(model)
                     Screen.Trusted -> TrustedScreen(model)
+                    Screen.Stats -> StatsScreen(model)
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.SettingsView -> SettingsScreen(model)
                 }

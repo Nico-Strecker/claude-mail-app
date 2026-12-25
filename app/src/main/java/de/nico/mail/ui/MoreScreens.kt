@@ -36,7 +36,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -73,7 +72,7 @@ fun CleanupScreen(model: AppModel) {
     Column(Modifier.fillMaxSize()) {
         Header("Aufräum-Zentrale", { model.back() })
         Text("Wer dir am meisten schickt, ohne dass du es liest", Modifier.padding(horizontal = 16.dp), color = Grey, fontSize = 13.sp)
-        if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (model.busy) LoadingBar()
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(senders, key = { it.first().fromAddress.lowercase() }) { list ->
                 val newest = list.maxBy { it.date }
@@ -241,6 +240,17 @@ fun SettingsScreen(model: AppModel) {
 
             Section("DARSTELLUNG")
             Toggle("Mails dunkel anzeigen", "Lässt sich je Mail umschalten", s.darkMails) { save(s.copy(darkMails = it)) }
+            Toggle("Ungelesen-Punkt", "Zusätzlich zur Farbe ein Punkt vor dem Datum", s.unreadDot) { save(s.copy(unreadDot = it)) }
+
+            Section("UI › E-MAIL")
+            Toggle("Laufender Betreff", "Im eingeklappten Kopf langsam durchlaufen lassen", s.marquee) { save(s.copy(marquee = it)) }
+            Text("Knöpfe neben dem Absender (ausgeschaltet: nur im ⋮-Menü)", color = Grey, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            listOf("images" to "Bilder laden", "trust" to "Vertrauen", "dark" to "Hell / Dunkel").forEach { (key, label) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f))
+                    Switch(key !in s.inMenu, { on -> save(s.copy(inMenu = if (on) s.inMenu - key else s.inMenu + key)) })
+                }
+            }
 
             Section("PRIVATSPHÄRE")
             Toggle("Spam-Prüfung", "Lädt täglich eine Phishing-Liste (ca. 5 MB) und prüft auf dem Gerät", s.spamCheck) { save(s.copy(spamCheck = it)) }

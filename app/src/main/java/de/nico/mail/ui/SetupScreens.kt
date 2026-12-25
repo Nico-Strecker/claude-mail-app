@@ -33,7 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -152,7 +151,7 @@ fun SetupScreen(model: AppModel) {
             Input("SMTP-Server", smtp, type = KeyboardType.Uri) { smtp = it }
             Input("SMTP-Port", smtpPort, type = KeyboardType.Number) { smtpPort = it }
         } }
-        if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (model.busy) LoadingBar()
         val ready = email.contains('@') && password.isNotEmpty() && (!custom || (imap.isNotBlank() && smtp.isNotBlank()))
         Button(
             {

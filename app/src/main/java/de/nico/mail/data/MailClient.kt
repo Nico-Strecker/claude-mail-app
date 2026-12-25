@@ -186,6 +186,7 @@ object MailClient {
             dmarcFail = "dmarc=fail" in auth,
             spfFail = "spf=fail" in auth && "dkim=pass" !in auth,
             serverSpam = yes("X-Spam-Flag") || yes("X-Spam-Status"),
+            size = runCatching { m.size.toLong() }.getOrDefault(0).coerceAtLeast(0),
         )
     }
 
@@ -216,23 +217,52 @@ object MailClient {
             messages.filterNot { it.isSet(Flags.Flag.DELETED) }.map { toMail(a, Mailbox.INBOX, folder, it, "") }
         }
 
-    /** [known] enthält schon geladene Vorschautexte, damit sie nicht erneut geholt werden. */
-    fun load(a: Account, box: Mailbox = Mailbox.INBOX, limit: Int = PAGE, known: Map<Long, String> = emptyMap()): List<Mail> =
+    /**
+     * Die neuesten [limit] Mails. Mit [known] wird abgeglichen statt neu geladen: Für bekannte Mails
+     * kommen nur UID und Status vom Server, Gelöschtes fällt weg, Neues wird nachgeholt.
+     */
+    fun load(a: Account, box: Mailbox = Mailbox.INBOX, limit: Int = PAGE, known: Map<Long, Mail> = emptyMap()): List<Mail> =
         withBox(a, box, lane = true) { _, folder ->
             val count = folder.messageCount
             if (count == 0) return@withBox emptyList()
-            val messages = folder.getMessages(maxOf(1, count - limit + 1), count)
-            folder.fetch(messages, profile())
-            val newest = messages.takeLast(40).toSet()
-            messages.filterNot { it.isSet(Flags.Flag.DELETED) }.map { m ->
+            val newest = folder.getMessages(maxOf(1, count - limit + 1), count)
+            val latest = newest.takeLast(40).toSet()
+            fun read(m: Message): Mail {
                 val uid = folder.getUID(m)
-                val preview = known[uid]?.takeIf { it.isNotEmpty() }
-                    ?: if (m in newest) {
+                val preview = known[uid]?.preview?.takeIf { it.isNotEmpty() }
+                    ?: if (m in latest) {
                         runCatching { firstText(m)?.replace(Regex("\\s+"), " ")?.trim()?.take(400) }.getOrNull() ?: ""
                     } else ""
-                toMail(a, box, folder, m, preview)
+                return toMail(a, box, folder, m, preview)
+            }
+            if (known.isEmpty()) {
+                folder.fetch(newest, profile())
+                return@withBox newest.filterNot { it.isSet(Flags.Flag.DELETED) }.map(::read)
+            }
+            val all = folder.messages
+            folder.fetch(all, FetchProfile().apply { add(UIDFolder.FetchProfileItem.UID); add(FetchProfile.Item.FLAGS) })
+            val present = all.filterNot { it.isSet(Flags.Flag.DELETED) }
+            val oldest = known.keys.min()
+            val recent = newest.toSet()
+            // Neu, oder aus der ersten Version ohne Größenangabe
+            val wanted = present.filter {
+                val old = known[folder.getUID(it)]
+                if (old == null) it in recent || folder.getUID(it) > oldest else old.size == 0L && it in recent
+            }.toTypedArray()
+            folder.fetch(wanted, profile())
+            val fresh = wanted.associate { folder.getUID(it) to read(it) }
+            present.mapNotNull { m ->
+                val uid = folder.getUID(m)
+                fresh[uid] ?: known[uid]?.copy(unread = !m.isSet(Flags.Flag.SEEN))
             }
         }
+
+    /** Belegter und verfügbarer Speicher in Bytes, falls der Anbieter das verrät. */
+    fun quota(a: Account): Pair<Long, Long>? = withStore(a, Lane.SEARCH) { store ->
+        if (!store.hasCapability("QUOTA")) return@withStore null
+        store.getQuota("INBOX").flatMap { it.resources.orEmpty().toList() }
+            .firstOrNull { it.name.equals("STORAGE", true) }?.let { it.usage * 1024 to it.limit * 1024 }
+    }
 
     private val searched = listOf(Mailbox.INBOX, Mailbox.ARCHIVE, Mailbox.SENT)
     private const val MAX_HITS = 2000

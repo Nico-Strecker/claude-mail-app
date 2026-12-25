@@ -1,5 +1,15 @@
 package de.nico.mail.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import de.nico.mail.data.*
 import de.nico.mail.domain.*
 
@@ -79,7 +89,7 @@ fun Header(title: String, back: () -> Unit, actions: @Composable () -> Unit = {}
     }
 
 /** Verlauf für Rahmen und Flächen der hervorgehobenen Pillen. */
-val PillBorder = Brush.linearGradient(listOf(Color(0xFF94B872), Color(0xFF3C4A2E), Color(0xFF6E9C8C)))
+val PillBorder = Brush.linearGradient(listOf(Color(0x6694B872), Color(0x223C4A2E), Color(0x446E9C8C)))
 val PillFill = Brush.linearGradient(listOf(Color(0xFF1B2413), Color(0xFF0E120C)))
 
 @Composable
@@ -88,6 +98,24 @@ fun GradientPill(modifier: Modifier, onClick: () -> Unit, content: @Composable (
         modifier.clip(CircleShape).background(PillFill).border(1.dp, PillBorder, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
+
+/** Zählt bei geänderten eigenen Bildern hoch, damit sie neu gezeichnet werden. */
+var imageVersion by mutableIntStateOf(0)
+
+/** Dünner Balken mit wanderndem Licht; überall derselbe statt eines Kreises. */
+@Composable
+fun LoadingBar(modifier: Modifier = Modifier, color: Color = Color(0xFFB9DC9A), base: Color = GreenDark) {
+    val x by rememberInfiniteTransition(label = "laden").animateFloat(
+        -0.4f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing)), label = "licht",
+    )
+    Canvas(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).height(3.dp).clip(CircleShape)) {
+        drawRect(base)
+        drawRect(
+            Brush.horizontalGradient(listOf(Color.Transparent, color, Color.Transparent), x * size.width, (x + 0.4f) * size.width),
+            topLeft = Offset(x * size.width, 0f), size = Size(size.width * 0.4f, size.height),
+        )
+    }
+}
 
 /** Konto: eigenes Bild, sonst Logo des Anbieters, sonst Anfangsbuchstabe. */
 @Composable
@@ -160,12 +188,17 @@ private val avatarColors = listOf(
 )
 
 @Composable
-fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40, trusted: Boolean = false) {
+fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40) {
     val context = LocalContext.current
     val domains = remember(address, logos) { if (logos) LogoSources.domains(address) else emptyList() }
-    val logo by produceState(Logos.cached(domains), domains, trusted) {
-        value = if (domains.isEmpty()) null else withContext(Dispatchers.IO) {
-            runCatching { Logos.fetch(context, domains, trusted) }.getOrNull()
+    val version = imageVersion
+    val logo by produceState(Logos.cached(domains), domains, address, version) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                // Ein selbst gewähltes Logo geht immer vor
+                AccountImages.load(context, AccountImages.sender(address))?.asImageBitmap()
+                    ?: if (domains.isEmpty()) null else Logos.fetch(context, domains, true)
+            }.getOrNull()
         }
     }
     val image = logo

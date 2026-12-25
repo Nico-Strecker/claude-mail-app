@@ -29,10 +29,13 @@ data class Mail(
     val dmarcFail: Boolean = false,
     val spfFail: Boolean = false,
     val serverSpam: Boolean = false,
+    /** Größe auf dem Server in Bytes. */
+    val size: Long = 0,
 ) {
     val hasAttachment get() = attachments.isNotEmpty()
     val key get() = "$account/$box/$uid"
-    val category: String get() = Categorize.of(fromAddress, bulk)
+    // Nur einmal je Mail berechnen: bei vollen Postfächern zählt das
+    val category: String by lazy { Categorize.of(fromAddress, bulk) }
     val relevant get() = category.isEmpty()
 }
 
@@ -40,13 +43,14 @@ enum class Mailbox(val label: String) {
     INBOX("Posteingang"), DRAFTS("Entwürfe"), SENT("Gesendet"), ARCHIVE("Archiv"), TRASH("Papierkorb"), SPAM("Spam")
 }
 
-enum class Field(val label: String) { FROM("Absender"), SUBJECT("Betreff"), ATTACHMENT("Anhang") }
+enum class Field(val label: String) { FROM("Absender"), SUBJECT("Betreff"), ATTACHMENT("Anhang"), AGE("Älter als") }
 
 data class Condition(val field: Field, val value: String) {
     fun matches(m: Mail) = when (field) {
         Field.FROM -> m.from.contains(value, true) || m.fromAddress.contains(value, true)
         Field.SUBJECT -> m.subject.contains(value, true)
         Field.ATTACHMENT -> m.hasAttachment
+        Field.AGE -> value.toLongOrNull()?.let { m.date < System.currentTimeMillis() - it * 86_400_000L } == true
     }
 }
 
@@ -69,7 +73,10 @@ data class Folder(
 
 /** Markiert passende neue Mails als gelesen. [since] = 0 gilt auch für vorhandene. */
 data class Rule(val name: String, val groups: List<List<Condition>>, val since: Long = 0) {
-    fun matches(m: Mail) = m.date >= since && groups.any { g -> g.isNotEmpty() && g.all { it.matches(m) } }
+    // "Älter als" meint immer auch vorhandene Mails
+    fun matches(m: Mail) = groups.any { g ->
+        g.isNotEmpty() && (m.date >= since || g.any { it.field == Field.AGE }) && g.all { it.matches(m) }
+    }
 }
 
 enum class SwipeAction(val label: String) { READ("Gelesen"), TRASH("Papierkorb"), ARCHIVE("Archiv"), FOLDER("In Ordner") }
@@ -89,6 +96,12 @@ data class Settings(
     /** Absender, deren externe Bilder sofort geladen werden. */
     val trusted: Set<String> = emptySet(),
     val rules: List<Rule> = emptyList(),
+    /** Von Hand als "vermutlich Spam" markierte Absender. */
+    val suspects: Set<String> = emptySet(),
+    /** Knöpfe der Mailansicht, die ins ⋮-Menü gewandert sind. */
+    val inMenu: Set<String> = emptySet(),
+    val marquee: Boolean = true,
+    val unreadDot: Boolean = false,
 )
 
 private fun conditions(list: List<Condition>) = JSONArray().also { a ->
@@ -134,6 +147,8 @@ object Config {
         .put("darkMails", s.darkMails).put("footer", s.footer)
         .put("currentFirst", s.currentFirst).put("logos", s.logos).put("spamCheck", s.spamCheck).put("notifications", s.notifications)
         .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
+        .put("suspects", JSONArray(s.suspects.toList())).put("inMenu", JSONArray(s.inMenu.toList()))
+        .put("marquee", s.marquee).put("unreadDot", s.unreadDot)
         .put("rules", JSONArray().also { a ->
             s.rules.forEach { r ->
                 a.put(JSONObject().put("name", r.name).put("since", r.since).put("groups", JSONArray(r.groups.map { conditions(it) })))
@@ -145,7 +160,10 @@ object Config {
         val blocked = o.optJSONArray("blocked") ?: JSONArray()
         val trusted = o.optJSONArray("trusted") ?: JSONArray()
         val rules = o.optJSONArray("rules") ?: JSONArray()
+        fun set(key: String) = o.optJSONArray(key)?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: emptySet()
         return Settings(
+            suspects = set("suspects"), inMenu = set("inMenu"),
+            marquee = o.optBoolean("marquee", true), unreadDot = o.optBoolean("unreadDot"),
             rules = List(rules.length()) { i ->
                 val r = rules.getJSONObject(i)
                 val groups = r.getJSONArray("groups")

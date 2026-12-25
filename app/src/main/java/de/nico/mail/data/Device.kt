@@ -103,7 +103,8 @@ object Calendars {
                 result += Event(it.getLong(0), it.getString(1) ?: "(ohne Titel)", it.getLong(2), it.getLong(3), it.getInt(4) == 1, it.getString(5) ?: "")
             }
         }
-        return result
+        // Derselbe Termin aus Google- und Gerätekalender nur einmal
+        return result.distinctBy { Triple(it.title.trim().lowercase(), it.begin, it.end) }
     }
 
     /** Die Kalender-App zeigt den ausgefüllten Termin, gespeichert wird erst dort. */
@@ -163,7 +164,9 @@ object Logos {
                         return null
                     }
                 } else {
-                    val fresh = if (deep) fromPage(domain) else direct(domain)
+                    val found = if (deep) fromPage(domain) else direct(domain)
+                    val fresh = found?.first
+                    if (found != null) File(dir, "$domain.quelle").writeText(found.second)
                     // Ohne Netz bleibt das alte Logo erhalten
                     if (fresh != null) file.writeBytes(fresh) else if (online(context)) none.writeBytes(ByteArray(0))
                     bytes = fresh ?: stored
@@ -181,12 +184,20 @@ object Logos {
     ).firstNotNullOfOrNull { image(it) }
 
     /** Das Symbol, das auch im Browser-Tab erscheint. */
-    private fun fromPage(domain: String): ByteArray? = listOf("https://www.$domain/", "https://$domain/")
+    private fun fromPage(domain: String) = listOf("https://www.$domain/", "https://$domain/")
         .firstNotNullOfOrNull { page ->
             download(page, cut = true)?.let { (html, url) -> LogoSources.links(String(html), url).firstNotNullOfOrNull { image(it) } }
         }
 
-    private fun image(url: String) = download(url, cut = false)?.first?.takeIf { decode(it) != null }
+    private fun image(url: String) = download(url, cut = false)?.first
+        ?.takeIf { Safety.isRaster(it) && decode(it) != null }?.let { it to url }
+
+    /** Woher das angezeigte Logo stammt (für den Debug-Einblick). */
+    fun source(context: Context, domains: List<String>): String? {
+        val dir = File(context.cacheDir, "logos")
+        val domain = domains.firstOrNull { File(dir, it).exists() } ?: return null
+        return File(dir, "$domain.quelle").takeIf { it.exists() }?.readText() ?: "https://$domain (früher gespeichert)"
+    }
 
     private fun online(context: Context) =
         context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
@@ -200,27 +211,40 @@ object Logos {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
     }
 
-    /** Liefert Inhalt und endgültige Adresse; [cut] schneidet große Seiten ab statt sie zu verwerfen. */
+    /**
+     * Liefert Inhalt und endgültige Adresse; [cut] schneidet große Seiten ab statt sie zu verwerfen.
+     * Weiterleitungen werden einzeln geprüft: nur https und nie ins eigene Netz.
+     */
     private fun download(url: String, cut: Boolean): Pair<ByteArray, String>? = runCatching {
-        val c = URL(url).openConnection() as HttpsURLConnection
-        c.connectTimeout = 4000
-        c.readTimeout = 4000
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) MailApp")
-        try {
-            if (c.responseCode != 200) return@runCatching null
-            val out = ByteArrayOutputStream()
-            c.inputStream.use { input ->
-                val buffer = ByteArray(8192)
-                while (out.size() < LIMIT) {
-                    val n = input.read(buffer)
-                    if (n < 0) return@runCatching out.toByteArray() to c.url.toString()
-                    out.write(buffer, 0, n)
+        var target = URL(url)
+        repeat(5) {
+            if (target.protocol != "https" || !java.net.InetAddress.getAllByName(target.host).all(Safety::isPublic)) return@runCatching null
+            val c = target.openConnection() as HttpsURLConnection
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 4000
+            c.readTimeout = 4000
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) MailApp")
+            try {
+                if (c.responseCode in 301..308) {
+                    target = URL(target, c.getHeaderField("Location") ?: return@runCatching null)
+                    return@repeat
                 }
+                if (c.responseCode != 200) return@runCatching null
+                val out = ByteArrayOutputStream()
+                c.inputStream.use { input ->
+                    val buffer = ByteArray(8192)
+                    while (out.size() < LIMIT) {
+                        val n = input.read(buffer)
+                        if (n < 0) return@runCatching out.toByteArray() to target.toString()
+                        out.write(buffer, 0, n)
+                    }
+                }
+                return@runCatching if (cut) out.toByteArray() to target.toString() else null
+            } finally {
+                c.disconnect()
             }
-            if (cut) out.toByteArray() to c.url.toString() else null
-        } finally {
-            c.disconnect()
         }
+        null
     }.getOrNull()
 }
 

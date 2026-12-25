@@ -1,5 +1,7 @@
 package de.nico.mail.ui
 
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.ui.text.input.KeyboardType
 import de.nico.mail.domain.*
 
 import androidx.compose.animation.animateContentSize
@@ -49,9 +51,14 @@ private fun icon(field: Field) = when (field) {
     Field.FROM -> Icons.Outlined.Person
     Field.SUBJECT -> Icons.Outlined.Subject
     Field.ATTACHMENT -> Icons.Outlined.AttachFile
+    Field.AGE -> Icons.Outlined.Schedule
 }
 
-private fun describe(c: Condition) = if (c.field == Field.ATTACHMENT) "Hat einen Anhang" else "${c.field.label} enthält „${c.value}“"
+private fun describe(c: Condition) = when (c.field) {
+    Field.ATTACHMENT -> "Hat einen Anhang"
+    Field.AGE -> "Älter als ${c.value} Tage"
+    else -> "${c.field.label} enthält „${c.value}“"
+}
 
 @Composable
 private fun Card(content: @Composable () -> Unit) = Column(
@@ -72,9 +79,13 @@ private fun NameCard(symbol: ImageVector, label: String, name: String, change: (
 
 /** Bedingungen einer Gruppe samt Eingabe für die nächste. */
 @Composable
-private fun Conditions(conditions: List<Condition>, joiner: String, change: (List<Condition>) -> Unit) {
+private fun Conditions(conditions: List<Condition>, joiner: String, senders: List<String>, change: (List<Condition>) -> Unit) {
     var field by remember { mutableStateOf(Field.FROM) }
     var value by remember { mutableStateOf("") }
+    fun add(v: String) {
+        change((conditions + Condition(field, v)).distinct())
+        value = ""
+    }
     conditions.forEachIndexed { i, c ->
         if (i > 0) Text(joiner, color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
         Row(Modifier.fillMaxWidth().clip(CircleShape).background(GreenDark).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -83,18 +94,31 @@ private fun Conditions(conditions: List<Condition>, joiner: String, change: (Lis
             IconButton({ change(conditions - c) }) { Icon(Icons.Outlined.Close, "Entfernen", Modifier.size(18.dp)) }
         }
     }
-    Segmented(Field.entries.map { it.label }, field.ordinal) { field = Field.entries[it] }
+    Segmented(Field.entries.map { it.label }, field.ordinal) { field = Field.entries[it]; value = "" }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (field == Field.ATTACHMENT) Text("Mail hat einen Anhang", Modifier.weight(1f), color = Grey)
+        else if (field == Field.AGE) Input("Tage", value, Modifier.weight(1f), KeyboardType.Number) { value = it.filter(Char::isDigit).take(5) }
         else Input("enthält …", value, Modifier.weight(1f)) { value = it }
         GradientPill(Modifier.padding(start = 10.dp).size(48.dp), {
-            if (field == Field.ATTACHMENT) change((conditions + Condition(field, "")).distinct())
-            else if (value.isNotBlank()) {
-                change((conditions + Condition(field, value.trim())).distinct())
-                value = ""
-            }
+            if (field == Field.ATTACHMENT) add("") else if (value.isNotBlank()) add(value.trim())
         }) { Icon(Icons.Outlined.Add, "Bedingung hinzufügen", tint = Green) }
     }
+    // Vorschläge aus den eigenen Mails: "datev" findet benachrichtigungen@datev.de
+    if (field == Field.FROM && value.length >= 2) {
+        senders.asSequence().filter { it.contains(value.trim(), true) }.take(5).forEach { address ->
+            Text(
+                address, Modifier.fillMaxWidth().clip(CircleShape).clickable { add(address) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                color = Green, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Absenderadressen, häufigste zuerst. */
+@Composable
+private fun rememberSenders(model: AppModel): List<String> = remember(model.visibleMails) {
+    model.visibleMails.groupingBy { it.fromAddress.lowercase() }.eachCount().entries
+        .sortedByDescending { it.value }.map { it.key }.filter { it.isNotEmpty() }
 }
 
 @Composable
@@ -125,6 +149,7 @@ fun FolderEditScreen(model: AppModel, original: String?) {
     var ticker by remember { mutableStateOf(existing?.ticker ?: TickerMode.BOTH) }
     val duplicate = model.folders.any { it.name.equals(name.trim(), true) && it.name != original }
     val draft = Folder(name.trim(), conditions, hide, ticker, existing?.manual ?: emptySet(), all)
+    val senders = rememberSenders(model)
 
     Column(Modifier.fillMaxSize()) {
         Header(if (existing == null) "Neuer Ordner" else "Ordner bearbeiten", { model.back() })
@@ -134,7 +159,7 @@ fun FolderEditScreen(model: AppModel, original: String?) {
             Card {
                 Text("Welche Mails gehören hinein?", fontWeight = FontWeight.Bold)
                 Segmented(listOf("Eine reicht (ODER)", "Alle nötig (UND)"), if (all) 1 else 0) { all = it == 1 }
-                Conditions(conditions, if (all) "UND" else "ODER") { conditions = it }
+                Conditions(conditions, if (all) "UND" else "ODER", senders) { conditions = it }
                 // Live-Vorschau, was die Regel jetzt treffen würde
                 if (conditions.isNotEmpty()) Text("Passt gerade auf ${model.visibleMails.count(draft::matches)} Mails", color = Grey, fontSize = 13.sp)
             }
@@ -193,6 +218,7 @@ fun RuleEditScreen(model: AppModel, original: String?) {
     var old by remember { mutableStateOf(existing != null && existing.since == 0L) }
     val duplicate = rules.any { it.name.equals(name.trim(), true) && it.name != original }
     val filled = groups.filter { it.isNotEmpty() }
+    val senders = rememberSenders(model)
 
     Column(Modifier.fillMaxSize()) {
         Header(if (existing == null) "Neue Regel" else "Regel bearbeiten", { model.back() })
@@ -200,7 +226,7 @@ fun RuleEditScreen(model: AppModel, original: String?) {
             NameCard(Icons.Outlined.DoneAll, "Name (z. B. Werbung still)", name) { name = it }
             if (duplicate) Text("Diesen Namen gibt es schon.", color = Red)
             groups.forEachIndexed { i, group ->
-                if (i > 0) Text("ODER", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
+                Text(if (i == 0) "WENN" else "ODER WENN", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
                 Card {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Alle diese treffen zu (UND)", Modifier.weight(1f), fontWeight = FontWeight.Bold)
@@ -208,11 +234,18 @@ fun RuleEditScreen(model: AppModel, original: String?) {
                     }
                     // Schlüssel: nach dem Entfernen einer Gruppe darf die Eingabe nicht mitwandern
                     androidx.compose.runtime.key(groups.size, i) {
-                        Conditions(group, "UND") { changed -> groups = groups.mapIndexed { j, g -> if (j == i) changed else g } }
+                        Conditions(group, "UND", senders) { changed -> groups = groups.mapIndexed { j, g -> if (j == i) changed else g } }
                     }
                 }
             }
             if (groups.last().isNotEmpty()) TextButton({ groups = groups + listOf(emptyList()) }) { Text("+ ODER-Gruppe") }
+            Text("DANN", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp, top = 6.dp))
+            Card {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.DoneAll, null, tint = Green)
+                    Text("Als gelesen markieren", Modifier.padding(start = 12.dp), fontWeight = FontWeight.Bold)
+                }
+            }
             Switched("Auch vorhandene ungelesene", "Sonst nur Mails, die ab jetzt ankommen", old) { old = it }
             SaveButton("Regel speichern", name.isNotBlank() && !duplicate && filled.isNotEmpty()) {
                 val since = if (old) 0L else existing?.since?.takeIf { it > 0 } ?: System.currentTimeMillis()

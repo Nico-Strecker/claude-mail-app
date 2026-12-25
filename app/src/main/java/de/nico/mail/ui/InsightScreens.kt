@@ -1,5 +1,15 @@
 package de.nico.mail.ui
 
+import de.nico.mail.data.AccountImages
+import de.nico.mail.data.Logos
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import de.nico.mail.domain.*
 
 import androidx.compose.animation.core.Animatable
@@ -60,21 +70,38 @@ private fun AppModel.group(key: String): List<Mail> {
         "cat" -> visibleMails.filter { title(it.category) == value }
         "folder" -> folders.firstOrNull { it.name == value }?.let { f -> visibleMails.filter(f::matches) } ?: emptyList()
         "risk" -> visibleMails.filter { verdict(it).risk.name == value }
+        "from" -> scope().filter { it.fromAddress.equals(value, true) }
         else -> scope().filter { blocked(it) }
     }
 }
 
+private class Overview(
+    val total: Int, val categories: List<Int>, val folders: List<Int>, val hidden: Int, val risks: Map<Risk, Int>, val blocked: Int,
+)
+
+private fun AppModel.overview(): Overview {
+    val list = visibleMails
+    val perCategory = list.groupingBy { it.category }.eachCount()
+    val risk = list.groupingBy { verdict(it).risk }.eachCount()
+    return Overview(
+        list.size, categories.map { perCategory[it.first] ?: 0 }, folders.map { f -> list.count(f::matches) },
+        list.count { m -> folders.any { it.hide && it.matches(m) } }, risk, scope().count { blocked(it) },
+    )
+}
+
 /** Ein Balken, der beim Öffnen wächst. */
 @Composable
-private fun Bar(label: String, count: Int, max: Int, color: Color, grow: Float, open: () -> Unit) =
+private fun Bar(label: String, count: Int, max: Int, color: Color, grow: () -> Float, open: () -> Unit) =
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = open).padding(vertical = 7.dp, horizontal = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(color))
             Text(label, Modifier.weight(1f).padding(start = 10.dp))
             Text("$count  ›", color = color, fontWeight = FontWeight.Bold)
         }
-        Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(Line)) {
-            if (count > 0) Box(Modifier.fillMaxWidth((count.toFloat() / max.coerceAtLeast(1) * grow).coerceIn(0.02f, 1f)).fillMaxHeight().background(color))
+        // Nur neu zeichnen, nicht neu aufbauen: hält die Animation flüssig
+        Canvas(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(CircleShape)) {
+            drawRect(Line)
+            if (count > 0) drawRect(color, size = Size(size.width * (count.toFloat() / max.coerceAtLeast(1) * grow()).coerceIn(0.02f, 1f), size.height))
         }
     }
 
@@ -87,15 +114,25 @@ private fun Block(heading: String, content: @Composable () -> Unit) =
 
 @Composable
 fun InsightScreen(model: AppModel) {
-    val grow = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { grow.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
-    val mails = model.visibleMails
-    val byCategory = categories.map { (name, color) -> Triple(title(name), mails.count { it.category == name }, color) }
-    val hidden = mails.count { m -> model.folders.any { it.hide && it.matches(m) } }
+    // Die Rechnung läuft im Hintergrund; animiert wird nur beim ersten Öffnen
+    var played by rememberSaveable { mutableStateOf(false) }
+    val overview by produceState<Overview?>(null, model.visibleMails, model.folders, model.settings) {
+        value = withContext(Dispatchers.Default) { model.overview() }
+    }
+    val grow = remember { Animatable(if (played) 1f else 0f) }
+    LaunchedEffect(overview != null) {
+        if (overview != null) {
+            grow.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
+            played = true
+        }
+    }
+    val progress = { grow.value }
+    val data = overview
 
     Column(Modifier.fillMaxSize()) {
         Header("Sortier-Einblick", { model.back() })
-        Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 14.dp)) {
+        if (data == null) LoadingBar()
+        else Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 14.dp)) {
             // Ring: Anteil je Kategorie
             Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.size(200.dp)) {
@@ -104,33 +141,34 @@ fun InsightScreen(model: AppModel) {
                     val corner = Offset(stroke / 2, stroke / 2)
                     drawArc(Line, 0f, 360f, false, corner, box, style = Stroke(stroke))
                     var start = -90f
-                    byCategory.filter { it.second > 0 }.forEach { (_, count, color) ->
-                        val sweep = 360f * count / mails.size.coerceAtLeast(1)
-                        drawArc(
-                            color, start, (sweep - 2f).coerceAtLeast(1f) * grow.value, false, corner, box,
+                    categories.forEachIndexed { i, (_, color) ->
+                        val sweep = 360f * data.categories[i] / data.total.coerceAtLeast(1)
+                        if (sweep > 0) drawArc(
+                            color, start, (sweep - 2f).coerceAtLeast(1f) * progress(), false, corner, box,
                             style = Stroke(stroke, cap = StrokeCap.Butt),
                         )
                         start += sweep
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${(mails.size * grow.value).toInt()}", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("${data.total}", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Mails geladen", color = Grey, fontSize = 12.sp)
                 }
             }
-            val max = byCategory.maxOf { it.second }
+            val max = data.categories.max()
             Block("KATEGORIEN") {
-                byCategory.forEach { (name, count, color) -> Bar(name, count, max, color, grow.value) { model.go(Screen.InsightList("cat:$name")) } }
+                categories.forEachIndexed { i, (name, color) ->
+                    Bar(title(name), data.categories[i], max, color, progress) { model.go(Screen.InsightList("cat:${title(name)}")) }
+                }
             }
             Block("VIRTUELLE ORDNER") {
                 if (model.folders.isEmpty()) Text("Noch keine Ordner.", color = Grey)
-                val counts = model.folders.map { f -> f to mails.count(f::matches) }
-                counts.forEach { (f, count) ->
-                    Bar(f.name + if (f.hide) "  · blendet aus" else "", count, counts.maxOf { it.second }, Green, grow.value) {
+                model.folders.zip(data.folders).forEach { (f, count) ->
+                    Bar(f.name + if (f.hide) "  · blendet aus" else "", count, data.folders.max(), Green, progress) {
                         model.go(Screen.InsightList("folder:${f.name}"))
                     }
                 }
-                if (hidden > 0) Text("$hidden Mails sind aus dem Posteingang ausgeblendet.", color = Grey, fontSize = 12.sp)
+                if (data.hidden > 0) Text("${data.hidden} Mails sind aus dem Posteingang ausgeblendet.", color = Grey, fontSize = 12.sp)
             }
             Block("SPAM-SCHUTZ") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,13 +179,12 @@ fun InsightScreen(model: AppModel) {
                                     .clickable { model.go(Screen.InsightList("risk:${risk.name}")) }.padding(vertical = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Text("${mails.count { model.verdict(it).risk == risk }}", color = color, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                Text("${data.risks[risk] ?: 0}", color = color, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                 Text(label, color = Grey, fontSize = 11.sp)
                             }
                         }
                 }
-                val blocked = model.group("blocked").size
-                if (blocked > 0) Bar("Von blockierten Absendern", blocked, blocked, Red, grow.value) { model.go(Screen.InsightList("blocked:")) }
+                if (data.blocked > 0) Bar("Von blockierten Absendern", data.blocked, data.blocked, Red, progress) { model.go(Screen.InsightList("blocked:")) }
             }
         }
     }
@@ -155,7 +192,7 @@ fun InsightScreen(model: AppModel) {
 
 @Composable
 fun InsightListScreen(model: AppModel, group: String) {
-    val list = model.group(group)
+    val list = remember(group, model.mails, model.folders, model.settings) { model.group(group) }
     Column(Modifier.fillMaxSize()) {
         Header(group.substringAfter(':').ifEmpty { "Blockiert" }.let {
             when (it) { "NONE" -> "Unauffällig"; "SUSPECT" -> "Verdächtig"; "DANGER" -> "Gefährlich"; else -> it }
@@ -231,6 +268,18 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
                 Text("${mail.from} · ${mail.fromAddress}", color = Grey, fontSize = 12.sp)
                 Text("→ $place", Modifier.padding(top = 10.dp), color = Green, fontWeight = FontWeight.Bold)
             }
+            val context = LocalContext.current
+            val logo = remember(mail.key, imageVersion) {
+                val domains = LogoSources.domains(mail.fromAddress)
+                when {
+                    AccountImages.load(context, AccountImages.sender(address)) != null -> "Von dir gewählt" to "Eigenes Bild für $address"
+                    !model.settings.logos -> "Buchstabe" to "Absender-Logos sind ausgeschaltet"
+                    domains.isEmpty() -> "Buchstabe" to "Privater Postfach-Anbieter: kein Anbieter-Logo"
+                    else -> Logos.source(context, domains)?.let { "Von der Webseite" to it }
+                        ?: ("Buchstabe" to "Kein Logo gefunden auf ${domains.joinToString()}")
+                }
+            }
+            Station("BILD · ${logo.first.uppercase()}", logo.second, Green)
             Station("1 · BLOCKIERT?", if (blocked) "Ja" else "Nein", if (blocked) Red else Green)
             Station(
                 "2 · KATEGORIE", title(category), categories.first { it.first == category }.second,
@@ -255,6 +304,7 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
                     "DMARC fehlgeschlagen (Absender gefälscht)" to mail.dmarcFail,
                     "Vertrauter Absender" to trusted,
                     "Domain steht auf der Phishing-Liste" to listed,
+                    "Von dir als vermutlich Spam markiert" to (address in model.settings.suspects),
                 ) + signals.map { "${it.title}  (+${it.points})" to it.hit } +
                     ("Punkte: ${signals.filter { it.hit }.sumOf { it.points }}, ab ${Spam.LIMIT} verdächtig" to false),
             )

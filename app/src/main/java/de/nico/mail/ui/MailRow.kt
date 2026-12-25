@@ -1,5 +1,23 @@
 package de.nico.mail.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.layout
+import kotlinx.coroutines.delay
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -13,10 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -70,20 +84,92 @@ private fun icon(action: SwipeAction) = when (action) {
     SwipeAction.FOLDER -> Icons.Outlined.FolderIcon
 }
 
-/** Wischen mit Federung: rastet ab einem Drittel der Breite (mit Vibration) ein. */
+/**
+ * Wischen mit Federung: rastet ab einem Drittel der Breite (mit Vibration) ein. Nur eine klar
+ * waagerechte Bewegung zählt, und nie während die Liste gerade läuft.
+ */
 @Composable
-private fun Swipeable(model: AppModel, mail: Mail, enabled: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+private fun Swipeable(
+    model: AppModel, mail: Mail, enabled: Boolean, scrolling: () -> Boolean, modifier: Modifier, content: @Composable () -> Unit,
+) {
     val offset = remember { Animatable(0f) }
+    // Höhe beim Verschwinden: die Zeile klappt selbst zu, dadurch springt nichts
+    val height = remember { Animatable(1f) }
     var width by remember { mutableIntStateOf(1) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val latest by rememberUpdatedState(mail)
     val settings by rememberUpdatedState(model.settings)
+    val busy by rememberUpdatedState(scrolling)
     val right by remember { derivedStateOf { offset.value > 0 } }
     val armed by remember { derivedStateOf { abs(offset.value) > width * 0.32f } }
     val visible by remember { derivedStateOf { offset.value != 0f } }
 
-    Box(modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }) {
+    suspend fun release(velocity: Float) {
+        val fling = abs(velocity) > 2500f && velocity * offset.value > 0 && abs(offset.value) > width * 0.15f
+        if (!armed && !fling) {
+            offset.animateTo(0f, spring(dampingRatio = 0.75f), velocity)
+            return
+        }
+        val action = if (offset.value > 0) settings.swipeRight else settings.swipeLeft
+        val leaves = action == SwipeAction.TRASH || action == SwipeAction.ARCHIVE
+        if (leaves) {
+            offset.animateTo(if (offset.value > 0) width.toFloat() else -width.toFloat(), tween(160), velocity)
+            height.animateTo(0f, tween(180))
+        }
+        model.swipe(latest, action)
+        // Bleibt die Mail (gelesen, Ordner), federt die Zeile zurück
+        if (!leaves) offset.animateTo(0f, spring(dampingRatio = 0.75f))
+    }
+
+    Box(
+        modifier
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, (placeable.height * height.value).roundToInt()) { placeable.place(0, 0) }
+            }
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // Wer eine laufende Liste anhält, will nicht wischen
+                    if (busy()) return@awaitEachGesture
+                    val tracker = VelocityTracker()
+                    var total = Offset.Zero
+                    var dragging = false
+                    var buzzed = false
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            if (dragging) change.consume()
+                            break
+                        }
+                        val delta = change.positionChange()
+                        if (!dragging) {
+                            if (change.isConsumed) break
+                            total += delta
+                            if (abs(total.y) > viewConfiguration.touchSlop) break
+                            dragging = abs(total.x) > viewConfiguration.touchSlop * 1.8f && abs(total.x) > 2.5f * abs(total.y)
+                        }
+                        if (dragging) {
+                            change.consume()
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            val next = offset.value + delta.x
+                            scope.launch { offset.snapTo(next) }
+                            val now = abs(next) > width * 0.32f
+                            if (now && !buzzed) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            buzzed = now
+                        }
+                    }
+                    if (dragging) {
+                        val velocity = tracker.calculateVelocity().x
+                        scope.launch { release(velocity) }
+                    }
+                }
+            },
+    ) {
         if (visible) {
             val action = if (right) settings.swipeRight else settings.swipeLeft
             val trash = action == SwipeAction.TRASH
@@ -96,40 +182,15 @@ private fun Swipeable(model: AppModel, mail: Mail, enabled: Boolean, modifier: M
                 contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd,
             ) { Icon(icon(action), action.label, Modifier.scale(scale), tint = if (armed) Black else White) }
         }
-        Box(
-            Modifier
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
-                .draggable(
-                    rememberDraggableState { delta ->
-                        val before = armed
-                        scope.launch { offset.snapTo(offset.value + delta) }
-                        if (!before && abs(offset.value + delta) > width * 0.32f) {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                    },
-                    Orientation.Horizontal,
-                    enabled = enabled,
-                    onDragStopped = { velocity ->
-                        val fling = abs(velocity) > 2500f && velocity * offset.value > 0
-                        if (armed || fling) {
-                            val action = if (offset.value > 0) settings.swipeRight else settings.swipeLeft
-                            val leaves = action == SwipeAction.TRASH || action == SwipeAction.ARCHIVE
-                            if (leaves) offset.animateTo(if (offset.value > 0) width.toFloat() else -width.toFloat(), initialVelocity = velocity)
-                            model.swipe(latest, action)
-                            // Bleibt die Mail (gelesen, Ordner), federt die Zeile zurück
-                            if (!leaves) offset.animateTo(0f, spring(dampingRatio = 0.75f))
-                        } else {
-                            offset.animateTo(0f, spring(dampingRatio = 0.75f), velocity)
-                        }
-                    },
-                ),
-        ) { content() }
+        Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) { content() }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MailRow(model: AppModel, mail: Mail, swipeable: Boolean, modifier: Modifier = Modifier) {
+fun MailRow(
+    model: AppModel, mail: Mail, swipeable: Boolean, modifier: Modifier = Modifier, scrolling: () -> Boolean = { false },
+) {
     val selecting = model.selected.isNotEmpty()
     val selected = mail.key in model.selected
     val haptics = LocalHapticFeedback.current
@@ -140,7 +201,7 @@ fun MailRow(model: AppModel, mail: Mail, swipeable: Boolean, modifier: Modifier 
     fun toggle() {
         model.selected = if (mail.key in model.selected) model.selected - mail.key else model.selected + mail.key
     }
-    Swipeable(model, mail, swipeable && !selecting, modifier) {
+    Swipeable(model, mail, swipeable && !selecting, scrolling, modifier) {
         val shape = RoundedCornerShape(20.dp)
         // Ungelesene bekommen einen sanften grünen Schimmer
         val fill = Brush.horizontalGradient(listOf(if (mail.unread && !selected) Color(0xFF1A2114) else background, background))
@@ -148,21 +209,30 @@ fun MailRow(model: AppModel, mail: Mail, swipeable: Boolean, modifier: Modifier 
             Modifier.fillMaxWidth().background(Black).padding(horizontal = 14.dp, vertical = 4.dp)
                 .clip(shape).background(fill)
                 .border(1.dp, if (selected) Green else if (mail.unread) Color(0xFF34422A) else Line, shape)
-                .combinedClickable(
-                    onClick = { if (model.selected.isNotEmpty()) toggle() else model.open(mail) },
-                    onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); toggle() },
-                ).padding(horizontal = 14.dp, vertical = 13.dp),
+                // Langes Drücken übernimmt die Liste (damit man weiterziehen kann)
+                .clickable { if (model.selected.isNotEmpty()) toggle() else model.open(mail) }
+                .padding(horizontal = 14.dp, vertical = 13.dp),
         ) {
-            if (selected) {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Green), contentAlignment = Alignment.Center) { Text("✓", color = Black) }
-            } else Avatar(mail.from, mail.fromAddress, model.settings.logos, 42, mail.fromAddress.lowercase() in model.settings.trusted)
+            Box {
+                Avatar(mail.from, mail.fromAddress, model.settings.logos, 42)
+                // Auswahl: Logo bleibt, bekommt Ring und kleines Zeichen
+                androidx.compose.animation.AnimatedVisibility(selected, Modifier.matchParentSize(), scaleIn() + fadeIn(), scaleOut() + fadeOut()) {
+                    Box(Modifier.border(2.dp, Green, CircleShape)) {
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).background(Green).border(2.dp, GreenDark, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.Check, "Ausgewählt", Modifier.size(12.dp), tint = Black) }
+                    }
+                }
+            }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val weight = if (mail.unread) FontWeight.Bold else FontWeight.Normal
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Shield(verdict.risk, Modifier.padding(end = 4.dp).size(16.dp))
                     Text(mail.from, Modifier.weight(1f), fontWeight = weight, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(time, Modifier.padding(start = 8.dp), color = if (mail.unread) Green else Grey, fontSize = 12.sp, maxLines = 1)
-                    if (mail.unread) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(Green))
+                    if (mail.unread && model.settings.unreadDot) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(Green))
+                    val meta = if (model.sort == SortMode.LARGEST && mail.size > 0) "${formatSize(mail.size)} · $time" else time
+                    Text(meta, Modifier.padding(start = 6.dp), color = if (mail.unread) Green else Grey, fontSize = 12.sp, maxLines = 1)
                 }
                 Text(mail.subject, color = if (mail.unread) White else Color(0xFFBDBDBD), fontSize = 14.sp, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (mail.preview.isNotEmpty()) Text(mail.preview, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -199,11 +269,38 @@ fun MailList(
     onEnd: (() -> Unit)? = null, loading: Boolean = false, header: (@Composable () -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
+    val haptics = LocalHapticFeedback.current
+    val current by rememberUpdatedState(mails)
+    var edge by remember { mutableFloatStateOf(0f) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    var anchor by remember { mutableStateOf<String?>(null) }
+    var before by remember { mutableStateOf(setOf<String>()) }
+
+    fun keyAt(y: Float) = state.layoutInfo.visibleItemsInfo
+        .firstOrNull { y >= it.offset && y < it.offset + it.size }?.key as? String
+
+    /** Alles vom ersten bis zum Element unter dem Finger auswählen. */
+    fun extend() {
+        val start = current.indexOfFirst { it.key == anchor }
+        val end = keyAt(finger.y)?.let { key -> current.indexOfFirst { it.key == key } } ?: -1
+        if (start < 0 || end < 0) return
+        val range = current.subList(minOf(start, end), maxOf(start, end) + 1).map { it.key }
+        model.selected = before + range
+    }
+
+    // Am oberen oder unteren Rand weiterrollen
+    LaunchedEffect(edge != 0f) {
+        while (edge != 0f) {
+            state.scrollBy(edge)
+            extend()
+            delay(16)
+        }
+    }
     if (onEnd != null) {
         val nearEnd by remember {
             derivedStateOf {
                 val info = state.layoutInfo
-                (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 10
+                (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 30
             }
         }
         // Erneut prüfen, sobald ein Nachladen fertig ist: ein Filter kann alles Neue verschlucken
@@ -211,14 +308,44 @@ fun MailList(
             if (nearEnd) onEnd()
         }
     }
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth(), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
+    val drag = Modifier.pointerInput(Unit) {
+        val border = 80.dp.toPx()
+        detectDragGesturesAfterLongPress(
+            onDragStart = { position ->
+                val key = keyAt(position.y)
+                if (current.any { it.key == key }) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    anchor = key
+                    finger = position
+                    before = model.selected
+                    model.selected = if (key!! in before && before.isNotEmpty()) before - key else before + key
+                }
+            },
+            onDrag = { change, _ ->
+                if (anchor != null) {
+                    finger = change.position
+                    val y = finger.y
+                    edge = when {
+                        y < border -> -(border - y) / 4
+                        y > size.height - border -> (y - (size.height - border)) / 4
+                        else -> 0f
+                    }
+                    extend()
+                }
+            },
+            onDragEnd = { anchor = null; edge = 0f },
+            onDragCancel = { anchor = null; edge = 0f },
+        )
+    }
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
         // Mindesthöhe: ein leeres erstes Element bringt die Scrollposition durcheinander
         if (header != null) item(key = "header", contentType = "header") { Box(Modifier.heightIn(min = 1.dp)) { header() } }
         val now = System.currentTimeMillis()
         var last = ""
         mails.forEach { mail ->
             val group = When.group(mail.date, now)
-            if (group != last) {
+            // Datums-Überschriften nur, wenn auch nach Datum sortiert ist
+            if (group != last && (model.sort == SortMode.NEWEST || model.sort == SortMode.OLDEST)) {
                 last = group
                 item(key = "group-$group", contentType = "group") {
                     Text(
@@ -227,7 +354,7 @@ fun MailList(
                     )
                 }
             }
-            item(key = mail.key, contentType = "mail") { MailRow(model, mail, swipeable, if (model.animateList) Modifier.animateItem() else Modifier) }
+            item(key = mail.key, contentType = "mail") { MailRow(model, mail, swipeable, scrolling = { state.isScrollInProgress }) }
         }
         if (mails.isEmpty() && !model.busy && !model.loadingOlder && !loading) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
         if (loading) item(key = "searching") { Text("Suche läuft …", Modifier.padding(24.dp), color = Grey) }

@@ -29,7 +29,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +77,7 @@ fun SearchScreen(model: AppModel) {
     var range by rememberSaveable { mutableStateOf(Range.YEAR) }
     var ranged by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(false) }
     var focused by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -139,8 +140,21 @@ fun SearchScreen(model: AppModel) {
                 }
             }
         }
-        if (model.searching) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text("${model.results.size} Mails", Modifier.padding(horizontal = 16.dp), color = Grey, fontSize = 13.sp)
-        MailList(model, model.results, swipeable = false, onEnd = model::searchMore, loading = model.searching)
+        if (model.searching) LoadingBar()
+        val sort = model.sort
+        val all = remember(model.results, sort) { sort.apply(model.results) }
+        val list = remember(all, model.shown) { all.take(model.shown) }
+        if (model.selected.isNotEmpty()) SelectionBar(model, list)
+        else Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${all.size} Mails", Modifier.weight(1f), color = Grey, fontSize = 13.sp)
+            Box {
+                TextButton({ sorting = true }) { Text(model.sort.label + " ▾", fontSize = 13.sp) }
+                SortMenu(model, sorting) { sorting = false }
+            }
+        }
+        Box(Modifier.weight(1f)) { MailList(model, list, swipeable = false, onEnd = model::searchMore, loading = model.searching) }
+        if (all.size > list.size) TextButton({ model.shown += 1000 }, Modifier.fillMaxWidth()) {
+            Text("Mehr anzeigen (${all.size - list.size} weitere)")
+        }
     }
 }

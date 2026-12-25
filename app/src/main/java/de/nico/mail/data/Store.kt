@@ -98,17 +98,37 @@ class Store(private val context: Context) {
         get() = prefs.getStringSet("ruleDone", emptySet())!!.toSet()
         set(v) = prefs.edit().putStringSet("ruleDone", v.toList().takeLast(3000).toSet()).apply()
 
-    private val cacheFile get() = File(context.filesDir, "mails.bin")
+    private val cacheFile get() = File(context.filesDir, "mails2.bin")
+    private val oldCacheFile get() = File(context.filesDir, "mails.bin")
+
+    /** Zufälliger Datenschlüssel, selbst nur mit dem Keystore-Schlüssel lesbar. */
+    private fun dataKey(): SecretKey {
+        val stored = prefs.getString("cacheKey", null)
+        if (stored != null) {
+            return javax.crypto.spec.SecretKeySpec(Base64.decode(Vault.decrypt(stored), Base64.NO_WRAP), "AES")
+        }
+        val raw = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+        prefs.edit().putString("cacheKey", Vault.encrypt(Base64.encodeToString(raw, Base64.NO_WRAP))).commit()
+        return javax.crypto.spec.SecretKeySpec(raw, "AES")
+    }
+
+    private fun readCache(): String {
+        if (!cacheFile.exists()) return Vault.decrypt(oldCacheFile.readText())
+        val raw = cacheFile.readBytes()
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, dataKey(), GCMParameterSpec(128, raw, 0, 12))
+        return String(c.doFinal(raw, 12, raw.size - 12))
+    }
 
     /** Offline-Cache der Posteingänge, verschlüsselt. */
     fun cachedMails(): List<Mail> = runCatching {
-        JSONArray(Vault.decrypt(cacheFile.readText())).objects().map {
+        JSONArray(readCache()).objects().map {
             Mail(
                 it.getString("account"), it.getLong("uid"), it.getString("from"), it.getString("address"),
                 it.getString("subject"), it.getLong("date"), it.getBoolean("unread"), it.getBoolean("bulk"),
                 it.optJSONArray("files")?.let { f -> List(f.length()) { i -> f.getString(i) } } ?: emptyList(),
                 it.getString("preview"),
-                dmarcFail = it.optBoolean("dmarc"), spfFail = it.optBoolean("spf"), serverSpam = it.optBoolean("spam"),
+                dmarcFail = it.optBoolean("dmarc"), spfFail = it.optBoolean("spf"), serverSpam = it.optBoolean("spam"), size = it.optLong("size"),
             )
         }
     }.getOrDefault(emptyList())
@@ -121,9 +141,17 @@ class Store(private val context: Context) {
                     .put("address", it.fromAddress).put("subject", it.subject).put("date", it.date)
                     .put("unread", it.unread).put("bulk", it.bulk).put("files", JSONArray(it.attachments))
                     .put("preview", it.preview)
-                    .put("dmarc", it.dmarcFail).put("spf", it.spfFail).put("spam", it.serverSpam)
+                    .put("dmarc", it.dmarcFail).put("spf", it.spfFail).put("spam", it.serverSpam).put("size", it.size)
             )
         }
-        runCatching { cacheFile.writeText(Vault.encrypt(a.toString())) }
+        runCatching {
+            synchronized(Store::class.java) {
+                val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, dataKey()) }
+                val temp = File(context.filesDir, "mails2.tmp")
+                temp.outputStream().use { it.write(c.iv); it.write(c.doFinal(a.toString().toByteArray())) }
+                temp.renameTo(cacheFile)
+                oldCacheFile.delete()
+            }
+        }
     }
 }

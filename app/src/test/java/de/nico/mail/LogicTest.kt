@@ -144,4 +144,22 @@ class LogicTest {
         assertEquals(4, Spam.signals(junk).filter { it.hit }.sumOf { it.points })
         assertEquals(Risk.SUSPECT, Spam.check(junk, false) { false }.risk)
     }
+
+    @Test fun safeImagesAndPrivateSenders() {
+        assertTrue(Safety.isRaster(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 13, 10)))
+        assertFalse(Safety.isRaster("<svg onload=alert(1)>".toByteArray()))
+        listOf("127.0.0.1", "192.168.1.1", "10.0.0.2", "169.254.1.1", "::1", "fd00::1", "100.64.0.1").forEach {
+            assertFalse(it, Safety.isPublic(java.net.InetAddress.getByName(it)))
+        }
+        assertTrue(Safety.isPublic(java.net.InetAddress.getByName("93.184.216.34")))
+        assertEquals(emptyList<String>(), LogoSources.domains("max@gmx.at"))
+        assertEquals(listOf("e.iqos.com", "iqos.com"), LogoSources.domains("a@e.iqos.com"))
+    }
+
+    @Test fun ageRules() {
+        val old = mail("a@b.de", "x").copy(unread = true, date = System.currentTimeMillis() - 10 * 86_400_000L)
+        val rule = Rule("alt", listOf(listOf(Condition(Field.AGE, "7"))), since = System.currentTimeMillis())
+        assertTrue(rule.matches(old))
+        assertFalse(rule.matches(old.copy(date = System.currentTimeMillis())))
+    }
 }

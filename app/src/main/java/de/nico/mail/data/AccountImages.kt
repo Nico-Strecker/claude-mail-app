@@ -15,11 +15,18 @@ object AccountImages {
         return File(File(context.filesDir, "konten").apply { mkdirs() }, "$name.png")
     }
 
-    fun load(context: Context, email: String): Bitmap? =
-        file(context, email).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Bitmap>>()
+
+    /** Eigene Logos für Absender nutzen denselben Speicher mit diesem Präfix. */
+    fun sender(address: String) = "von:" + address.lowercase()
+
+    fun load(context: Context, email: String): Bitmap? = cache.getOrPut(email.lowercase()) {
+        java.util.Optional.ofNullable(file(context, email).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) })
+    }.orElse(null)
 
     fun remove(context: Context, email: String) {
         file(context, email).delete()
+        cache.remove(email.lowercase())
     }
 
     /** Auf höchstens 256 px verkleinern und quadratisch zuschneiden. */
@@ -34,5 +41,6 @@ object AccountImages {
         val square = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
         val small = Bitmap.createScaledBitmap(square, minOf(side, 256), minOf(side, 256), true)
         file(context, email).outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        cache.remove(email.lowercase())
     }
 }

@@ -93,6 +93,20 @@ class MailClientTest {
         assertEquals(listOf("n0"), MailClient.loadOlder(account, older.minOf { it.uid }, 2).map { it.subject })
     }
 
+    @Test fun syncOnlyFetchesChanges() {
+        repeat(3) { MailClient.send(account, Outgoing("me@test.de", "", "", "n$it", "x", emptyList())) }
+        val first = MailClient.load(account)
+        assertTrue(first.all { it.size > 0 })
+        MailClient.setRead(account, Mailbox.INBOX, listOf(first[0].uid), true)
+        MailClient.move(account, Mailbox.INBOX, listOf(first[1].uid), Mailbox.TRASH)
+        MailClient.send(account, Outgoing("me@test.de", "", "", "neu", "x", emptyList()))
+        // Bekanntes behält seine Daten, nur der Status kommt vom Server
+        val second = MailClient.load(account, limit = 1, known = first.associate { it.uid to it.copy(from = "alt") })
+        assertEquals(listOf("n0", "n2", "neu"), second.map { it.subject })
+        assertTrue(!second[0].unread)
+        assertEquals("alt", second[1].from)
+    }
+
     @Test fun draftsAndTrashBySender() {
         MailClient.saveDraft(account, Outgoing("unfertig", "", "", "Entwurf", "…", emptyList()))
         assertEquals("Entwurf", MailClient.load(account, Mailbox.DRAFTS).single().subject)

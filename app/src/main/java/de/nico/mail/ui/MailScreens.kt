@@ -3,157 +3,107 @@ package de.nico.mail.ui
 import de.nico.mail.data.*
 import de.nico.mail.domain.*
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
 import android.text.format.Formatter
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.automirrored.rounded.Reply
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Forward
+import androidx.compose.material.icons.automirrored.rounded.Reply
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder as FolderIcon
+import androidx.compose.material.icons.outlined.GppMaybe
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MarkEmailUnread
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Unsubscribe as UnsubscribeIcon
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.launch
 
-/** HTML ohne JavaScript; Netzwerkzugriff (Bilder, Zählpixel) erst auf Wunsch. */
+private class Action(val icon: ImageVector, val label: String, val tint: Color = Color.Unspecified, val run: () -> Unit)
+
+/** Beschrifteter kleiner Knopf rechts neben dem Absender. */
 @Composable
-internal fun HtmlView(
-    html: String, images: Boolean, dark: Boolean, onLink: (Uri) -> Unit, modifier: Modifier,
-    onScroll: (y: Int, room: Int) -> Unit = { _, _ -> },
+private fun SideButton(action: Action) = Row(
+    Modifier.width(132.dp).height(32.dp).clip(CircleShape).background(Panel).border(1.dp, Line, CircleShape)
+        .clickable(onClick = action.run).padding(horizontal = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
 ) {
-    AndroidView(
-        factory = { context ->
-            MailWebView(context).apply {
-                settings.javaScriptEnabled = false
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.useWideViewPort = true
-                settings.loadWithOverviewMode = true
-                settings.builtInZoomControls = true
-                settings.displayZoomControls = false
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        if (request.hasGesture()) onLink(request.url)
-                        return true
-                    }
-
-                    // Bilder treffen nach und nach ein, deshalb zweimal nachmessen
-                    override fun onPageFinished(view: WebView, url: String?) {
-                        view.postDelayed({ fit() }, 250)
-                        view.postDelayed({ fit() }, 1500)
-                    }
-                }
-            }
-        },
-        update = { view ->
-            view.onScroll = onScroll
-            // Wie in Outlook: helle Mails werden farblich umgerechnet, Bilder bleiben erhalten
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.settings, dark)
-            }
-            view.setBackgroundColor(if (dark) android.graphics.Color.TRANSPARENT else android.graphics.Color.WHITE)
-            val img = if (images) "data: https:" else "data:"
-            // Fest gebaute Mails (z. B. 600 px) ganz zeigen und verkleinern statt abschneiden
-            val fixed = Layout.fixedWidth(html)
-            val screen = view.resources.configuration.screenWidthDp - 24
-            val width = if (fixed != null && fixed + 24 > screen) (fixed + 24).toString() else "device-width"
-            val head = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src $img; style-src 'unsafe-inline'\">" +
-                "<meta name=\"viewport\" content=\"width=$width, minimum-scale=0.1\"><style>body{margin:12px;overflow-wrap:break-word}pre{white-space:pre-wrap}img{max-width:100%;height:auto}</style>"
-            // Weiterleitungen per meta refresh entfernen
-            val page = (if (dark) "<!--dunkel-->" else "") + head + html.replace(Regex("(?i)<meta[^>]+http-equiv[^>]*>"), "")
-            if (view.tag != page) {
-                view.tag = page
-                view.settings.blockNetworkLoads = !images
-                view.loadDataWithBaseURL(null, page, "text/html", "UTF-8", null)
-            }
-        },
-        onRelease = { it.destroy() },
-        modifier = modifier,
-    )
-}
-
-private class MailWebView(context: android.content.Context) : WebView(context) {
-    var onScroll: (Int, Int) -> Unit = { _, _ -> }
-
-    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
-        super.onScrollChanged(l, t, oldl, oldt)
-        onScroll(t, computeVerticalScrollRange() - height)
-    }
-
-    /** Was trotzdem noch übersteht, herauszoomen. */
-    fun fit() {
-        val range = computeHorizontalScrollRange()
-        if (width > 0 && range > width * 1.02f) zoomBy((width.toFloat() / range).coerceAtLeast(0.2f))
-    }
+    Icon(action.icon, null, Modifier.size(15.dp), tint = if (action.tint == Color.Unspecified) White else action.tint)
+    Text(action.label, Modifier.padding(start = 6.dp), fontSize = 12.sp, maxLines = 1)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -165,14 +115,26 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     var light by remember(mail.key) { mutableStateOf(!model.settings.darkMails) }
     var link by remember { mutableStateOf<Uri?>(null) }
     var confirmUnsubscribe by remember { mutableStateOf(false) }
+    var sender by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     val body = model.body(mail)
     val verdict = model.verdict(mail)
-    val spam = mail.box == Mailbox.SPAM || mail.fromAddress.lowercase() in model.settings.blocked || verdict.risk == Risk.DANGER
+    val address = mail.fromAddress.lowercase()
+    val spam = mail.box == Mailbox.SPAM || address in model.settings.blocked || verdict.risk == Risk.DANGER
+    val trusted = address in model.settings.trusted
     // Vertraute Absender: Bilder sofort, aber nie bei Spam
-    val trusted = mail.fromAddress.lowercase() in model.settings.trusted
     val showImages = images || (trusted && !spam && verdict.risk == Risk.NONE)
+    val rich = body?.html != null && !spam
 
-    val plain = body?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html ?: "") } } ?: ""
+    val plain = remember(body) { body?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html ?: "") } } ?: "" }
+    val page = remember(body, spam) {
+        when {
+            body == null -> null
+            body.html != null && !spam -> body.html
+            // Reiner Text (und alles aus Spam) ohne Links und Bilder
+            else -> "<div style='white-space:pre-wrap;font-family:sans-serif;color:#222;background:#fff'>" + Html.of(plain, emptyMap()).replace("<br>", "\n") + "</div>"
+        }
+    }
     fun openUrl(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
@@ -189,113 +151,139 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         model.go(Screen.Compose(if (forward) "" else mail.fromAddress, subject, quote, if (own) "" else mail.account))
     }
 
-    // Beim Runterscrollen rücken Absender und Betreff klein nach oben
-    var collapsed by remember(mail.key) { mutableStateOf(false) }
-    val room = with(LocalDensity.current) { 280.dp.roundToPx() }
-    fun scrolled(y: Int, rest: Int) {
-        if (!collapsed && y > 60 && rest > room) collapsed = true
-        else if (collapsed && y <= 0) collapsed = false
+    val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) model.setAccountImage(AccountImages.sender(address), uri)
     }
-    val textScroll = rememberScrollState()
-    LaunchedEffect(textScroll.value) { scrolled(textScroll.value, textScroll.maxValue) }
-    val rich = body?.html != null && !spam
+
+    // Darstellung-Knöpfe: je nach Einstellung neben dem Absender oder im Menü
+    val view = buildList {
+        if (rich && !showImages) add("images" to Action(Icons.Outlined.Image, "Bilder laden", Green) { images = true })
+        add("trust" to Action(Icons.Outlined.VerifiedUser, if (trusted) "Vertraut" else "Vertrauen", if (trusted) Green else Color.Unspecified) {
+            if (trusted) images = false
+            model.trust(mail.fromAddress, !trusted)
+            model.notice = if (trusted) "Absender nicht mehr vertraut" else "Absender vertraut: Bilder laden immer"
+        })
+        add("dark" to Action(if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel" else "Hell") { light = !light })
+    }
+    val (inMenu, beside) = view.partition { it.first in model.settings.inMenu }
+
+    // Kopf wandert mit dem Finger nach oben; die Mail darunter behält ihre Größe
+    var hidden by remember(mail.key) { mutableFloatStateOf(0f) }
+    var headerHeight by remember { mutableIntStateOf(0) }
+    val collapsed by remember { derivedStateOf { headerHeight > 0 && hidden > headerHeight * 0.6f } }
+    val scope = rememberCoroutineScope()
+    val scroller = remember(mail.key) {
+        HeaderScroller(
+            consume = { dy ->
+                val next = (hidden + dy).coerceIn(0f, headerHeight.toFloat())
+                (next - hidden).also { hidden = next }
+            },
+            settle = { open ->
+                scope.launch {
+                    androidx.compose.animation.core.animate(hidden, if (open) 0f else headerHeight.toFloat()) { value, _ -> hidden = value }
+                }
+            },
+            offset = { if (hidden <= 0f) 0 else if (hidden >= headerHeight) 1 else -1 },
+        )
+    }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück") }
             if (collapsed) {
-                Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, 34, trusted)
+                Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, 34)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(
-                        mail.subject, Modifier.basicMarquee(iterations = Int.MAX_VALUE, velocity = 28.dp),
-                        fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        mail.subject,
+                        if (model.settings.marquee) Modifier.basicMarquee(iterations = Int.MAX_VALUE, velocity = 28.dp) else Modifier,
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(mail.from, color = Grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else Text(mail.box.label, Modifier.weight(1f).padding(start = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
-        HorizontalDivider(color = Line)
-        AnimatedVisibility(!collapsed, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Column {
-                Text(
-                    mail.subject, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                    maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp).animateContentSize().clickable { expanded = !expanded },
-                )
-                ActionRow {
-                    if (body?.unsubscribe != null && !spam) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { confirmUnsubscribe = true }
-                    val event = body != null && !spam && (
-                        body.attachments.any { "calendar" in it.type || it.name.endsWith(".ics", true) } ||
-                            Events.looksLikeEvent(mail.subject, plain)
-                        )
-                    if (event) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }
-                    ActionButton(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) }
-                    if (mail.box == Mailbox.SPAM) ActionButton(Icons.Outlined.Inbox, "Kein Spam") {
-                        model.saveSettings(model.settings.copy(blocked = model.settings.blocked - mail.fromAddress.lowercase()))
+            Box {
+                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "Mehr") }
+                DropdownMenu(menu, { menu = false }) {
+                    @Composable
+                    fun item(a: Action) = DropdownMenuItem(
+                        { Text(a.label) }, { menu = false; a.run() },
+                        leadingIcon = { Icon(a.icon, null, tint = if (a.tint == Color.Unspecified) White else a.tint) },
+                    )
+                    inMenu.forEach { item(it.second) }
+                    item(Action(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) })
+                    if (mail.box == Mailbox.SPAM) item(Action(Icons.Outlined.Inbox, "Kein Spam") {
+                        model.saveSettings(model.settings.copy(blocked = model.settings.blocked - address))
                         leave { model.move(listOf(mail), Mailbox.INBOX) }
-                    } else {
-                        ActionButton(Icons.Outlined.Warning, "Spam") { leave { model.move(listOf(mail), Mailbox.SPAM) } }
-                        ActionButton(Icons.Outlined.Block, "Blockieren") { leave { model.block(mail) } }
+                    }) else {
+                        val marked = address in model.settings.suspects
+                        item(Action(Icons.Outlined.GppMaybe, if (marked) "Markierung entfernen" else "Vermutlich Spam", Yellow) { model.suspect(address, !marked) })
+                        item(Action(Icons.Outlined.Warning, "Spam") { leave { model.move(listOf(mail), Mailbox.SPAM) } })
+                        item(Action(Icons.Outlined.Block, "Blockieren", Red) { leave { model.block(mail) } })
                     }
-                }
-                Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, trusted = trusted)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(mail.fromAddress, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
+                    item(Action(Icons.Outlined.AddPhotoAlternate, "Eigenes Logo wählen") { pickLogo.launch("image/*") })
+                    if (imageVersion >= 0 && AccountImages.load(context, AccountImages.sender(address)) != null) {
+                        item(Action(Icons.Outlined.Delete, "Eigenes Logo entfernen") { model.setAccountImage(AccountImages.sender(address), null) })
                     }
-                    if (rich) {
-                        if (!showImages) IconButton({ images = true }) { Icon(Icons.Outlined.Image, "Bilder laden", tint = Green) }
-                        IconButton({
-                            if (trusted) images = false
-                            model.trust(mail.fromAddress, !trusted)
-                            model.notice = if (trusted) "Absender nicht mehr vertraut" else "Absender vertraut: Bilder laden immer"
-                        }) {
-                            Icon(
-                                if (trusted) Icons.Filled.VerifiedUser else Icons.Outlined.VerifiedUser,
-                                if (trusted) "Vertrauen beenden" else "Absender vertrauen", tint = if (trusted) Green else White,
-                            )
-                        }
-                        IconButton({ light = !light }) {
-                            Icon(if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel anzeigen" else "Hell anzeigen")
-                        }
-                    }
-                }
-                VerdictBanner(verdict) { model.trust(mail.fromAddress, true) }
-                if (spam && verdict.risk == Risk.NONE) Text(
-                    "Spam: Links sind deaktiviert und Bilder werden nicht geladen.",
-                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
-                )
-                // Anhänge immer oben
-                if (body != null && body.attachments.isNotEmpty() && !spam) {
-                    ActionRow {
-                        body.attachments.forEach { a ->
-                            ActionButton(Icons.Outlined.AttachFile, "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}") {
-                                model.attachment(mail, a) { bytes ->
-                                    runCatching { openAttachment(context, a, bytes) }.onFailure { model.error = "Keine App zum Öffnen gefunden" }
-                                }
-                            }
-                        }
-                        ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, body.attachments) }
-                    }
+                    HorizontalDivider(color = Line)
+                    item(Action(Icons.Outlined.BugReport, "Debug") { model.go(Screen.InsightMail(mail)) })
                 }
             }
         }
+        HorizontalDivider(color = Line)
 
-        if (body == null) {
-            if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Column(Modifier.weight(1f)) {}
-        } else if (body.html != null && !spam) {
-            HtmlView(
-                body.html, showImages, !light, { link = it },
-                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp, vertical = 4.dp)
-                    .panel(20, if (light) androidx.compose.ui.graphics.Color.White else Panel),
-                ::scrolled,
-            )
-        } else {
-            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).panel(20).verticalScroll(textScroll)) {
-                if (spam) Text(plain, Modifier.padding(16.dp)) else SelectionContainer { Text(plain, Modifier.padding(16.dp)) }
+        val header: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().background(Black)) {
+                Text(
+                    mail.subject, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                    maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().animateContentSize().clickable { expanded = !expanded }.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                )
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { sender = true }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam)
+                        Column(Modifier.padding(start = 10.dp, end = 6.dp)) {
+                            Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(mail.fromAddress, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { beside.forEach { SideButton(it.second) } }
+                }
+                VerdictBanner(verdict) {
+                    model.suspect(address, false)
+                    model.trust(mail.fromAddress, true)
+                }
+                if (spam && verdict.risk == Risk.NONE) Text(
+                    "Spam: Links sind deaktiviert und Bilder werden nicht geladen.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
+                )
+                if (body != null && !spam) AttachmentBar(model, mail, body, plain) { confirmUnsubscribe = true }
+            }
+        }
+
+        Layout(
+            content = {
+                Box { header() }
+                Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 4.dp)) {
+                    if (page == null) {
+                        if (model.busy) LoadingBar()
+                    } else HtmlView(
+                        page, rich && showImages, !light, { link = it },
+                        Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                            .background(if (light) Color.White else Panel),
+                        scroller,
+                    )
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+        ) { (top, content), c ->
+            val head = top.measure(c.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+            headerHeight = head.height
+            val rest = content.measure(Constraints.fixed(c.maxWidth, c.maxHeight))
+            layout(c.maxWidth, c.maxHeight) {
+                val y = -hidden.toInt().coerceIn(0, head.height)
+                rest.place(0, head.height + y)
+                head.place(0, y)
             }
         }
 
@@ -310,7 +298,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 val draft = mail.box == Mailbox.DRAFTS
                 Row(
                     Modifier.height(48.dp).clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(Green, androidx.compose.ui.graphics.Color(0xFF7FB09A))))
+                        .background(Brush.horizontalGradient(listOf(Green, Color(0xFF7FB09A))))
                         .clickable { if (draft) model.go(Screen.Compose(mail.fromAddress, mail.subject, plain, mail.account)) else reply(false) }
                         .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -322,6 +310,19 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         }
     }
 
+    if (sender) AlertDialog(
+        onDismissRequest = { sender = false },
+        title = { Text("Absender") },
+        text = { SelectionContainer { Text("${mail.from}\n${mail.fromAddress}") } },
+        confirmButton = {
+            TextButton({
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Adresse", mail.fromAddress))
+                model.notice = "Adresse kopiert"
+                sender = false
+            }) { Text("Adresse kopieren") }
+        },
+        dismissButton = { TextButton({ sender = false }) { Text("Schließen") } },
+    )
     // Links nie direkt öffnen, sondern erst die echte Adresse zeigen
     link?.let { uri ->
         AlertDialog(
@@ -353,5 +354,44 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             },
             dismissButton = { TextButton({ confirmUnsubscribe = false }) { Text("Abbrechen") } },
         )
+    }
+}
+
+/**
+ * Anhänge zuerst, danach weitere Aktionen in derselben Zeile. Solange rechts etwas außer Sicht ist,
+ * läuft die Zeile weich aus; eine Büroklammer erinnert an die Anhänge.
+ */
+@Composable
+private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String, unsubscribe: () -> Unit) {
+    val context = LocalContext.current
+    val event = remember(body) {
+        body.attachments.any { "calendar" in it.type || it.name.endsWith(".ics", true) } || Events.looksLikeEvent(mail.subject, plain)
+    }
+    val files = body.attachments
+    if (files.isEmpty() && body.unsubscribe == null && !event) return
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val more by remember { derivedStateOf { scroll.value < scroll.maxValue } }
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            Row(Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                files.forEach { a ->
+                    ActionButton(Icons.Outlined.AttachFile, "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}") {
+                        model.attachment(mail, a) { bytes ->
+                            runCatching { openAttachment(context, a, bytes) }.onFailure { model.error = "Keine App zum Öffnen gefunden" }
+                        }
+                    }
+                }
+                if (files.size > 1) ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, files) }
+                if (body.unsubscribe != null) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden", onClick = unsubscribe)
+                if (event) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }
+            }
+            if (more) Box(
+                Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd,
+            ) { Box(Modifier.width(48.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color.Transparent, Black)))) }
+        }
+        if (more && files.isNotEmpty()) IconButton({ scope.launch { scroll.animateScrollTo(scroll.maxValue) } }) {
+            Icon(Icons.Outlined.AttachFile, "${files.size} Anhänge", tint = Green)
+        }
     }
 }
