@@ -46,6 +46,7 @@ sealed interface Screen {
     data object Messages : Screen
     data object Calendar : Screen
     data object SettingsView : Screen
+    data class SettingsDetail(val page: SettingsPage) : Screen
 }
 
 /** Eintrag im Navigationsstapel; die id hält z. B. die Scrollposition beim Zurückgehen. */

@@ -174,6 +174,7 @@ private fun Navigation(model: AppModel) {
                     Screen.Messages -> MessagesScreen(model)
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.SettingsView -> SettingsScreen(model)
+                    is Screen.SettingsDetail -> SettingsDetailScreen(model, s.page)
                 }
                 }
             }
