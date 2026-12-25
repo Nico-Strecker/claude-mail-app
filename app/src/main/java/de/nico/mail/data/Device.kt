@@ -145,7 +145,7 @@ object Logos {
     private val missing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private const val DAY = 86_400_000L
-    private const val FOLDER = "logos2"
+    private const val FOLDER = "logos3"
     private const val LIMIT = 400_000
 
     @Volatile private var agent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
@@ -217,13 +217,13 @@ object Logos {
         return File(dir, "$domain.quelle").takeIf { it.exists() }?.readText() ?: "https://$domain (früher gespeichert)"
     }
 
-    private fun report(domain: String) = answers.filterKeys { domain in it }.entries
-        .take(6).joinToString("\n") { "${it.key.removePrefix("https://")}: ${it.value}" }
+    private fun report(domain: String) = answers.filterKeys { URL(it).host.removePrefix("www.") == domain }.entries
+        .sortedBy { it.key }.take(8).joinToString("\n") { "${it.key.removePrefix("https://")}: ${it.value}" }
 
     /** Was die Server beim letzten erfolglosen Versuch geantwortet haben. */
-    fun failure(context: Context, domains: List<String>): List<String> = domains.flatMap { domain ->
+    fun failure(context: Context, domains: List<String>): List<String> = domains.asReversed().flatMap { domain ->
         listOf(domain, "$domain.seite").flatMap { File(File(context.cacheDir, FOLDER), "$it.fehlt").takeIf { f -> f.exists() }?.readLines().orEmpty() }
-    }.filter { it.isNotBlank() }.distinct().take(6)
+    }.filter { it.isNotBlank() }.distinct().take(20)
 
     private fun online(context: Context) =
         context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
@@ -241,15 +241,21 @@ object Logos {
      * Liefert Inhalt und endgültige Adresse; [cut] schneidet große Seiten ab statt sie zu verwerfen.
      * Weiterleitungen werden einzeln geprüft: nur https und nie ins eigene Netz.
      */
-    private fun download(url: String, cut: Boolean): Pair<ByteArray, String>? = runCatching {
+    private fun download(url: String, cut: Boolean): Pair<ByteArray, String>? =
+        // Manche Server mögen die Browser-Kennung nicht, andere nur diese
+        attempt(url, cut, agent) ?: if (answers[url].let { it != null && it != "UnknownHostException" && it != "Antwort 404" }) {
+            attempt(url, cut, "MailApp/1.0 (Android)")
+        } else null
+
+    private fun attempt(url: String, cut: Boolean, identity: String): Pair<ByteArray, String>? = runCatching {
         var target = URL(url)
         repeat(5) {
             if (target.protocol != "https" || !java.net.InetAddress.getAllByName(target.host).all(Safety::isPublic)) return@runCatching null
             val c = target.openConnection() as HttpsURLConnection
             c.instanceFollowRedirects = false
-            c.connectTimeout = 4000
-            c.readTimeout = 4000
-            c.setRequestProperty("User-Agent", agent)
+            c.connectTimeout = 6000
+            c.readTimeout = 6000
+            c.setRequestProperty("User-Agent", identity)
                 c.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/*,text/html;q=0.9,*/*;q=0.8")
                 c.setRequestProperty("Accept-Language", "de-DE,de;q=0.9,en;q=0.8")
             try {

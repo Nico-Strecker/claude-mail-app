@@ -182,19 +182,17 @@ private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) 
         )
     }
     Column(Modifier.fillMaxSize()) {
-        if (other) {
-            ActionRow {
-                listOf("Alle", "Social", "Werbung", "Updates", "Newsletter").forEach {
-                    FilterChip(category == it, { category = it }, { Text(it) })
-                }
-            }
-        }
         PullBar(model.busy, { model.refresh() }, onPull = onPull) {
             // Ticker und Hinweise gehören zur Liste und rollen mit weg
             MailList(model, visible, onEnd = model::loadOlder, top = top, header = {
-                // In "Sonstige" bringen die Filter darüber den Abstand schon mit
-                Column(Modifier.padding(top = if (other) 0.dp else 8.dp)) {
+                Column(Modifier.padding(top = 8.dp)) {
                     ticker()
+                    // Die Filter stehen unter der Ordner-Leiste
+                    if (other) ActionRow {
+                        listOf("Alle", "Social", "Werbung", "Updates", "Newsletter").forEach {
+                            FilterChip(category == it, { category = it }, { Text(it) })
+                        }
+                    }
                     if (!other) InfoBar(model, model.tab(false))
                 }
             })
