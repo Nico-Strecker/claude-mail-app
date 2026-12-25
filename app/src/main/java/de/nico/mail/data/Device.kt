@@ -147,21 +147,28 @@ object Logos {
     private const val DAY = 86_400_000L
     private const val FOLDER = "logos3"
     private const val LIMIT = 400_000
+    private const val PAGE = ".seite"
+    private const val SERVICE = ".dienst"
 
     @Volatile private var agent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
     /** Antworten der Server bei Fehlschlägen, für den Debug-Einblick. */
     private val answers = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    /** Notlösung, wenn die Webseite kein Logo hergibt; nur mit Zustimmung in den Einstellungen. */
+    @Volatile var service = false
+
     fun cached(domains: List<String>): ImageBitmap? = domains.firstNotNullOfOrNull { memory.get(it) }
 
     /** Erst die Absender-Domain, dann die übergeordnete (support.example.de -> example.de). */
     fun fetch(context: Context, domains: List<String>, deep: Boolean): ImageBitmap? =
-        domains.firstNotNullOfOrNull { single(context, it, false) }
-            ?: if (deep) domains.asReversed().firstNotNullOfOrNull { single(context, it, true) } else null
+        domains.firstNotNullOfOrNull { single(context, it, "") }
+            ?: (if (deep) domains.asReversed().firstNotNullOfOrNull { single(context, it, PAGE) } else null)
+            // Der Dienst erfährt nur die Hauptdomain
+            ?: if (service) domains.lastOrNull()?.let { single(context, it, SERVICE) } else null
 
-    private fun single(context: Context, domain: String, deep: Boolean): ImageBitmap? {
+    private fun single(context: Context, domain: String, way: String): ImageBitmap? {
         memory.get(domain)?.let { return it }
-        val key = if (deep) "$domain.seite" else domain
+        val key = domain + way
         if (key in missing) return null
         // Mehrere Zeilen desselben Absenders laden nur einmal
         synchronized(locks.getOrPut(domain) { Any() }) {
@@ -182,11 +189,15 @@ object Logos {
                         return null
                     }
                 } else {
-                    val found = if (deep) fromPage(domain) else direct(domain)
+                    val found = when (way) {
+                        PAGE -> fromPage(domain)
+                        SERVICE -> image("https://icons.duckduckgo.com/ip3/$domain.ico")
+                        else -> direct(domain)
+                    }
                     val fresh = found?.first
                     if (found != null) File(dir, "$domain.quelle").writeText(found.second)
                     // Ohne Netz bleibt das alte Logo erhalten
-                    if (fresh != null) file.writeBytes(fresh) else if (online(context)) none.writeText(report(domain))
+                    if (fresh != null) file.writeBytes(fresh) else if (online(context)) none.writeText(if (way == SERVICE) reason("https://icons.duckduckgo.com/ip3/$domain.ico") else report(domain))
                     bytes = fresh ?: stored
                 }
             }
@@ -204,11 +215,21 @@ object Logos {
     /** Das Symbol, das auch im Browser-Tab erscheint. */
     private fun fromPage(domain: String) = listOf("https://www.$domain/", "https://$domain/")
         .firstNotNullOfOrNull { page ->
-            download(page, cut = true)?.let { (html, url) -> LogoSources.links(String(html), url).firstNotNullOfOrNull { image(it) } }
+            download(page, cut = true)?.let { (html, url) ->
+                val links = LogoSources.links(String(html), url)
+                if (links.isEmpty()) answers[page] = "Seite ohne verwendbares Symbol"
+                links.firstNotNullOfOrNull { image(it) }
+            }
         }
 
-    private fun image(url: String) = download(url, cut = false)?.first
-        ?.takeIf { Safety.isRaster(it) && decode(it) != null }?.let { it to url }
+    private fun image(url: String): Pair<ByteArray, String>? {
+        val bytes = download(url, cut = false)?.first ?: return null
+        if (Safety.isRaster(bytes) && decode(bytes) != null) return bytes to url
+        answers[url] = "keine brauchbare Bilddatei"
+        return null
+    }
+
+    private fun reason(url: String) = "${url.removePrefix("https://")}: ${answers[url] ?: "nichts"}"
 
     /** Woher das angezeigte Logo stammt (für den Debug-Einblick). */
     fun source(context: Context, domains: List<String>): String? {
@@ -222,7 +243,7 @@ object Logos {
 
     /** Was die Server beim letzten erfolglosen Versuch geantwortet haben. */
     fun failure(context: Context, domains: List<String>): List<String> = domains.asReversed().flatMap { domain ->
-        listOf(domain, "$domain.seite").flatMap { File(File(context.cacheDir, FOLDER), "$it.fehlt").takeIf { f -> f.exists() }?.readLines().orEmpty() }
+        listOf(domain, domain + PAGE, domain + SERVICE).flatMap { File(File(context.cacheDir, FOLDER), "$it.fehlt").takeIf { f -> f.exists() }?.readLines().orEmpty() }
     }.filter { it.isNotBlank() }.distinct().take(20)
 
     private fun online(context: Context) =
@@ -250,7 +271,10 @@ object Logos {
     private fun attempt(url: String, cut: Boolean, identity: String): Pair<ByteArray, String>? = runCatching {
         var target = URL(url)
         repeat(5) {
-            if (target.protocol != "https" || !java.net.InetAddress.getAllByName(target.host).all(Safety::isPublic)) return@runCatching null
+            if (target.protocol != "https" || !java.net.InetAddress.getAllByName(target.host).all(Safety::isPublic)) {
+                answers[url] = "Ziel nicht erlaubt (kein https oder keine öffentliche Adresse)"
+                return@runCatching null
+            }
             val c = target.openConnection() as HttpsURLConnection
             c.instanceFollowRedirects = false
             c.connectTimeout = 6000
@@ -260,7 +284,12 @@ object Logos {
                 c.setRequestProperty("Accept-Language", "de-DE,de;q=0.9,en;q=0.8")
             try {
                 if (c.responseCode in 301..308) {
-                    target = URL(target, c.getHeaderField("Location") ?: return@runCatching null)
+                    val next = c.getHeaderField("Location")
+                    if (next == null) {
+                        answers[url] = "Weiterleitung ohne Ziel"
+                        return@runCatching null
+                    }
+                    target = URL(target, next)
                     return@repeat
                 }
                 if (c.responseCode != 200) {
@@ -276,11 +305,13 @@ object Logos {
                         out.write(buffer, 0, n)
                     }
                 }
+                if (!cut) answers[url] = "Datei zu groß"
                 return@runCatching if (cut) out.toByteArray() to target.toString() else null
             } finally {
                 c.disconnect()
             }
         }
+        answers[url] = "zu viele Weiterleitungen"
         null
     }.onFailure { answers[url] = it.javaClass.simpleName }.getOrNull()
 }

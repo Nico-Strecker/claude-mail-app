@@ -247,6 +247,11 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
             SettingsPage.PRIVACY -> Group("") {
                 Toggle("Spam-Prüfung", "Lädt täglich eine Phishing-Liste (ca. 5 MB) und prüft auf dem Gerät", s.spamCheck) { save(s.copy(spamCheck = it)) }
                 Toggle("Absender-Logos", "Von der Webseite des Absenders; diese sieht deine IP-Adresse", s.logos) { save(s.copy(logos = it)) }
+                if (s.logos) Toggle(
+                    "Logo-Dienst als Notlösung",
+                    "Gibt die Webseite kein Logo her, fragt die App DuckDuckGo. Dorthin gehen nur die Domain (z. B. playstation.com) und deine IP-Adresse",
+                    s.logoService,
+                ) { save(s.copy(logoService = it)) }
             }
             SettingsPage.SIGNATURE -> {
                 Spacer(Modifier.height(10.dp))

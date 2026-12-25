@@ -96,6 +96,7 @@ fun App(model: AppModel) {
         if (model.syncEnabled) sync(true)
     }
     LaunchedEffect(model.settings.contactPhotos) { contactPhotos = model.settings.contactPhotos }
+            androidx.compose.runtime.SideEffect { de.nico.mail.data.Logos.service = model.settings.logoService }
     LaunchedEffect(model.notice) {
         model.notice?.let {
             android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()

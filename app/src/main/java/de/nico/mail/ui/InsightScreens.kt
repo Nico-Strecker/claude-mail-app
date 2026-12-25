@@ -334,7 +334,8 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
                     !model.settings.logos -> "Anfangsbuchstabe" to "Absender-Logos sind ausgeschaltet"
                     domains.isEmpty() -> "Anfangsbuchstabe" to "Privater Postfach-Anbieter: kein Anbieter-Logo"
                     else -> Logos.source(context, domains)?.let { "Von der Webseite" to it }
-                        ?: ("Anfangsbuchstabe" to "Kein Logo gefunden auf ${domains.joinToString()}")
+                        ?: ("Anfangsbuchstabe" to if (Logos.failure(context, domains).isEmpty()) "Noch kein Logo von ${domains.joinToString()}: Die Suche läuft noch. Öffne diese Seite in einer Minute erneut."
+                        else "Kein Logo gefunden auf ${domains.joinToString()}")
                 }
             }
             Answer(
