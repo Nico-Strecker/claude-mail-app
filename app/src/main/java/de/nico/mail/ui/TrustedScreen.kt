@@ -59,7 +59,7 @@ fun TrustedScreen(model: AppModel) {
                         .padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Avatar(names[address] ?: address, address, model.settings.logos, 38, trusted = true)
+                    Avatar(names[address] ?: address, address, model.settings.logos, 38)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         names[address]?.let { Text(it, maxLines = 1) }
                         Text(address, color = Grey, fontSize = 13.sp, maxLines = 1)
