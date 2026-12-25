@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.Unsubscribe as UnsubscribeIcon
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -212,29 +213,14 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     Text(mail.from, color = Grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else Text(mail.box.label, Modifier.weight(1f).padding(start = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            if (rich) {
-                if (!showImages) IconButton({ images = true }) { Icon(Icons.Outlined.Image, "Bilder laden", tint = Green) }
-                IconButton({
-                    if (trusted) images = false
-                    model.trust(mail.fromAddress, !trusted)
-                    model.notice = if (trusted) "Absender nicht mehr vertraut" else "Absender vertraut: Bilder laden immer"
-                }) {
-                    Icon(
-                        if (trusted) Icons.Filled.VerifiedUser else Icons.Outlined.VerifiedUser,
-                        if (trusted) "Vertrauen beenden" else "Absender vertrauen", tint = if (trusted) Green else White,
-                    )
-                }
-                IconButton({ light = !light }) {
-                    Icon(if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel anzeigen" else "Hell anzeigen")
-                }
-            }
         }
+        HorizontalDivider(color = Line)
         AnimatedVisibility(!collapsed, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column {
                 Text(
                     mail.subject, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                     maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).animateContentSize().clickable { expanded = !expanded },
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp).animateContentSize().clickable { expanded = !expanded },
                 )
                 ActionRow {
                     if (body?.unsubscribe != null && !spam) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { confirmUnsubscribe = true }
@@ -252,12 +238,28 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         ActionButton(Icons.Outlined.Block, "Blockieren") { leave { model.block(mail) } }
                     }
                 }
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, trusted = trusted)
-                    Column(Modifier.padding(start = 10.dp)) {
-                        Text(mail.from, fontWeight = FontWeight.Bold)
-                        Text(mail.fromAddress, color = Grey, fontSize = 13.sp)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(mail.fromAddress, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
+                    }
+                    if (rich) {
+                        if (!showImages) IconButton({ images = true }) { Icon(Icons.Outlined.Image, "Bilder laden", tint = Green) }
+                        IconButton({
+                            if (trusted) images = false
+                            model.trust(mail.fromAddress, !trusted)
+                            model.notice = if (trusted) "Absender nicht mehr vertraut" else "Absender vertraut: Bilder laden immer"
+                        }) {
+                            Icon(
+                                if (trusted) Icons.Filled.VerifiedUser else Icons.Outlined.VerifiedUser,
+                                if (trusted) "Vertrauen beenden" else "Absender vertrauen", tint = if (trusted) Green else White,
+                            )
+                        }
+                        IconButton({ light = !light }) {
+                            Icon(if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel anzeigen" else "Hell anzeigen")
+                        }
                     }
                 }
                 VerdictBanner(verdict) { model.trust(mail.fromAddress, true) }

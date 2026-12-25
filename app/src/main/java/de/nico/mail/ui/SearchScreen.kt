@@ -140,10 +140,7 @@ fun SearchScreen(model: AppModel) {
             }
         }
         if (model.searching) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (query.isEmpty) Text("Tippe einen Begriff oder wähle einen Filter.", Modifier.padding(24.dp), color = Grey)
-        else {
-            Text("${model.results.size} Treffer", Modifier.padding(horizontal = 16.dp), color = Grey, fontSize = 13.sp)
-            MailList(model, model.results, swipeable = false, onEnd = model::searchMore, loading = model.searching)
-        }
+        Text("${model.results.size} Mails", Modifier.padding(horizontal = 16.dp), color = Grey, fontSize = 13.sp)
+        MailList(model, model.results, swipeable = false, onEnd = model::searchMore, loading = model.searching)
     }
 }

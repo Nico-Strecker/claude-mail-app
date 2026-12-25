@@ -117,6 +117,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun go(s: Screen) {
         selected = emptySet()
+        // Jede neu geöffnete Suche fragt frisch nach
+        if (s == Screen.Search) lastQuery = null
         stack = stack + Entry(++nextId, s)
     }
 
@@ -314,12 +316,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         lastQuery = query
         searchJob?.cancel()
         sources.clear()
-        results = if (query.isEmpty) emptyList() else visibleMails.filter(query::matchesLocally)
-        searching = !query.isEmpty
-        if (query.isEmpty) return
+        // Ohne Eingabe erscheint alles: erst das Geladene, dann Archiv und Gesendet vom Server
+        results = visibleMails.filter(query::matchesLocally)
+        searching = true
         searchJob = viewModelScope.launch {
             // Erst suchen, wenn kurz nicht mehr getippt wird
-            delay(350)
+            if (!query.isEmpty) delay(350)
             try {
                 coroutineScope {
                     targets().forEach { a ->
