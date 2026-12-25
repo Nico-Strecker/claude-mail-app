@@ -57,7 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.nico.mail.data.Account
+import de.nico.mail.domain.Account
 import de.nico.mail.domain.Settings
 import de.nico.mail.domain.SwipeAction
 
