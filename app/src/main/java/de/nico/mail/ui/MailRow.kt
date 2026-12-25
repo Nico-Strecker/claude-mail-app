@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -195,7 +196,7 @@ private fun AttachmentPills(names: List<String>, open: (String) -> Unit) =
 @Composable
 fun MailList(
     model: AppModel, mails: List<Mail>, swipeable: Boolean = true,
-    onEnd: (() -> Unit)? = null, header: @Composable () -> Unit = {},
+    onEnd: (() -> Unit)? = null, loading: Boolean = false, header: (@Composable () -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
     if (onEnd != null) {
@@ -206,12 +207,13 @@ fun MailList(
             }
         }
         // Erneut prüfen, sobald ein Nachladen fertig ist: ein Filter kann alles Neue verschlucken
-        LaunchedEffect(nearEnd, model.loadingOlder, model.busy) {
+        LaunchedEffect(nearEnd, model.loadingOlder, model.busy, loading) {
             if (nearEnd) onEnd()
         }
     }
     androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth(), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
-        item(key = "header", contentType = "header") { header() }
+        // Mindesthöhe: ein leeres erstes Element bringt die Scrollposition durcheinander
+        if (header != null) item(key = "header", contentType = "header") { Box(Modifier.heightIn(min = 1.dp)) { header() } }
         val now = System.currentTimeMillis()
         var last = ""
         mails.forEach { mail ->
@@ -220,15 +222,16 @@ fun MailList(
                 last = group
                 item(key = "group-$group", contentType = "group") {
                     Text(
-                        group, Modifier.animateItem().padding(start = 24.dp, top = 14.dp, bottom = 6.dp),
+                        group, Modifier.padding(start = 24.dp, top = 14.dp, bottom = 6.dp),
                         color = Grey, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     )
                 }
             }
-            item(key = mail.key, contentType = "mail") { MailRow(model, mail, swipeable, Modifier.animateItem()) }
+            item(key = mail.key, contentType = "mail") { MailRow(model, mail, swipeable, if (model.animateList) Modifier.animateItem() else Modifier) }
         }
-        if (mails.isEmpty() && !model.busy && !model.loadingOlder) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
-        if (onEnd != null && model.loadingOlder) item(key = "older") {
+        if (mails.isEmpty() && !model.busy && !model.loadingOlder && !loading) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
+        if (loading) item(key = "searching") { Text("Suche läuft …", Modifier.padding(24.dp), color = Grey) }
+        else if (onEnd != null && model.loadingOlder) item(key = "older") {
             Text("Lade ältere Mails …", Modifier.padding(24.dp), color = Grey)
         }
     }

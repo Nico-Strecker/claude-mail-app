@@ -43,6 +43,13 @@ class MailClientTest {
         server.stop()
     }
 
+    /** Treffer im Posteingang, so wie die App sie zusammensetzt. */
+    private fun find(q: SearchQuery): List<Mail> {
+        val ids = mutableMapOf<Mailbox, List<Long>>()
+        MailClient.searchIds(account, q) { box, list -> ids[box] = list }
+        return MailClient.byUids(account, Mailbox.INBOX, ids[Mailbox.INBOX].orEmpty()).filter(q::accepts)
+    }
+
     @Test fun sendReadMoveDelete() {
         val files = listOf(
             OutFile("notiz.txt", "text/plain", "hallo".toByteArray(), false),
@@ -64,7 +71,12 @@ class MailClientTest {
         assertEquals("hallo", String(MailClient.attachmentBytes(account, Mailbox.INBOX, mail.uid, a.index)))
         assertTrue(!MailClient.load(account).single().unread)
 
-        assertEquals(1, MailClient.search(account, "Grüße".take(2)).count { it.box == Mailbox.INBOX })
+        assertEquals(1, find(SearchQuery(text = "Gr")).size)
+        assertEquals(1, find(SearchQuery(subject = "Gr", from = "me@test.de")).size)
+        assertTrue(find(SearchQuery(subject = "gibtsnicht")).isEmpty())
+        // Schon gelesen
+        assertTrue(find(SearchQuery(unread = true)).isEmpty())
+        assertEquals(1, find(SearchQuery(attachment = true, since = System.currentTimeMillis() - 3_600_000)).size)
 
         MailClient.move(account, Mailbox.INBOX, listOf(mail.uid), Mailbox.ARCHIVE)
         assertTrue(MailClient.load(account).isEmpty())

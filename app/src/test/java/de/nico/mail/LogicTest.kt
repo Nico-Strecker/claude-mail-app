@@ -84,17 +84,55 @@ class LogicTest {
     }
 
     @Test fun logoSources() {
-        assertEquals(listOf("support.check24.de", "check24.de"), Icons.domains("a@support.check24.de"))
-        assertEquals(listOf("news.shop.co.uk", "shop.co.uk"), Icons.domains("a@news.shop.co.uk"))
-        assertEquals(emptyList<String>(), Icons.domains("a@gmail.com"))
+        assertEquals(listOf("support.check24.de", "check24.de"), LogoSources.domains("a@support.check24.de"))
+        assertEquals(listOf("news.shop.co.uk", "shop.co.uk"), LogoSources.domains("a@news.shop.co.uk"))
+        assertEquals(emptyList<String>(), LogoSources.domains("a@gmail.com"))
         val html = "<link rel='icon' href='/a.png' sizes='32x32'><link rel=\"apple-touch-icon\" href=\"https://cdn.x.de/t.png\">" +
             "<link rel='icon' href='/v.svg'><link rel='stylesheet' href='/s.css'><link rel=icon href=http://x.de/i.png>"
-        assertEquals(listOf("https://cdn.x.de/t.png", "https://www.x.de/a.png"), Icons.links(html, "https://www.x.de/"))
+        assertEquals(listOf("https://cdn.x.de/t.png", "https://www.x.de/a.png"), LogoSources.links(html, "https://www.x.de/"))
     }
 
     @Test fun unsubscribeOnlyHttps() {
         assertNull(Unsubscribe.https("<http://a.de/u>"))
         assertEquals("https://a.de/u", Unsubscribe.https("<mailto:u@a.de>, <https://a.de/u>"))
         assertEquals("u@a.de", Unsubscribe.mailto("<mailto:u@a.de?subject=x>"))
+    }
+
+    @Test fun rulesWithAndOr() {
+        val rule = Rule("still", listOf(
+            listOf(Condition(Field.FROM, "shop"), Condition(Field.SUBJECT, "rabatt")),
+            listOf(Condition(Field.FROM, "linkedin")),
+        ))
+        val hit = mail("a@shop.de", "Rabatt heute").copy(unread = true)
+        val half = mail("a@shop.de", "Rechnung").copy(unread = true, uid = 2)
+        val other = mail("x@linkedin.com", "Hallo").copy(unread = true, uid = 3)
+        assertEquals(listOf(hit, other), Rules.hits(listOf(rule), listOf(hit, half, other), emptySet()))
+        // Schon behandelt: wieder ungelesen gesetzte Mails bleiben ungelesen
+        assertEquals(listOf(other), Rules.hits(listOf(rule), listOf(hit, other), setOf(hit.key)))
+        assertFalse(rule.copy(since = hit.date + 1).matches(hit))
+        assertFalse(Rule("leer", listOf(emptyList())).matches(hit))
+        val settings = Settings(rules = listOf(rule.copy(since = 5)))
+        assertEquals(settings.rules, Config.settings(Config.json(settings)).rules)
+        val folder = Folder("f", rule.groups.first(), all = true)
+        assertTrue(folder.matches(hit))
+        assertFalse(folder.matches(half))
+        assertEquals(listOf(folder), Config.folders(Config.json(listOf(folder))))
+    }
+
+    @Test fun fixedMailWidth() {
+        assertEquals(600, Layout.fixedWidth("<table width=\"600\"><tr><td>x</td></tr></table>"))
+        assertEquals(640, Layout.fixedWidth("<div style='width:640px'>x</div>"))
+        assertNull(Layout.fixedWidth("<div style='max-width:600px; width:100%'>x</div>"))
+        assertNull(Layout.fixedWidth("<style>@media (min-width: 800px){}</style><table width='100%'></table>"))
+    }
+
+    @Test fun searchFilters() {
+        val m = mail("lena@example.org", "Essen").copy(unread = true)
+        assertTrue(SearchQuery().isEmpty)
+        assertTrue(SearchQuery(text = "lena", unread = true).matchesLocally(m))
+        assertFalse(SearchQuery(attachment = true).matchesLocally(m))
+        assertFalse(SearchQuery(subject = "lena").matchesLocally(m))
+        assertEquals("gmx.net", providerDomain("a@gmx.de"))
+        assertEquals("google.com", providerDomain("a@gmail.com"))
     }
 }

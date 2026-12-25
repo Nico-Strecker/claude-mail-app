@@ -16,6 +16,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.horizontalScroll
@@ -140,7 +141,10 @@ private fun InboxTab(model: AppModel, other: Boolean) {
             }
         }
         PullToRefreshBox(model.busy, { model.refresh() }, Modifier.fillMaxSize()) {
-            MailList(model, visible, onEnd = model::loadOlder) { if (!other) InfoBar(model, model.tab(false)) }
+            MailList(
+                model, visible, onEnd = model::loadOlder,
+                header = if (other) null else ({ InfoBar(model, model.tab(false)) }),
+            )
         }
     }
 }
@@ -171,10 +175,15 @@ fun InboxScreen(model: AppModel) {
                     if (model.selected.isNotEmpty()) {
                         SelectionBar(model, model.tab(other))
                     } else {
-                        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton({ scope.launch { drawer.open() } }) { Icon(Icons.Outlined.Home, "Konten öffnen", tint = Green) }
-                            Text("Posteingang", Modifier.weight(1f).padding(start = 4.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
-                            IconButton({ model.go(Screen.Search) }) { Icon(Icons.Outlined.Search, "Suchen") }
+                        // Knöpfe bündig mit den Mail-Karten
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            GradientPill(Modifier.size(44.dp), { scope.launch { drawer.open() } }) {
+                                Icon(Icons.Outlined.Home, "Konten öffnen", tint = Green)
+                            }
+                            Text("Posteingang", Modifier.weight(1f).padding(start = 12.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 1)
+                            GradientPill(Modifier.height(44.dp).width(76.dp), { model.go(Screen.Search) }) {
+                                Icon(Icons.Outlined.Search, "Suchen", tint = Green)
+                            }
                         }
                     }
                 }

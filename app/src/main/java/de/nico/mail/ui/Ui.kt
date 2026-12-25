@@ -47,7 +47,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import de.nico.mail.domain.Icons
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import de.nico.mail.domain.LogoSources
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -75,6 +77,37 @@ fun Header(title: String, back: () -> Unit, actions: @Composable () -> Unit = {}
         Text(title, Modifier.weight(1f).padding(start = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         actions()
     }
+
+/** Verlauf für Rahmen und Flächen der hervorgehobenen Pillen. */
+val PillBorder = Brush.linearGradient(listOf(Color(0xFF94B872), Color(0xFF3C4A2E), Color(0xFF6E9C8C)))
+val PillFill = Brush.linearGradient(listOf(Color(0xFF1B2413), Color(0xFF0E120C)))
+
+@Composable
+fun GradientPill(modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) =
+    Box(
+        modifier.clip(CircleShape).background(PillFill).border(1.dp, PillBorder, CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+
+/** Konto: eigenes Bild, sonst Logo des Anbieters, sonst Anfangsbuchstabe. */
+@Composable
+fun AccountImage(model: AppModel, email: String, size: Int) {
+    val context = LocalContext.current
+    val logos = model.settings.logos
+    val image by produceState<ImageBitmap?>(null, email, logos, model.iconVersion) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                AccountImages.load(context, email)?.asImageBitmap()
+                    ?: if (logos) Logos.fetch(context, listOf(providerDomain(email)), true) else null
+            }.getOrNull()
+        }
+    }
+    val shown = image
+    Box(Modifier.size(size.dp).clip(CircleShape).background(if (shown != null) White else GreenDark), contentAlignment = Alignment.Center) {
+        if (shown != null) Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        else Text(email.take(1).uppercase(), color = Green, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp)
+    }
+}
 
 /** Knopf mit Icon und klarem Rand. */
 @Composable
@@ -129,7 +162,7 @@ private val avatarColors = listOf(
 @Composable
 fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40, trusted: Boolean = false) {
     val context = LocalContext.current
-    val domains = remember(address, logos) { if (logos) Icons.domains(address) else emptyList() }
+    val domains = remember(address, logos) { if (logos) LogoSources.domains(address) else emptyList() }
     val logo by produceState(Logos.cached(domains), domains, trusted) {
         value = if (domains.isEmpty()) null else withContext(Dispatchers.IO) {
             runCatching { Logos.fetch(context, domains, trusted) }.getOrNull()

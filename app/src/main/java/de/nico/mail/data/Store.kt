@@ -93,6 +93,11 @@ class Store(private val context: Context) {
         get() = prefs.getLong("notifiedUntil", 0)
         set(v) = prefs.edit().putLong("notifiedUntil", v).apply()
 
+    /** Mails, die eine Regel schon behandelt hat: wieder auf ungelesen gesetzte bleiben so. */
+    var ruleDone: Set<String>
+        get() = prefs.getStringSet("ruleDone", emptySet())!!.toSet()
+        set(v) = prefs.edit().putStringSet("ruleDone", v.toList().takeLast(3000).toSet()).apply()
+
     private val cacheFile get() = File(context.filesDir, "mails.bin")
 
     /** Offline-Cache der Posteingänge, verschlüsselt. */

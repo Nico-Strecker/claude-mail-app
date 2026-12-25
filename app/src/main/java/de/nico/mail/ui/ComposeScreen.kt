@@ -7,7 +7,21 @@ import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box as Area
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,6 +91,10 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
     var menu by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Uri?>(null) }
     var leave by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    // Nur solange die Tastatur offen ist
+    val focused = writing && WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     fun add(uri: Uri, inline: Boolean) {
         runCatching {
@@ -99,6 +117,10 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
 
     Column(Modifier.fillMaxSize()) {
         Header("Neue Mail", { if (changed) leave = true else model.back() }) {
+            if (focused) {
+                IconButton({ pickFile.launch("*/*") }) { Icon(Icons.Outlined.AttachFile, "Anhang") }
+                IconButton({ pickImage.launch("image/*") }) { Icon(Icons.Outlined.Image, "Bild") }
+            }
             IconButton({ model.saveDraft(from, outgoing()) }, enabled = !model.busy) { Icon(Icons.Outlined.Save, "Als Entwurf speichern") }
             OutlinedButton(
                 { model.send(from, outgoing()) }, Modifier.padding(end = 8.dp),
@@ -110,28 +132,43 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
         }
         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-            Area {
-                OutlinedButton({ menu = true }, Modifier.fillMaxWidth()) { Text("Von: $from ▾", maxLines = 1) }
-                DropdownMenu(menu, { menu = false }) {
-                    accounts.forEach { a ->
-                        DropdownMenuItem(
-                            { Text(a.email) }, { from = a.email; menu = false },
-                            trailingIcon = {
-                                TextButton({ model.saveSettings(model.settings.copy(defaultFrom = a.email)) }) {
-                                    Text(if (model.settings.defaultFrom == a.email) "★ Standard" else "☆")
-                                }
-                            },
-                        )
+            AnimatedVisibility(!focused, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Column {
+                    Area {
+                        OutlinedButton({ menu = true }, Modifier.fillMaxWidth()) { Text("Von: $from ▾", maxLines = 1) }
+                        DropdownMenu(menu, { menu = false }) {
+                            accounts.forEach { a ->
+                                DropdownMenuItem(
+                                    { Text(a.email) }, { from = a.email; menu = false },
+                                leadingIcon = { AccountImage(model, a.email, 28) },
+                                    trailingIcon = {
+                                        TextButton({ model.saveSettings(model.settings.copy(defaultFrom = a.email)) }) {
+                                            Text(if (model.settings.defaultFrom == a.email) "★ Standard" else "☆")
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
+                    Input("An", to, type = KeyboardType.Email) { to = it }
+                    if (more) {
+                        Input("Cc", cc, type = KeyboardType.Email) { cc = it }
+                        Input("Bcc", bcc, type = KeyboardType.Email) { bcc = it }
+                    } else TextButton({ more = true }) { Text("Cc / Bcc") }
+                    Input("Betreff", subject) { subject = it }
                 }
             }
-            Input("An", to, type = KeyboardType.Email) { to = it }
-            if (more) {
-                Input("Cc", cc, type = KeyboardType.Email) { cc = it }
-                Input("Bcc", bcc, type = KeyboardType.Email) { bcc = it }
-            } else TextButton({ more = true }) { Text("Cc / Bcc") }
-            Input("Betreff", subject) { subject = it }
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().weight(1f), label = { Text("Nachricht") })
+            AnimatedVisibility(focused) {
+                Text(
+                    "An: ${to.ifBlank { "–" }}  ·  ${subject.ifBlank { "kein Betreff" }}  ▾",
+                    Modifier.fillMaxWidth().clickable { focus.clearFocus() }.padding(vertical = 4.dp),
+                    color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            OutlinedTextField(
+                text, { text = it }, Modifier.fillMaxWidth().weight(1f).onFocusChanged { writing = it.isFocused },
+                label = { Text("Nachricht") }, shape = RoundedCornerShape(16.dp),
+            )
             files.forEach { f ->
                 OutlinedButton({ files = files - f; text = TextFieldValue(text.text.replace("[Bild: ${f.name}]", "")) }) {
                     Text("${f.name} · ${Formatter.formatShortFileSize(context, f.bytes.size.toLong())}", maxLines = 1)
@@ -139,7 +176,7 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
                 }
             }
         }
-        Area(Modifier.padding(vertical = 8.dp)) {
+        if (!focused) Area(Modifier.padding(vertical = 8.dp)) {
             ActionRow {
                 ActionButton(Icons.Outlined.AttachFile, "Anhang") { pickFile.launch("*/*") }
                 ActionButton(Icons.Outlined.Image, "Bild") { pickImage.launch("image/*") }

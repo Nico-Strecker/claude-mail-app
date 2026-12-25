@@ -21,7 +21,12 @@ import javax.mail.internet.MimeBodyPart
 import javax.mail.internet.MimeMessage
 import javax.mail.internet.MimeMultipart
 import javax.mail.internet.MimeUtility
+import javax.mail.search.AndTerm
 import javax.mail.search.BodyTerm
+import javax.mail.search.ComparisonTerm
+import javax.mail.search.FlagTerm
+import javax.mail.search.ReceivedDateTerm
+import javax.mail.search.SearchTerm
 import javax.mail.search.FromStringTerm
 import javax.mail.search.OrTerm
 import javax.mail.search.SubjectTerm
@@ -67,8 +72,8 @@ object MailClient {
         putAll(testProps)
     }
 
-    /** Zwei Verbindungen je Konto: Laden im Hintergrund blockiert das Öffnen nicht. */
-    private enum class Lane { SYNC, USER }
+    /** Eigene Verbindungen für Laden, Suchen und Öffnen, damit nichts aufeinander wartet. */
+    private enum class Lane { SYNC, USER, SEARCH }
 
     private class Connection {
         var store: IMAPStore? = null
@@ -229,21 +234,54 @@ object MailClient {
             }
         }
 
-    /** Serverseitige Suche in Posteingang, Archiv und Gesendet (auch im Text). */
-    fun search(a: Account, query: String): List<Mail> = withStore(a, Lane.SYNC) { store ->
-        val term = OrTerm(arrayOf(FromStringTerm(query), SubjectTerm(query), BodyTerm(query)))
-        listOf(Mailbox.INBOX, Mailbox.ARCHIVE, Mailbox.SENT).flatMap { box ->
-            val folder = find(store, box) ?: return@flatMap emptyList<Mail>()
-            folder.open(ImapBox.READ_ONLY)
-            try {
-                val hits = folder.search(term).takeLast(100).toTypedArray()
-                folder.fetch(hits, profile())
-                hits.map { toMail(a, box, folder, it, "") }
-            } finally {
-                runCatching { folder.close(false) }
-            }
+    private val searched = listOf(Mailbox.INBOX, Mailbox.ARCHIVE, Mailbox.SENT)
+    private const val MAX_HITS = 2000
+
+    private fun <T> reading(a: Account, box: Mailbox, block: (IMAPFolder) -> T): T? = withStore(a, Lane.SEARCH) { store ->
+        val folder = find(store, box) ?: return@withStore null
+        folder.open(ImapBox.READ_ONLY)
+        try {
+            block(folder)
+        } finally {
+            runCatching { folder.close(false) }
         }
     }
+
+    private fun term(q: SearchQuery): SearchTerm? {
+        val terms = mutableListOf<SearchTerm>()
+        if (q.text.isNotBlank()) q.text.trim().let { terms += OrTerm(arrayOf(FromStringTerm(it), SubjectTerm(it), BodyTerm(it))) }
+        if (q.from.isNotBlank()) terms += FromStringTerm(q.from.trim())
+        if (q.subject.isNotBlank()) terms += SubjectTerm(q.subject.trim())
+        if (q.body.isNotBlank()) terms += BodyTerm(q.body.trim())
+        if (q.unread) terms += FlagTerm(Flags(Flags.Flag.SEEN), false)
+        // Einen Tag Luft: der Server vergleicht nur das Datum, genau gefiltert wird am Gerät
+        if (q.since > 0) terms += ReceivedDateTerm(ComparisonTerm.GE, Date(q.since - 86_400_000L))
+        return if (terms.size > 1) AndTerm(terms.toTypedArray()) else terms.firstOrNull()
+    }
+
+    /** Sucht ordnerweise auf dem Server und meldet je Ordner die Treffer (UIDs, neueste zuerst). */
+    fun searchIds(a: Account, q: SearchQuery, found: (Mailbox, List<Long>) -> Unit) {
+        val term = term(q)
+        for (box in searched) {
+            val ids = reading(a, box) { folder ->
+                val hits = if (term != null) folder.search(term) else {
+                    val count = folder.messageCount
+                    if (count == 0) emptyArray<Message>() else folder.getMessages(maxOf(1, count - MAX_HITS + 1), count)
+                }
+                val newest = hits.takeLast(MAX_HITS).toTypedArray()
+                folder.fetch(newest, FetchProfile().apply { add(UIDFolder.FetchProfileItem.UID) })
+                newest.map { folder.getUID(it) }.reversed()
+            } ?: continue
+            found(box, ids)
+        }
+    }
+
+    /** Eine Seite Treffer abholen. */
+    fun byUids(a: Account, box: Mailbox, uids: List<Long>): List<Mail> = reading(a, box) { folder ->
+        val messages = messages(folder, uids)
+        folder.fetch(messages, profile())
+        messages.map { toMail(a, box, folder, it, "") }
+    } ?: emptyList()
 
     private fun leaves(p: Part, out: MutableList<Part>, depth: Int = 0) {
         if (depth > 8) return
@@ -304,7 +342,7 @@ object MailClient {
     private fun messages(folder: IMAPFolder, uids: List<Long>): Array<Message> =
         folder.getMessagesByUID(uids.toLongArray()).filterNotNull().toTypedArray()
 
-    fun setRead(a: Account, box: Mailbox, uids: List<Long>, read: Boolean) = withBox(a, box) { _, folder ->
+    fun setRead(a: Account, box: Mailbox, uids: List<Long>, read: Boolean, background: Boolean = false) = withBox(a, box, lane = background) { _, folder ->
         folder.setFlags(messages(folder, uids), Flags(Flags.Flag.SEEN), read)
     }
 

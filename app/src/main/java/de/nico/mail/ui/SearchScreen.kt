@@ -1,0 +1,149 @@
+package de.nico.mail.ui
+
+import de.nico.mail.domain.*
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private enum class Range(val label: String, val days: Int) {
+    YEAR("Dieses Jahr", 0), DAY("Letzter Tag", 1), WEEK("Letzte Woche", 7), MONTH("Letzter Monat", 31), LAST_YEAR("Letztes Jahr", 365);
+
+    fun start(): Long {
+        val calendar = java.util.Calendar.getInstance()
+        if (days == 0) calendar.set(calendar.get(java.util.Calendar.YEAR), 0, 1, 0, 0, 0)
+        else calendar.add(java.util.Calendar.DAY_OF_YEAR, -days)
+        // Auf volle Stunden, damit dieselbe Auswahl dieselbe Suche bleibt
+        calendar.set(java.util.Calendar.MINUTE, 0)
+        calendar.set(java.util.Calendar.SECOND, 0)
+        calendar.set(java.util.Calendar.MILLISECOND, 0)
+        return calendar.timeInMillis
+    }
+}
+
+@Composable
+fun SearchScreen(model: AppModel) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var from by rememberSaveable { mutableStateOf("") }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var body by rememberSaveable { mutableStateOf("") }
+    var extended by rememberSaveable { mutableStateOf(false) }
+    var attachment by rememberSaveable { mutableStateOf(false) }
+    var unread by rememberSaveable { mutableStateOf(false) }
+    var range by rememberSaveable { mutableStateOf(Range.YEAR) }
+    var ranged by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var focused by rememberSaveable { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    val since = remember(range, ranged) { if (ranged) range.start() else 0L }
+    val query = SearchQuery(text, from, subject, body, unread, attachment, since)
+    LaunchedEffect(query) { model.search(query) }
+    // Nur beim ersten Öffnen die Tastatur zeigen, nicht nach der Rückkehr aus einer Mail
+    LaunchedEffect(Unit) {
+        if (!focused) {
+            focused = true
+            focus.requestFocus()
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(start = 4.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück") }
+            Row(
+                Modifier.weight(1f).height(52.dp).clip(CircleShape).background(PillFill).border(1.5.dp, PillBorder, CircleShape).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Search, null, tint = Green)
+                Box(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    if (text.isEmpty()) Text("Mails durchsuchen", color = Grey)
+                    BasicTextField(
+                        text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+                        textStyle = TextStyle(color = White, fontSize = 16.sp), cursorBrush = SolidColor(Green),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                    )
+                }
+                if (text.isNotEmpty()) IconButton({ text = "" }) { Icon(Icons.Outlined.Close, "Leeren", Modifier.size(18.dp)) }
+                IconButton({
+                    extended = !extended
+                    if (!extended) { from = ""; subject = ""; body = "" }
+                }) { Icon(Icons.Outlined.Tune, "Erweiterte Suche", tint = if (extended) Green else Grey) }
+            }
+        }
+        AnimatedVisibility(extended) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Input("Von", from) { from = it }
+                Input("Betreff", subject) { subject = it }
+                Input("Im Text", body) { body = it }
+            }
+        }
+        ActionRow {
+            FilterChip(unread, { unread = !unread }, { Text("Ungelesen") }, shape = CircleShape)
+            FilterChip(attachment, { attachment = !attachment }, { Text("Mit Anhang") }, shape = CircleShape)
+            // Zeitraum steht am Ende; der Pfeil öffnet die Auswahl
+            Box {
+                FilterChip(
+                    ranged, { ranged = !ranged }, { Text(range.label) }, shape = CircleShape,
+                    trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, "Zeitraum wählen", Modifier.size(24.dp).clip(CircleShape).clickable { menu = true }) },
+                )
+                DropdownMenu(menu, { menu = false }) {
+                    Range.entries.forEach { r ->
+                        DropdownMenuItem({ Text(r.label, color = if (ranged && r == range) Green else White) }, { range = r; ranged = true; menu = false })
+                    }
+                }
+            }
+        }
+        if (model.searching) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (query.isEmpty) Text("Tippe einen Begriff oder wähle einen Filter.", Modifier.padding(24.dp), color = Grey)
+        else {
+            Text("${model.results.size} Treffer", Modifier.padding(horizontal = 16.dp), color = Grey, fontSize = 13.sp)
+            MailList(model, model.results, swipeable = false, onEnd = model::searchMore, loading = model.searching)
+        }
+    }
+}

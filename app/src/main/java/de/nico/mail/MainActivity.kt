@@ -29,7 +29,20 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Snackbar
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -150,6 +163,8 @@ private fun Navigation(model: AppModel) {
                     is Screen.BoxView -> BoxScreen(model, s.box)
                     is Screen.FolderEdit -> FolderEditScreen(model, s.name)
                     Screen.Search -> SearchScreen(model)
+                    Screen.Rules -> RulesScreen(model)
+                    is Screen.RuleEdit -> RuleEditScreen(model, s.name)
                     Screen.Cleanup -> CleanupScreen(model)
                     Screen.Trusted -> TrustedScreen(model)
                     Screen.Calendar -> CalendarScreen(model)
@@ -167,9 +182,23 @@ private fun UndoBar(model: AppModel, modifier: Modifier) {
     var label by remember { mutableStateOf("") }
     if (undo != null) label = undo.label
     AnimatedVisibility(undo != null, modifier.padding(16.dp, 0.dp, 16.dp, 84.dp), slideInVertically { it } + fadeIn(), slideOutVertically { it } + fadeOut()) {
-        Snackbar(
-            action = { TextButton({ model.undoMove() }) { Text("Rückgängig", color = Green) } },
-            containerColor = Panel, contentColor = White,
-        ) { Text(label) }
+        // Langsam wandernder Verlauf im Rahmen hebt die Leiste vom Hintergrund ab
+        val shift by rememberInfiniteTransition(label = "rand").animateFloat(
+            0f, 900f, infiniteRepeatable(tween(2800, easing = LinearEasing)), label = "lauf",
+        )
+        val accent = if (label.endsWith(Mailbox.TRASH.label)) Red else Green
+        val brush = Brush.linearGradient(
+            listOf(accent, accent.copy(alpha = 0.15f), accent),
+            start = Offset(shift, 0f), end = Offset(shift + 450f, 120f), tileMode = TileMode.Mirror,
+        )
+        val shape = RoundedCornerShape(18.dp)
+        Row(
+            Modifier.fillMaxWidth().shadow(14.dp, shape).clip(shape).background(androidx.compose.ui.graphics.Color(0xFF1C1C1C))
+                .border(2.dp, brush, shape).padding(start = 18.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, Modifier.weight(1f), color = White)
+            TextButton({ model.undoMove() }) { Text("Rückgängig", color = accent) }
+        }
     }
 }

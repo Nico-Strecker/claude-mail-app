@@ -10,6 +10,10 @@ import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box as Area
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,38 +60,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-@Composable
-fun SearchScreen(model: AppModel) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var attachments by rememberSaveable { mutableStateOf(false) }
-    var thisYear by rememberSaveable { mutableStateOf(false) }
-    var unread by rememberSaveable { mutableStateOf(false) }
-    val yearStart = remember {
-        java.util.Calendar.getInstance().apply { set(get(java.util.Calendar.YEAR), 0, 1, 0, 0, 0) }.timeInMillis
-    }
-    val hits = model.results.filter {
-        (!attachments || it.hasAttachment) && (!thisYear || it.date >= yearStart) && (!unread || it.unread)
-    }
-    Column(Modifier.fillMaxSize()) {
-        Header("Suche", { model.back() })
-        OutlinedTextField(
-            query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
-            label = { Text("Suchbegriff") },
-            leadingIcon = { Icon(Icons.Outlined.Search, null) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) model.search(query.trim()) }),
-        )
-        ActionRow {
-            FilterChip(attachments, { attachments = !attachments }, { Text("Mit Anhang") })
-            FilterChip(thisYear, { thisYear = !thisYear }, { Text("Dieses Jahr") })
-            FilterChip(unread, { unread = !unread }, { Text("Ungelesen") })
-        }
-        if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text("${hits.size} Treffer", Modifier.padding(horizontal = 16.dp), color = Grey, fontSize = 13.sp)
-        MailList(model, hits, swipeable = false)
-    }
-}
 
 /** Wer schickt am meisten, ohne dass du es liest? */
 @Composable
@@ -197,71 +169,6 @@ fun CalendarScreen(model: AppModel) {
     }
 }
 
-/** Regel-Editor für virtuelle Ordner. */
-@Composable
-fun FolderEditScreen(model: AppModel, original: String?) {
-    val existing = model.folders.firstOrNull { it.name == original }
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var conditions by remember { mutableStateOf(existing?.conditions ?: emptyList()) }
-    var hide by remember { mutableStateOf(existing?.hide ?: false) }
-    var ticker by remember { mutableStateOf(existing?.ticker ?: TickerMode.BOTH) }
-    var field by remember { mutableStateOf(Field.FROM) }
-    var value by remember { mutableStateOf("") }
-
-    fun pending() = if (field == Field.ATTACHMENT || value.isBlank()) null else Condition(field, value.trim())
-    val duplicate = model.folders.any { it.name.equals(name.trim(), true) && it.name != original }
-
-    Column(Modifier.fillMaxSize()) {
-        Header(if (existing == null) "Neuer Ordner" else "Ordner bearbeiten", { model.back() })
-        Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 16.dp)) {
-            Input("Name (z. B. Rechnungen)", name) { name = it }
-            if (duplicate) Text("Diesen Namen gibt es schon.", color = Grey)
-            Section("WENN EINE DAVON ZUTRIFFT")
-            conditions.forEach { c ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).panel(12).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (c.field == Field.ATTACHMENT) "Hat einen Anhang" else "${c.field.label} enthält „${c.value}“", Modifier.weight(1f))
-                    IconButton({ conditions = conditions - c }) { Icon(Icons.Outlined.Close, "Entfernen") }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field.entries.forEach { FilterChip(field == it, { field = it }, { Text(it.label) }) }
-            }
-            if (field != Field.ATTACHMENT) Input("enthält", value) { value = it }
-            TextButton(
-                {
-                    val add = if (field == Field.ATTACHMENT) Condition(field, "") else pending()
-                    if (add != null) conditions = (conditions + add).distinct()
-                    value = ""
-                },
-            ) { Text("+ Bedingung") }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Aus Haupt-Posteingang ausblenden")
-                    Text("Mails erscheinen nur in diesem Ordner", color = Grey, fontSize = 12.sp)
-                }
-                Switch(hide, { hide = it })
-            }
-            Section("IM TICKER ZEIGEN")
-            TickerMode.entries.forEach { FilterChip(ticker == it, { ticker = it }, { Text(it.label) }) }
-
-            Button(
-                {
-                    val all = (conditions + listOfNotNull(pending())).distinct()
-                    val folder = Folder(name.trim(), all, hide, ticker, existing?.manual ?: emptySet())
-                    model.saveFolders(model.folders.filterNot { it.name == original } + folder)
-                    model.back()
-                },
-                Modifier.fillMaxWidth().padding(top = 16.dp), enabled = name.isNotBlank() && !duplicate,
-            ) { Text("Regel speichern") }
-            if (existing != null) TextButton({
-                model.saveFolders(model.folders - existing)
-                model.home()
-            }) { Text("Ordner löschen (Mails bleiben erhalten)") }
-        }
-    }
-}
-
 @Composable
 private fun <T> Choices(options: List<T>, selected: T, label: (T) -> String, pick: (T) -> Unit) = ActionRowPlain {
     options.forEach { FilterChip(it == selected, { pick(it) }, { Text(label(it)) }) }
@@ -287,6 +194,11 @@ fun SettingsScreen(model: AppModel) {
     val s = model.settings
     val sync = rememberSync(model)
     var remove by remember { mutableStateOf<Account?>(null) }
+    var picture by remember { mutableStateOf<String?>(null) }
+    var target by rememberSaveable { mutableStateOf("") }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) model.setAccountImage(target, uri)
+    }
     fun save(settings: Settings) = model.saveSettings(settings)
 
     Column(Modifier.fillMaxSize()) {
@@ -294,11 +206,13 @@ fun SettingsScreen(model: AppModel) {
         Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 16.dp)) {
             Section("KONTEN")
             model.accounts.forEach {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(it.email, Modifier.weight(1f))
+                Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Area(Modifier.clip(CircleShape).clickable { picture = it.email }) { AccountImage(model, it.email, 40) }
+                    Text(it.email, Modifier.weight(1f).padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TextButton({ remove = it }) { Text("Entfernen") }
                 }
             }
+            Text("Tippe auf das Bild, um es zu ändern.", color = Grey, fontSize = 12.sp)
             TextButton({ model.go(Screen.Setup) }) { Text("+ Konto hinzufügen") }
 
             Section("VIRTUELLE ORDNER")
@@ -306,6 +220,15 @@ fun SettingsScreen(model: AppModel) {
                 Text(f.name, Modifier.fillMaxWidth().clickable { model.go(Screen.FolderEdit(f.name)) }.padding(vertical = 10.dp))
             }
             TextButton({ model.go(Screen.FolderEdit(null)) }) { Text("+ Neuer Ordner") }
+
+            Section("REGELN")
+            Row(
+                Modifier.fillMaxWidth().panel(14).clickable { model.go(Screen.Rules) }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Automatisch als gelesen markieren", Modifier.weight(1f))
+                Text("${s.rules.size}  ›", color = Green)
+            }
 
             Section("TICKER: ZEITRAUM FÜR „NEU“")
             Choices(listOf(1, 3, 7, 14, 30), s.days, { if (it == 1) "1 Tag" else "$it Tage" }) { save(s.copy(days = it)) }
@@ -354,6 +277,15 @@ fun SettingsScreen(model: AppModel) {
                 }
             }
         }
+    }
+    picture?.let { email ->
+        AlertDialog(
+            onDismissRequest = { picture = null },
+            title = { Text("Kontobild") },
+            text = { Text("Eigenes Bild wählen oder das Logo des Anbieters zeigen.") },
+            confirmButton = { TextButton({ target = email; picture = null; pick.launch("image/*") }) { Text("Bild wählen") } },
+            dismissButton = { TextButton({ model.setAccountImage(email, null); picture = null }) { Text("Anbieter-Logo") } },
+        )
     }
     remove?.let { account ->
         AlertDialog(

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Drafts
 import androidx.compose.material.icons.outlined.Folder as FolderIcon
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Rule
 import androidx.compose.material.icons.outlined.Mail as MailIcon
 import androidx.compose.material.icons.outlined.Settings as SettingsIcon
 import androidx.compose.material3.Icon
@@ -79,7 +80,7 @@ fun Drawer(model: AppModel, close: () -> Unit) {
             AccountDot(model.account == null, { model.account = null }) { Icon(Icons.Outlined.Home, "Alle Konten", tint = Green) }
             model.accounts.forEach { a ->
                 AccountDot(model.account == a.email, { model.account = a.email }) {
-                    Text(a.email.take(1).uppercase(), color = Green, fontWeight = FontWeight.Bold)
+                    AccountImage(model, a.email, 36)
                 }
             }
             IconButton({ go(Screen.Setup) }) { Icon(Icons.Outlined.Add, "Konto hinzufügen") }
@@ -102,6 +103,7 @@ fun Drawer(model: AppModel, close: () -> Unit) {
             }
             DrawerItem("Neuer Ordner", Icons.Outlined.Add) { go(Screen.FolderEdit(null)) }
             Section("    MEHR")
+            DrawerItem("Regeln", Icons.Outlined.Rule) { go(Screen.Rules) }
             DrawerItem("Aufräumen", Icons.Outlined.CleaningServices) { go(Screen.Cleanup) }
             DrawerItem("Kalender", Icons.Outlined.CalendarMonth) { go(Screen.Calendar) }
             DrawerItem("Einstellungen", Icons.Outlined.SettingsIcon) { go(Screen.SettingsView) }

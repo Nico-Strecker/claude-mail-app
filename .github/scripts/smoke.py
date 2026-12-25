@@ -81,6 +81,59 @@ shot("ticker")
 tap("Ordner-Liste")
 tap("Sonstige")
 shot("sonstige")
+
+
+def dismiss():
+    """Der Demo-Server existiert nicht: Fehlerdialog wegklicken."""
+    for text, x, y in nodes():
+        if text == "OK":
+            adb("shell", "input", "tap", str(x), str(y))
+            time.sleep(1)
+
+
+def back(wait=2):
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(wait)
+
+
+def pull():
+    adb("shell", "input", "swipe", "540", "900", "540", "1700", "400")
+    time.sleep(5)
+    dismiss()
+    time.sleep(1)
+
+
+# Mail öffnen, zurück, herunterziehen: die Liste muss stehen bleiben
+dismiss()
+tap("Modekontor", wait=4)
+dismiss()
+shot("lesen")
+back()
+pull()
+shot("nach_ziehen")
+
+tap("Suchen", wait=2)
+tap("Ungelesen", wait=4)
+dismiss()
+back(1)
+shot("suche")
+tap("Zurück")
+tap("Konten öffnen")
+tap("Regeln")
+tap("+ Neue Regel")
+shot("regel")
+back()
+back()
+tap("Konten öffnen")
+tap("Neuer Ordner")
+shot("ordner")
+back()
+tap("Neue Mail", wait=2)
+shot("schreiben")
+tap("Nachricht", wait=2)
+shot("schreiben_fokus")
+back()
+back()
 tap("Konten öffnen")
 shot("menue")
 tap("Einstellungen")
@@ -88,3 +141,11 @@ shot("einstellungen")
 adb("shell", "am", "start", "-W", "-n", "de.nico.mail/.DemoMailActivity")
 time.sleep(6)
 shot("mail")
+adb("shell", "am", "force-stop", "de.nico.mail")
+adb("shell", "am", "start", "-W", "-n", "de.nico.mail/.DemoMailActivity", "--ez", "wide", "true")
+time.sleep(6)
+shot("mail_breit")
+log = adb("logcat", "-d")
+if "FATAL EXCEPTION" in log:
+    print("\n".join(l for l in log.splitlines() if "AndroidRuntime" in l)[-4000:])
+    sys.exit("SMOKE: Absturz in den Ansichten")

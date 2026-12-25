@@ -183,7 +183,7 @@ object Logos {
     /** Das Symbol, das auch im Browser-Tab erscheint. */
     private fun fromPage(domain: String): ByteArray? = listOf("https://www.$domain/", "https://$domain/")
         .firstNotNullOfOrNull { page ->
-            download(page, cut = true)?.let { (html, url) -> Icons.links(String(html), url).firstNotNullOfOrNull { image(it) } }
+            download(page, cut = true)?.let { (html, url) -> LogoSources.links(String(html), url).firstNotNullOfOrNull { image(it) } }
         }
 
     private fun image(url: String) = download(url, cut = false)?.first?.takeIf { decode(it) != null }
@@ -251,7 +251,18 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
         }
         val fresh = store.accounts().flatMap { a ->
             runCatching { MailClient.load(a, limit = 30) }.getOrDefault(emptyList())
-        }.filter { it.unread && it.date > since && it.fromAddress.lowercase() !in settings.blocked }
+        }.filter { it.unread && it.fromAddress.lowercase() !in settings.blocked }
+            .let { unread ->
+                val done = store.ruleDone
+                val hits = Rules.hits(settings.rules, unread, done)
+                val marked = hits.groupBy { it.account }.flatMap { (email, list) ->
+                    val account = store.accounts().firstOrNull { it.email == email } ?: return@flatMap emptyList<Mail>()
+                    runCatching { MailClient.setRead(account, Mailbox.INBOX, list.map { it.uid }, true, background = true); list }
+                        .getOrDefault(emptyList())
+                }
+                if (marked.isNotEmpty()) store.ruleDone = done + marked.map { it.key }
+                unread - marked.toSet()
+            }.filter { it.date > since }
         if (fresh.isEmpty()) return Result.success()
         store.notifiedUntil = fresh.maxOf { it.date }
         // Nur für relevante Mails, nicht für Werbung; beim ersten Lauf still

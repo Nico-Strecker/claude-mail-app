@@ -183,7 +183,7 @@ object Events {
 }
 
 /** Wo man nach dem Logo eines Absenders sucht. */
-object Icons {
+object LogoSources {
     private val free = setOf("gmail.com", "googlemail.com", "gmx.de", "gmx.net", "web.de", "outlook.com", "hotmail.com", "yahoo.com", "yahoo.de", "icloud.com", "t-online.de", "freenet.de", "posteo.de", "mail.de")
     private val suffixes = setOf("co.uk", "org.uk", "com.au", "co.at", "or.at", "co.jp", "com.br", "co.nz", "com.tr")
 
@@ -208,4 +208,55 @@ object Icons {
             val size = attribute("sizes")?.substringBefore('x')?.toIntOrNull() ?: if ("apple" in rel) 180 else 32
             url?.takeIf { it.startsWith("https://") }?.let { it to size }
         }.sortedByDescending { it.second }.map { it.first }.distinct().take(4).toList()
+}
+
+/** Regeln: eine Mail passt, wenn in irgendeiner Gruppe (ODER) alle Bedingungen (UND) zutreffen. */
+object Rules {
+    fun hits(rules: List<Rule>, mails: List<Mail>, done: Set<String>): List<Mail> =
+        if (rules.isEmpty()) emptyList()
+        else mails.filter { m -> m.unread && m.box == Mailbox.INBOX && m.key !in done && rules.any { it.matches(m) } }
+}
+
+/** Such-Filter; leere Felder zählen nicht. */
+data class SearchQuery(
+    val text: String = "",
+    val from: String = "",
+    val subject: String = "",
+    val body: String = "",
+    val unread: Boolean = false,
+    val attachment: Boolean = false,
+    val since: Long = 0,
+) {
+    val isEmpty get() = text.isBlank() && from.isBlank() && subject.isBlank() && body.isBlank() && !unread && !attachment && since == 0L
+
+    /** Was sich immer am Gerät prüfen lässt. */
+    fun accepts(m: Mail) = (!unread || m.unread) && (!attachment || m.hasAttachment) && m.date >= since
+
+    /** Sofort-Treffer aus den schon geladenen Mails, bevor der Server antwortet. */
+    fun matchesLocally(m: Mail): Boolean {
+        fun has(value: String, vararg where: String) = value.isBlank() || where.any { it.contains(value.trim(), true) }
+        return accepts(m) && has(text, m.from, m.fromAddress, m.subject, m.preview) &&
+            has(from, m.from, m.fromAddress) && has(subject, m.subject) && has(body, m.preview)
+    }
+}
+
+/** Breite, für die eine Mail gebaut ist, damit sie verkleinert statt abgeschnitten wird. */
+object Layout {
+    private val tag = Regex("(?i)<(table|td|div|img)\\b[^>]*>")
+    private val width = Regex("(?i)(?<![\\w-])(?:min-)?width\\s*[:=]\\s*[\"']?\\s*(\\d{3,4})(?![\\d%.])")
+
+    fun fixedWidth(html: String): Int? =
+        tag.findAll(html).flatMap { width.findAll(it.value) }.mapNotNull { it.groupValues[1].toIntOrNull() }
+            .filter { it in 361..1000 }.maxOrNull()
+}
+
+/** Zu welchem Anbieter ein Konto gehört (für das Logo). */
+fun providerDomain(email: String): String {
+    val domain = email.substringAfter('@').lowercase()
+    return when {
+        domain == "gmail.com" || domain == "googlemail.com" -> "google.com"
+        domain.startsWith("gmx.") -> "gmx.net"
+        domain.startsWith("hotmail.") || domain.startsWith("outlook.") || domain.startsWith("live.") -> "outlook.com"
+        else -> domain
+    }
 }
