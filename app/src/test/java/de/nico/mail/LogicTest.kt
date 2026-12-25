@@ -12,6 +12,20 @@ import org.junit.Test
 
 class LogicTest {
     @org.junit.Test
+    fun paymentMethodIsNoBill() {
+        val ad = mail("info@mobilzahlen.de", "Dein Cashback aus dem Adventskalender").copy(
+            preview = "Kaufe etwas und bezahle per Handyrechnung. Du bekommst dein Geld zurück, als Gutschrift auf deiner Telekom Rechnung.",
+        )
+        org.junit.Assert.assertTrue(Detect.of(ad).none { it.kind == "rechnung" })
+        org.junit.Assert.assertTrue(Detect.of(mail("a@b.de", "Zahle jetzt per Handyrechnung")).isEmpty())
+        listOf("Deine Rechnung ist da", "Ihre Stromrechnung", "Mobilfunk-Rechnung Dezember", "Your invoice").forEach {
+            org.junit.Assert.assertTrue(it, Detect.of(mail("a@b.de", it)).any { i -> i.kind == "rechnung" })
+        }
+        val text = mail("a@b.de", "Neues von uns").copy(preview = "Hallo, deine Rechnung vom 01.12. liegt bereit.")
+        org.junit.Assert.assertEquals("01.12.", Detect.of(text).single().value)
+    }
+
+    @org.junit.Test
     fun findsPostalAddresses() {
         fun only(text: String) = Places.find(text).singleOrNull()
         org.junit.Assert.assertEquals("Hauptstraße 5, 91171 Greding", only("Besuchen Sie uns in der Hauptstraße 5, 91171 Greding und staunen."))

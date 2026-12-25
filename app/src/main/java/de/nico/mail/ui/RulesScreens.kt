@@ -128,7 +128,7 @@ private fun Switched(title: String, hint: String, on: Boolean, set: (Boolean) ->
             Text(title)
             Text(hint, color = Grey, fontSize = 12.sp)
         }
-        Switch(on, set)
+        MailSwitch(on, set)
     }
 }
 

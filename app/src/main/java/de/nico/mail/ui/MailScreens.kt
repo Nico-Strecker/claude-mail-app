@@ -210,20 +210,25 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         { Text(a.label) }, { menu = false; a.run() },
                         leadingIcon = { Icon(a.icon, null, tint = if (a.tint == Color.Unspecified) White else a.tint) },
                     )
-                    inMenu.forEach { item(it.second) }
+                    // Gruppen: Ansicht, Ablegen und Logo, Spam, ganz unten Debug
+                    if (inMenu.isNotEmpty()) {
+                        inMenu.forEach { item(it.second) }
+                        HorizontalDivider(color = Line)
+                    }
                     item(Action(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) })
-                    if (mail.box == Mailbox.SPAM) item(Action(Icons.Outlined.Inbox, "Kein Spam") {
+                    item(Action(Icons.Outlined.AddPhotoAlternate, "Eigenes Logo wählen") { pickLogo.launch("image/*") })
+                    if (imageVersion >= 0 && AccountImages.load(context, AccountImages.sender(address)) != null) {
+                        item(Action(Icons.Outlined.Delete, "Eigenes Logo entfernen") { model.setAccountImage(AccountImages.sender(address), null) })
+                    }
+                    HorizontalDivider(color = Line)
+                    if (mail.box == Mailbox.SPAM) item(Action(Icons.Outlined.Inbox, "Kein Spam", Green) {
                         model.saveSettings(model.settings.copy(blocked = model.settings.blocked - address))
                         leave { model.move(listOf(mail), Mailbox.INBOX) }
                     }) else {
                         val marked = address in model.settings.suspects
                         item(Action(Icons.Outlined.GppMaybe, if (marked) "Markierung entfernen" else "Vermutlich Spam", Yellow) { model.suspect(address, !marked) })
-                        item(Action(Icons.Outlined.Warning, "Spam") { leave { model.move(listOf(mail), Mailbox.SPAM) } })
+                        item(Action(Icons.Outlined.Warning, "Spam", Orange) { leave { model.move(listOf(mail), Mailbox.SPAM) } })
                         item(Action(Icons.Outlined.Block, "Blockieren", Red) { leave { model.block(mail) } })
-                    }
-                    item(Action(Icons.Outlined.AddPhotoAlternate, "Eigenes Logo wählen") { pickLogo.launch("image/*") })
-                    if (imageVersion >= 0 && AccountImages.load(context, AccountImages.sender(address)) != null) {
-                        item(Action(Icons.Outlined.Delete, "Eigenes Logo entfernen") { model.setAccountImage(AccountImages.sender(address), null) })
                     }
                     HorizontalDivider(color = Line)
                     item(Action(Icons.Outlined.BugReport, "Debug") { model.go(Screen.InsightMail(mail)) })
@@ -248,7 +253,8 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                             Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { beside.filter { it.first != "images" }.forEach { SideButton(it.second) } }
+                    // "Bilder laden" als unterster Knopf, am nächsten an der Mail
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { beside.sortedBy { it.first == "images" }.forEach { SideButton(it.second) } }
                 }
                 VerdictBanner(verdict) {
                     model.suspect(address, false)
@@ -259,10 +265,6 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
                 )
                 if (body != null && !spam) AttachmentBar(model, mail, body, plain) { confirmUnsubscribe = true }
-                // "Bilder laden" steht immer ganz unten im Kopf, direkt an der Mail
-                beside.firstOrNull { it.first == "images" }?.let {
-                    Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 2.dp), horizontalArrangement = Arrangement.End) { SideButton(it.second) }
-                }
             }
         }
 

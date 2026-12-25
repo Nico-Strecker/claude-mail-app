@@ -189,7 +189,7 @@ private fun Toggle(title: String, hint: String, on: Boolean, set: (Boolean) -> U
             Text(title)
             Text(hint, color = Grey, fontSize = 12.sp)
         }
-        Switch(on, set)
+        MailSwitch(on, set)
     }
 
 @Composable
@@ -254,7 +254,7 @@ fun SettingsScreen(model: AppModel) {
             listOf("images" to "Bilder laden", "trust" to "Vertrauen", "dark" to "Hell / Dunkel").forEach { (key, label) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f))
-                    Switch(key !in s.inMenu, { on -> save(s.copy(inMenu = if (on) s.inMenu - key else s.inMenu + key)) })
+                    MailSwitch(key !in s.inMenu) { on -> save(s.copy(inMenu = if (on) s.inMenu - key else s.inMenu + key)) }
                 }
             }
 

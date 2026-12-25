@@ -106,9 +106,11 @@ data class Settings(
     /** Knöpfe der Mailansicht, die ins ⋮-Menü gewandert sind. */
     val inMenu: Set<String> = emptySet(),
     val marquee: Boolean = true,
-    val unreadDot: Boolean = false,
+    val unreadDot: Boolean = true,
     /** Absenderbild aus den Kontakten des Handys, nur mit Zustimmung. */
     val contactPhotos: Boolean = false,
+    /** Ausgeblendete Hinweis-Boxen ("art:mail"). */
+    val hiddenInfos: Set<String> = emptySet(),
 )
 
 private fun conditions(list: List<Condition>) = JSONArray().also { a ->
@@ -155,7 +157,7 @@ object Config {
         .put("currentFirst", s.currentFirst).put("logos", s.logos).put("spamCheck", s.spamCheck).put("notifications", s.notifications)
         .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
         .put("suspects", JSONArray(s.suspects.toList())).put("inMenu", JSONArray(s.inMenu.toList()))
-        .put("marquee", s.marquee).put("unreadDot", s.unreadDot).put("contactPhotos", s.contactPhotos)
+        .put("marquee", s.marquee).put("dot", s.unreadDot).put("hiddenInfos", JSONArray(s.hiddenInfos.toList().takeLast(100))).put("contactPhotos", s.contactPhotos)
         .put("rules", JSONArray().also { a ->
             s.rules.forEach { r ->
                 a.put(JSONObject().put("name", r.name).put("since", r.since).put("groups", JSONArray(r.groups.map { conditions(it) })))
@@ -170,7 +172,8 @@ object Config {
         fun set(key: String) = o.optJSONArray(key)?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: emptySet()
         return Settings(
             suspects = set("suspects"), inMenu = set("inMenu"),
-            marquee = o.optBoolean("marquee", true), unreadDot = o.optBoolean("unreadDot"), contactPhotos = o.optBoolean("contactPhotos"),
+            marquee = o.optBoolean("marquee", true), unreadDot = o.optBoolean("dot", true),
+            hiddenInfos = o.optJSONArray("hiddenInfos")?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: emptySet(), contactPhotos = o.optBoolean("contactPhotos"),
             rules = List(rules.length()) { i ->
                 val r = rules.getJSONObject(i)
                 val groups = r.getJSONArray("groups")

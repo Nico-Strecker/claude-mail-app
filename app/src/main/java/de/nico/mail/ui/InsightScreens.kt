@@ -1,5 +1,15 @@
 package de.nico.mail.ui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Folder as FolderIcon
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.Icons
+import androidx.compose.animation.animateContentSize
 import de.nico.mail.data.AccountImages
 import de.nico.mail.data.Contacts
 import de.nico.mail.data.Logos
@@ -217,27 +227,32 @@ fun InsightListScreen(model: AppModel, group: String) {
     }
 }
 
-/** Eine Station im Ablauf: Punkt mit Linie links, Ergebnis und Einzelprüfungen rechts. */
+/** Eine Frage mit Antwort und Grund; die einzelnen Prüfungen erst auf Antippen. */
 @Composable
-private fun Station(heading: String, result: String, color: Color, last: Boolean = false, steps: List<Pair<String, Boolean>> = emptyList()) =
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        Column(Modifier.width(34.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(22.dp).clip(CircleShape).background(color.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-            }
-            if (!last) Box(Modifier.width(2.dp).weight(1f).background(Line))
+private fun Answer(
+    icon: ImageVector, question: String, answer: String, because: List<String>, color: Color = White,
+    checks: List<Pair<String, Boolean>> = emptyList(),
+) {
+    var open by rememberSaveable(question) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).panel(18)
+            .then(if (checks.isEmpty()) Modifier else Modifier.clickable { open = !open }).animateContentSize().padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(18.dp), tint = Green)
+            Text(question, Modifier.weight(1f).padding(start = 8.dp), color = Grey, fontSize = 13.sp)
+            if (checks.isNotEmpty()) Text(if (open) "Weniger" else "Details", color = Green, fontSize = 12.sp)
         }
-        Column(Modifier.weight(1f).padding(start = 8.dp, bottom = 12.dp).panel(18).padding(14.dp)) {
-            Text(heading, color = Grey, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(result, color = color, fontWeight = FontWeight.Bold)
-            steps.forEach { (text, hit) ->
-                Row(Modifier.padding(top = 6.dp)) {
-                    Text(if (hit) "●" else "○", color = if (hit) color else Grey, fontSize = 12.sp)
-                    Text(text, Modifier.padding(start = 8.dp), color = if (hit) White else Grey, fontSize = 13.sp)
-                }
+        Text(answer, Modifier.padding(top = 6.dp), color = color, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        because.forEach { Text(it, Modifier.padding(top = 2.dp), color = White, fontSize = 13.sp) }
+        if (open) checks.forEach { (text, hit) ->
+            Row(Modifier.padding(top = 6.dp)) {
+                Text(if (hit) "✓" else "–", color = if (hit) Green else Grey, fontSize = 13.sp)
+                Text(text, Modifier.padding(start = 8.dp), color = if (hit) White else Grey, fontSize = 13.sp)
             }
         }
     }
+}
 
 @Composable
 fun InsightMailScreen(model: AppModel, mail: Mail) {
@@ -252,23 +267,63 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
     val listed = Spam.candidates(mail.fromAddress).any(model::listed)
 
     val place = when {
-        blocked -> "Nirgends: Absender ist blockiert"
+        blocked -> "Nirgends"
         hiddenBy != null -> "Nur im Ordner „${hiddenBy.name}“"
-        category.isEmpty() -> "Posteingang · Relevant"
-        else -> "Posteingang · Sonstige · $category"
+        category.isEmpty() -> "Relevant"
+        else -> "Sonstige · $category"
     }
 
     Column(Modifier.fillMaxSize()) {
-        Header("Warum hier?", { model.back() })
+        Header("Warum so?", { model.back() })
         Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 14.dp)) {
-            Column(
-                Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(22.dp)).background(PillFill)
-                    .border(1.dp, PillBorder, RoundedCornerShape(22.dp)).padding(16.dp),
-            ) {
-                Text(mail.subject, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.padding(start = 2.dp, bottom = 14.dp)) {
+                Text(mail.subject, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${mail.from} · ${mail.fromAddress}", color = Grey, fontSize = 12.sp)
-                Text("→ $place", Modifier.padding(top = 10.dp), color = Green, fontWeight = FontWeight.Bold)
             }
+            Answer(
+                Icons.Outlined.Inbox, "Wo landet die Mail?", place,
+                listOf(if (blocked) "Du hast den Absender blockiert." else "Weil: $reason"),
+                checks = listOf("Als Massenmail gekennzeichnet" to mail.bulk, "Absender blockiert" to blocked),
+            )
+
+            val boxes = Detect.of(mail)
+            val shownInbox = category.isEmpty() || category == "Updates"
+            Answer(
+                Icons.Outlined.Lightbulb, "Gibt es eine Hinweis-Box?",
+                if (boxes.isEmpty()) "Nein" else boxes.joinToString { it.title.substringBefore(" ·") },
+                boxes.map { "Weil ${it.reason}." } + when {
+                    boxes.isEmpty() -> listOf("Nichts in Betreff oder Vorschau passt eindeutig.")
+                    !shownInbox || verdict.risk != Risk.NONE -> listOf("Wird aber nicht gezeigt: nur für unauffällige Mails in Relevant oder Updates.")
+                    else -> listOf("Gezeigt wird je Art nur die neueste, und nur eine Zeit lang.")
+                },
+            )
+
+            val color = when (verdict.risk) { Risk.NONE -> Green; Risk.SUSPECT -> Yellow; Risk.DANGER -> Red }
+            val label = when (verdict.risk) { Risk.NONE -> "Unauffällig"; Risk.SUSPECT -> "Verdächtig"; Risk.DANGER -> "Gefährlich" }
+            val signals = Spam.signals(mail)
+            Answer(
+                Icons.Outlined.Shield, "Ist sie verdächtig?", if (model.settings.spamCheck) label else "Prüfung ist ausgeschaltet",
+                verdict.reasons.ifEmpty { listOf(if (trusted) "Du vertraust dem Absender." else "Keine Auffälligkeiten.") }, color,
+                checks = listOf(
+                    "Absender laut Server gefälscht (DMARC)" to mail.dmarcFail,
+                    "Domain steht auf der Phishing-Liste" to listed,
+                    "Von dir als vermutlich Spam markiert" to (address in model.settings.suspects),
+                    "Du vertraust dem Absender" to trusted,
+                ) + signals.map { it.title to it.hit },
+            )
+
+            Answer(
+                Icons.Outlined.FolderIcon, "Ordner und Regeln",
+                (folders.map { it.name } + rules.map { "Regel „${it.name}“" }).joinToString().ifEmpty { "Nichts trifft zu" },
+                emptyList(),
+                checks = folders.flatMap { f ->
+                    val manual = if (mail.key in f.manual) listOf("${f.name}: von Hand zugeordnet" to true) else emptyList()
+                    manual + f.conditions.map { c ->
+                        "${f.name}: ${c.field.label}${if (c.field == Field.ATTACHMENT) " vorhanden" else " enthält „${c.value}“"}" to c.matches(mail)
+                    }
+                },
+            )
+
             val context = LocalContext.current
             val logo = remember(mail.key, imageVersion) {
                 val domains = LogoSources.domains(mail.fromAddress)
@@ -276,41 +331,14 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
                     AccountImages.load(context, AccountImages.sender(address)) != null -> "Von dir gewählt" to "Eigenes Bild für $address"
                     model.settings.contactPhotos && verdict.risk == Risk.NONE && Contacts.photo(context, address) != null ->
                         "Aus deinen Kontakten" to "Foto des Kontakts mit $address"
-                    !model.settings.logos -> "Buchstabe" to "Absender-Logos sind ausgeschaltet"
-                    domains.isEmpty() -> "Buchstabe" to "Privater Postfach-Anbieter: kein Anbieter-Logo"
+                    !model.settings.logos -> "Anfangsbuchstabe" to "Absender-Logos sind ausgeschaltet"
+                    domains.isEmpty() -> "Anfangsbuchstabe" to "Privater Postfach-Anbieter: kein Anbieter-Logo"
                     else -> Logos.source(context, domains)?.let { "Von der Webseite" to it }
-                        ?: ("Buchstabe" to "Kein Logo gefunden auf ${domains.joinToString()}")
+                        ?: ("Anfangsbuchstabe" to "Kein Logo gefunden auf ${domains.joinToString()}")
                 }
             }
-            Station("BILD · ${logo.first.uppercase()}", logo.second, Green)
-            Station("1 · BLOCKIERT?", if (blocked) "Ja" else "Nein", if (blocked) Red else Green)
-            Station(
-                "2 · KATEGORIE", title(category), categories.first { it.first == category }.second,
-                steps = listOf(reason to true, "Massenmail-Kennzeichen in den Kopfzeilen" to mail.bulk),
-            )
-            Station(
-                "3 · VIRTUELLE ORDNER", folders.joinToString { it.name }.ifEmpty { "Keiner passt" }, if (folders.isEmpty()) Grey else Green,
-                steps = folders.flatMap { f ->
-                    val manual = if (mail.key in f.manual) listOf("${f.name}: von Hand zugeordnet" to true) else emptyList()
-                    manual + f.conditions.map { c ->
-                        "${f.name}: ${c.field.label}${if (c.field == Field.ATTACHMENT) " vorhanden" else " enthält „${c.value}“"}" to c.matches(mail)
-                    }
-                },
-            )
-            Station("4 · REGELN", rules.joinToString { it.name }.ifEmpty { "Keine greift" }, if (rules.isEmpty()) Grey else Green)
-            val color = when (verdict.risk) { Risk.NONE -> Green; Risk.SUSPECT -> Yellow; Risk.DANGER -> Red }
-            val label = when (verdict.risk) { Risk.NONE -> "Unauffällig"; Risk.SUSPECT -> "Verdächtig"; Risk.DANGER -> "Gefährlich" }
-            val signals = Spam.signals(mail)
-            Station(
-                "5 · SPAM-PRÜFUNG", if (model.settings.spamCheck) label else "Ausgeschaltet", color, last = true,
-                steps = listOf(
-                    "DMARC fehlgeschlagen (Absender gefälscht)" to mail.dmarcFail,
-                    "Vertrauter Absender" to trusted,
-                    "Domain steht auf der Phishing-Liste" to listed,
-                    "Von dir als vermutlich Spam markiert" to (address in model.settings.suspects),
-                ) + signals.map { "${it.title}  (+${it.points})" to it.hit } +
-                    ("Punkte: ${signals.filter { it.hit }.sumOf { it.points }}, ab ${Spam.LIMIT} verdächtig" to false),
-            )
+            Answer(Icons.Outlined.Image, "Woher kommt das Bild?", logo.first, listOf(logo.second))
+            Spacer(Modifier.height(20.dp))
         }
     }
 }

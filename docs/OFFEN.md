@@ -37,6 +37,15 @@ Haken = umgesetzt. Was offen ist, kommt beim nächsten "weitermachen".
 - [x] Kontaktfotos (bei Einrichtung wählbar, in den Einstellungen umschaltbar)
 - [x] "Route"-Button bei Adressen (Mail und Kalender)
 
+- [x] Rahmen um Relevant/Sonstige und E-Mail/Kalender
+- [x] Herunterziehen zeigt den Fortschritt an der Stelle des Ladebalkens
+- [x] Ausgeschaltete Schalter sind sichtbar
+- [x] 3-Punkt-Menü der Mail gruppiert, Spam farbig
+- [x] Ungelesen-Punkt vor dem Datum (Standard an)
+- [x] Debug je Mail als Fragen und Antworten
+- [x] Hinweis-Boxen: Zahlarten sind keine Rechnung; Begründung per langem Drücken, ausblendbar
+- [x] "Bilder laden" neben dem Absender statt in eigener Zeile
+
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)
 - [ ] Suche in Stufen (Betreff, Absender, Inhalt) mit zweifarbigem Ladebalken

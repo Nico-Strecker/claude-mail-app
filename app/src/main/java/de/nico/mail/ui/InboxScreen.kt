@@ -1,5 +1,10 @@
 package de.nico.mail.ui
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.BarChart
@@ -111,10 +116,29 @@ fun SelectionBar(model: AppModel, list: List<Mail>) {
 }
 
 /** Dezente Hinweise (Code, Paket, Termin, Rechnung); scrollen mit der Liste weg. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun InfoBar(model: AppModel, mails: List<Mail>) {
     val context = LocalContext.current
-    val infos = remember(mails) { Detect.infos(mails.filter { (it.relevant || it.category == "Updates") && model.verdict(it).risk == Risk.NONE }, System.currentTimeMillis()) }
+    val hidden = model.settings.hiddenInfos
+    val infos = remember(mails, hidden) {
+        Detect.infos(mails.filter { (it.relevant || it.category == "Updates") && model.verdict(it).risk == Risk.NONE }, System.currentTimeMillis(), hidden)
+    }
+    var explain by remember { mutableStateOf<Info?>(null) }
+    explain?.let { info ->
+        AlertDialog(
+            onDismissRequest = { explain = null },
+            title = { Text("Warum dieser Hinweis?") },
+            text = { Text("${info.title.substringBefore(" ·")}: ${info.reason}.\n\n${info.mail.subject}") },
+            confirmButton = { TextButton({ explain = null; model.open(info.mail) }) { Text("Mail öffnen") } },
+            dismissButton = {
+                TextButton({
+                    model.saveSettings(model.settings.copy(hiddenInfos = model.settings.hiddenInfos + "${info.kind}:${info.mail.key}"))
+                    explain = null
+                }) { Text("Ausblenden") }
+            },
+        )
+    }
     if (infos.isEmpty()) return
     Row(
         Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
@@ -122,7 +146,8 @@ private fun InfoBar(model: AppModel, mails: List<Mail>) {
     ) {
         infos.forEach { info ->
             Column(
-                Modifier.width(190.dp).panel(12).clickable {
+                // Langes Drücken erklärt den Hinweis und kann ihn ausblenden
+                Modifier.width(190.dp).panel(12).combinedClickable(onLongClick = { explain = info }) {
                     if (info.kind == "code") {
                         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Code", info.value))
                         model.notice = "Code kopiert"
@@ -145,7 +170,7 @@ fun BottomBar(model: AppModel, calendar: Boolean, again: () -> Unit = {}) =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InboxTab(model: AppModel, other: Boolean, top: Int, ticker: @Composable () -> Unit) {
+private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) -> Unit, ticker: @Composable () -> Unit) {
     var category by rememberSaveable { mutableStateOf("Alle") }
     val tab = model.tab(other)
     val sort = model.sort
@@ -164,7 +189,7 @@ private fun InboxTab(model: AppModel, other: Boolean, top: Int, ticker: @Composa
                 }
             }
         }
-        PullBar(model.busy, { model.refresh() }, bar = false) {
+        PullBar(model.busy, { model.refresh() }, onPull = onPull) {
             // Ticker und Hinweise gehören zur Liste und rollen mit weg
             MailList(model, visible, onEnd = model::loadOlder, top = top, header = {
                 Column {
@@ -179,19 +204,31 @@ private fun InboxTab(model: AppModel, other: Boolean, top: Int, ticker: @Composa
 /** Herunterziehen zum Neuladen, mit unserem Balken statt des Kreises. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PullBar(busy: Boolean, refresh: () -> Unit, bar: Boolean = true, content: @Composable () -> Unit) {
+private fun PullBar(busy: Boolean, refresh: () -> Unit, onPull: ((Float) -> Unit)? = null, content: @Composable () -> Unit) {
     val state = rememberPullToRefreshState()
+    // Im Posteingang zeigt die Kopfzeile den Fortschritt, dort wo auch der Ladebalken läuft
+    if (onPull != null) LaunchedEffect(state) { snapshotFlow { state.distanceFraction }.collect { onPull(it) } }
     PullToRefreshBox(
         busy, refresh, Modifier.fillMaxSize(), state = state,
         indicator = {
-            if (busy) { if (bar) LoadingBar() }
-            else if (state.distanceFraction > 0.02f) Box(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth(state.distanceFraction.coerceAtMost(1f) * 0.9f)
-                    .height(3.dp).background(Green, CircleShape),
-            )
+            if (onPull == null) {
+                if (busy) LoadingBar() else PullLine(state.distanceFraction)
+            }
         },
     ) { content() }
 }
+
+@Composable
+private fun PullLine(fraction: Float) {
+    if (fraction > 0.02f) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxWidth(fraction.coerceAtMost(1f) * 0.9f).padding(vertical = 2.dp).height(3.dp).background(Green, CircleShape))
+    }
+}
+
+/** Fester Platz unter der Überschrift für Laden und Herunterziehen. */
+@Composable
+private fun StatusLine(loading: Boolean, pull: () -> Float) =
+    Box(Modifier.fillMaxWidth().height(7.dp)) { if (loading) LoadingBar() else PullLine(pull()) }
 
 @Composable
 fun InboxScreen(model: AppModel) {
@@ -203,6 +240,7 @@ fun InboxScreen(model: AppModel) {
     // Erneutes Antippen scrollt nach oben
     var topRelevant by rememberSaveable { mutableIntStateOf(0) }
     var topOther by rememberSaveable { mutableIntStateOf(0) }
+    var pull by remember { mutableFloatStateOf(0f) }
     // Die Ordner-Liste hängt genau unter der Ticker-Leiste, wo auch immer die gerade ist
     var areaTop by remember { mutableFloatStateOf(0f) }
     var stripBottom by remember { mutableFloatStateOf(0f) }
@@ -275,8 +313,7 @@ fun InboxScreen(model: AppModel) {
                         }
                     }
                 }
-                // Fester Platz unter der Überschrift, damit beim Laden nichts verrutscht
-                Box(Modifier.fillMaxWidth().height(7.dp)) { if (model.busy || model.loadingOlder) LoadingBar() }
+                StatusLine(model.busy || model.loadingOlder) { pull }
                 Box(Modifier.weight(1f).onGloballyPositioned { areaTop = it.boundsInRoot().top }) {
                     Column(Modifier.fillMaxSize().nestedScroll(closeOnScroll)) {
                         Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(14.dp, 2.dp)) {
@@ -296,7 +333,7 @@ fun InboxScreen(model: AppModel) {
                             label = "tab",
                         ) { shown ->
                             tabs.SaveableStateProvider(shown) {
-                                InboxTab(model, shown, if (shown) topOther else topRelevant) {
+                                InboxTab(model, shown, if (shown) topOther else topRelevant, { if (shown == other) pull = it }) {
                                     Box(Modifier.onGloballyPositioned { if (shown == other) stripBottom = it.boundsInRoot().bottom }) {
                                         TickerStrip(model, counts, tickerOpen, { tickerOpen = !tickerOpen }) { currentTick = it }
                                     }

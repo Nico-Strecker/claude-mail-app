@@ -177,7 +177,7 @@ fun ActionRow(content: @Composable () -> Unit) = Row(
 /** Umschalter, dessen Markierung weich zur Auswahl gleitet. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, pick: (Int) -> Unit) =
-    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).padding(4.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(4.dp)) {
         val width = maxWidth / options.size
         val x by animateDpAsState(width * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "pill")
         Area(Modifier.offset(x = x).width(width).height(42.dp).clip(RoundedCornerShape(21.dp)).background(GreenDark))
@@ -198,6 +198,15 @@ fun Input(label: String, value: String, modifier: Modifier = Modifier, type: Key
         value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = type),
     )
+
+/** Schalter, dessen Knopf auch im ausgeschalteten Zustand zu sehen ist. */
+@Composable
+fun MailSwitch(on: Boolean, set: (Boolean) -> Unit) = androidx.compose.material3.Switch(
+    on, set,
+    colors = androidx.compose.material3.SwitchDefaults.colors(
+        uncheckedThumbColor = Grey, uncheckedTrackColor = Panel, uncheckedBorderColor = Color(0xFF5A5A5A),
+    ),
+)
 
 @Composable
 fun Section(title: String) =
