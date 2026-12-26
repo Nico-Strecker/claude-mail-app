@@ -3,13 +3,13 @@ package de.nico.mail
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import de.nico.mail.email.domain.Account
-import de.nico.mail.email.domain.Mail
-import de.nico.mail.folder.domain.Condition
-import de.nico.mail.folder.domain.Field
-import de.nico.mail.folder.domain.Folder
-import de.nico.mail.settings.domain.Settings
-import de.nico.mail.settings.infrastructure.Store
+import de.nico.mail.core.model.Account
+import de.nico.mail.core.model.Condition
+import de.nico.mail.core.model.Field
+import de.nico.mail.core.model.Folder
+import de.nico.mail.core.model.Mail
+import de.nico.mail.core.model.Settings
+import de.nico.mail.core.storage.Store
 
 class DemoActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {

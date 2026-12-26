@@ -11,15 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import de.nico.mail.email.domain.Attachment
-import de.nico.mail.email.domain.Body
-import de.nico.mail.email.domain.Mail
-import de.nico.mail.ui.AppModel
-import de.nico.mail.ui.Black
-import de.nico.mail.ui.MailTheme
-import de.nico.mail.ui.components.HtmlView
-import de.nico.mail.ui.components.panel
-import de.nico.mail.ui.mail.ReadScreen
+import de.nico.mail.core.designsystem.Black
+import de.nico.mail.core.designsystem.HtmlView
+import de.nico.mail.core.designsystem.MailTheme
+import de.nico.mail.core.designsystem.panel
+import de.nico.mail.core.model.Attachment
+import de.nico.mail.core.model.Body
+import de.nico.mail.core.model.Mail
+import de.nico.mail.thread.ui.ReadScreen
 
 class DemoMailActivity : ComponentActivity() {
     private val model: AppModel by viewModels()

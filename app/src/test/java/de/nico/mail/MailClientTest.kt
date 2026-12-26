@@ -8,13 +8,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import de.nico.mail.email.domain.Account
-import de.nico.mail.email.domain.Mail
-import de.nico.mail.email.domain.Mailbox
-import de.nico.mail.email.domain.OutFile
-import de.nico.mail.email.domain.Outgoing
-import de.nico.mail.email.domain.SearchQuery
-import de.nico.mail.email.infrastructure.MailClient
+import de.nico.mail.core.model.Account
+import de.nico.mail.core.model.Mail
+import de.nico.mail.core.model.Mailbox
+import de.nico.mail.core.model.OutFile
+import de.nico.mail.core.model.Outgoing
+import de.nico.mail.core.model.SearchQuery
+import de.nico.mail.core.network.MailClient
 
 /** Echte IMAP/SMTP-Abläufe gegen einen lokalen Testserver. */
 class MailClientTest {

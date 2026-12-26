@@ -6,36 +6,36 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import de.nico.mail.calendar.domain.Agenda
-import de.nico.mail.email.domain.Categorize
-import de.nico.mail.email.domain.Detect
-import de.nico.mail.email.domain.Events
-import de.nico.mail.email.domain.Export
-import de.nico.mail.email.domain.Html
-import de.nico.mail.email.domain.Letters
-import de.nico.mail.email.domain.Mail
-import de.nico.mail.email.domain.Places
-import de.nico.mail.email.domain.SearchQuery
-import de.nico.mail.email.domain.Unsubscribe
-import de.nico.mail.folder.domain.Condition
-import de.nico.mail.folder.domain.Field
-import de.nico.mail.folder.domain.Folder
-import de.nico.mail.folder.domain.Rule
-import de.nico.mail.folder.domain.Rules
-import de.nico.mail.folder.domain.Tick
-import de.nico.mail.folder.domain.Ticker
-import de.nico.mail.folder.domain.TickerMode
-import de.nico.mail.security.domain.Risk
-import de.nico.mail.security.domain.Safety
-import de.nico.mail.security.domain.Spam
-import de.nico.mail.sender.domain.LogoSources
-import de.nico.mail.sender.domain.providerDomain
-import de.nico.mail.settings.domain.Settings
-import de.nico.mail.settings.infrastructure.Config
-import de.nico.mail.shared.Layout
-import de.nico.mail.shared.When
-import de.nico.mail.shared.friendly
-import de.nico.mail.shared.safeName
+import de.nico.mail.core.designsystem.Layout
+import de.nico.mail.core.domain.Agenda
+import de.nico.mail.core.domain.Categorize
+import de.nico.mail.core.domain.Detect
+import de.nico.mail.core.domain.Events
+import de.nico.mail.core.domain.Html
+import de.nico.mail.core.domain.Letters
+import de.nico.mail.core.domain.LogoSources
+import de.nico.mail.core.domain.Places
+import de.nico.mail.core.domain.Risk
+import de.nico.mail.core.domain.Rules
+import de.nico.mail.core.domain.Safety
+import de.nico.mail.core.domain.Spam
+import de.nico.mail.core.domain.Tick
+import de.nico.mail.core.domain.Ticker
+import de.nico.mail.core.domain.Unsubscribe
+import de.nico.mail.core.domain.When
+import de.nico.mail.core.domain.friendly
+import de.nico.mail.core.domain.providerDomain
+import de.nico.mail.core.domain.safeName
+import de.nico.mail.core.model.Condition
+import de.nico.mail.core.model.Field
+import de.nico.mail.core.model.Folder
+import de.nico.mail.core.model.Mail
+import de.nico.mail.core.model.Rule
+import de.nico.mail.core.model.SearchQuery
+import de.nico.mail.core.model.Settings
+import de.nico.mail.core.model.TickerMode
+import de.nico.mail.core.storage.Config
+import de.nico.mail.thread.data.Export
 
 class LogicTest {
     @org.junit.Test
@@ -193,8 +193,8 @@ class LogicTest {
     @Test fun unsubscribePrefersOneClickThenMail() {
         val posted = mutableListOf<String>()
         val sent = mutableListOf<String>()
-        val service = de.nico.mail.email.application.UnsubscribeService({ posted += it }, { _, mail -> sent += mail.to })
-        val account = de.nico.mail.email.domain.Account("a@b.de", "x", "imap.b.de", 993, "smtp.b.de", 465)
+        val service = de.nico.mail.core.domain.UnsubscribeService({ posted += it }, { _, mail -> sent += mail.to })
+        val account = de.nico.mail.core.model.Account("a@b.de", "x", "imap.b.de", 993, "smtp.b.de", 465)
         val header = "<mailto:u@a.de>, <https://a.de/u>"
         service.run(account, header, true)
         service.run(account, header, false)
