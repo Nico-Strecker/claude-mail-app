@@ -236,6 +236,7 @@ fun InboxScreen(model: AppModel) {
     var other by rememberSaveable { mutableStateOf(false) }
     var tickerOpen by remember { mutableStateOf(false) }
     var currentTick by remember { mutableStateOf<String?>(null) }
+    var currentEvent by remember { mutableStateOf<Long?>(null) }
     var menu by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
     // Erneutes Antippen scrollt nach oben
@@ -342,7 +343,7 @@ fun InboxScreen(model: AppModel) {
                                 val fade = lerp(Color(0xFF17200F), Black, ((listTop - screenTop) / with(density) { 220.dp.toPx() }).coerceIn(0f, 1f))
                                 InboxTab(model, shown, if (shown) topOther else topRelevant, fade, { if (shown == other) pull = it }) {
                                     Box(Modifier.onGloballyPositioned { if (shown == other) stripBottom = it.boundsInRoot().bottom }) {
-                                        TickerStrip(model, counts, today, tickerOpen, { tickerOpen = !tickerOpen }) { currentTick = it }
+                                        TickerStrip(model, counts, today, tickerOpen, { tickerOpen = !tickerOpen }) { folder, event -> currentTick = folder; currentEvent = event }
                                     }
                                 }
                             }
@@ -351,7 +352,7 @@ fun InboxScreen(model: AppModel) {
                     Overlay(
                         tickerOpen,
                         Modifier.offset { IntOffset(0, (stripBottom - areaTop + 4.dp.toPx()).roundToInt()) }.zIndex(2f),
-                    ) { TickerList(model, counts, today, currentTick) }
+                    ) { TickerList(model, counts, today, currentTick, currentEvent) }
                 }
                 BottomBar(model, false) { if (other) topOther++ else topRelevant++ }
             }
