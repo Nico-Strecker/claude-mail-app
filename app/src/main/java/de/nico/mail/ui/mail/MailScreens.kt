@@ -1,6 +1,7 @@
 package de.nico.mail.ui.mail
 
 import de.nico.mail.email.domain.Attachment
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.animation.slideInHorizontally
