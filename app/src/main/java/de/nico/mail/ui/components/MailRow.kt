@@ -299,6 +299,34 @@ private fun AttachmentPills(names: List<String>, open: (String) -> Unit) =
         if (names.size > 2) Text("+${names.size - 2}", color = Grey, fontSize = 12.sp)
     }
 
+/**
+ * Sobald gescrollt ist, lösen sich die Karten in Grün auf, und das Datum der obersten Mail bleibt
+ * stehen: die nächste Überschrift läuft von unten hinein und geht darin auf.
+ */
+@Composable
+private fun TopFade(state: LazyListState, mails: List<Mail>, dated: Boolean) {
+    val list by rememberUpdatedState(mails)
+    val edge = with(LocalDensity.current) { 28.dp.toPx() }
+    val scrolled by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 4 } }
+    val label by remember(dated) {
+        derivedStateOf {
+            if (!dated) return@derivedStateOf null
+            val items = state.layoutInfo.visibleItemsInfo
+            val heading = items.lastOrNull { (it.key as? String)?.startsWith("group-") == true && it.offset <= edge }
+            if (heading != null) return@derivedStateOf (heading.key as String).removePrefix("group-")
+            val top = items.firstOrNull { it.offset + it.size > edge }?.key
+            list.firstOrNull { it.key == top }?.let { When.group(it.date, System.currentTimeMillis()) }
+        }
+    }
+    val strength by animateFloatAsState(if (scrolled) 1f else 0f, label = "fade")
+    Box(
+        Modifier.fillMaxWidth().height(56.dp).graphicsLayer { alpha = strength }
+            .background(Brush.verticalGradient(0f to HeaderEnd, 0.45f to HeaderEnd.copy(alpha = 0.92f), 1f to Color.Transparent)),
+    ) {
+        label?.let { Text(it, Modifier.padding(start = 24.dp, top = 8.dp), color = Grey, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
 @Composable
 fun MailList(
     model: AppModel, mails: List<Mail>, swipeable: Boolean = true,
