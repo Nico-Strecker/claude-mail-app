@@ -201,7 +201,7 @@ private fun Navigation(model: AppModel) {
                     is Screen.FolderView -> FolderScreen(model, s.name)
                     is Screen.BoxView -> BoxScreen(model, s.box)
                     is Screen.FolderEdit -> FolderEditScreen(model, s.name)
-                    Screen.Search -> SearchScreen(model)
+                    is Screen.Search -> SearchScreen(model, s.from)
                     Screen.Rules -> RulesScreen(model)
                     Screen.Insight -> InsightScreen(model)
                     is Screen.InsightList -> InsightListScreen(model, s.group)

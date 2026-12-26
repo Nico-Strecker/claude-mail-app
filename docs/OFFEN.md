@@ -66,21 +66,21 @@ Fehler zuerst
   - Hinweis am Hell/Dunkel-Knopf, wenn die Mail „light only“ verlangt
 
 Neue Funktionen
-- [ ] W1 Vor dem Löschen von mehr als 50 Mails nachfragen (außer alle vom selben Absender oder alle Spam)
-- [ ] W2 Filter "mit Anhang" und "ungelesen" in der Sortierleiste
-- [ ] W3 In der Mail: Knopf "Weitere Mails vom Absender" öffnet die Suche mit der Adresse
-- [ ] W4 Verbindungsfehler die ersten drei Male nur als Info ohne roten Punkt; "Meldungen" steht trotzdem im Menü
-- [ ] W5 "Kalender" nicht mehr unter "Mehr" in der Kontenauswahl
+- [x] W1 Vor dem Löschen von mehr als 50 Mails nachfragen (außer alle vom selben Absender oder alle Spam)
+- [x] W2 Filter "mit Anhang" und "ungelesen" in der Sortierleiste
+- [x] W3 In der Mail: Knopf "Weitere Mails vom Absender" öffnet die Suche mit der Adresse
+- [x] W4 Verbindungsfehler die ersten drei Male nur als Info ohne roten Punkt; "Meldungen" steht trotzdem im Menü
+- [x] W5 "Kalender" nicht mehr unter "Mehr" in der Kontenauswahl
 - [ ] W6 Gibt es zu einer Aktion mehrere Treffer (z. B. Adressen für "Route"): Pfeil daneben, bis zu 5 zur Auswahl, nie mehr
-- [ ] W7 Empfängerfeld: Vorschläge nach Häufigkeit, ältere Nutzung zählt mit der Zeit weniger
-- [ ] W8 Konten in der Reihenfolge ändern
+- [x] W7 Empfängerfeld: Vorschläge nach Häufigkeit, ältere Nutzung zählt mit der Zeit weniger
+- [x] W8 Konten in der Reihenfolge ändern
 - [ ] W9 Konten desselben Anbieters unterscheiden: Profilbild als kleiner Kreis am Anbieter-Logo; je Konto wählbar (nur Logo, nur Bild, Logo groß mit Bild klein oder umgekehrt); auch für GMX
-- [ ] W10 Aufgeklappter Ticker schließt sich wieder, sobald man woanders hintippt oder weiterscrollt
+- [x] W10 Aufgeklappter Ticker schließt sich wieder, sobald man woanders hintippt oder weiterscrollt
 
 Gestaltung
-- [ ] G1 Anhänge: ein Anhang mit Namen, ohne Büroklammer am Rand. Ab zwei eine Pille "n Anhänge"; antippen lässt die einzelnen Pillen federnd nach rechts herausschießen, mit Einklappen und "Alle laden"
+- [x] G1 Anhänge: ein Anhang mit Namen, ohne Büroklammer am Rand. Ab zwei eine Pille "n Anhänge"; antippen lässt die einzelnen Pillen federnd nach rechts herausschießen, mit Einklappen und "Alle laden"
 - [ ] G2 Regeln und virtuelle Ordner anlegen: Bedienung von Grund auf überarbeiten
-- [ ] G3 Gesetzte Bedingungen antippen und ändern (z. B. Adresse auf "@xyz.de" kürzen)
+- [x] G3 Gesetzte Bedingungen antippen und ändern (z. B. Adresse auf "@xyz.de" kürzen)
 
 Umbau (Plan freigegeben)
 - [ ] U1 Versionen anheben

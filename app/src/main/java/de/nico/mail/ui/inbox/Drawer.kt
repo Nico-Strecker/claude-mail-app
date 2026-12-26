@@ -114,7 +114,6 @@ fun Drawer(model: AppModel, close: () -> Unit) {
             Section("    MEHR")
             DrawerItem("Regeln", Icons.Outlined.Rule) { go(Screen.Rules) }
             DrawerItem("Aufräumen", Icons.Outlined.CleaningServices) { go(Screen.Cleanup) }
-            DrawerItem("Kalender", Icons.Outlined.CalendarMonth) { go(Screen.Calendar) }
             DrawerItem("Einstellungen", Icons.Outlined.SettingsIcon) { go(Screen.SettingsView) }
         }
     }

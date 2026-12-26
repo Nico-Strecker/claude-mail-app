@@ -1,5 +1,9 @@
 package de.nico.mail.ui.mail
 
+import de.nico.mail.ui.Green
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import de.nico.mail.email.domain.Recipients
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -72,6 +76,19 @@ private fun TextFieldValue.insert(before: String, after: String = ""): TextField
     return TextFieldValue(result, TextRange(end + before.length))
 }
 
+/** Passende Adressen unter dem Feld; die oft und zuletzt genutzten zuerst. */
+@Composable
+private fun Suggestions(model: AppModel, field: String, set: (String) -> Unit) {
+    val matches = remember(field) { model.suggestRecipients(field) }
+    // Ist die Adresse schon vollständig getippt, braucht es keinen Vorschlag mehr
+    matches.filterNot { it.equals(Recipients.typing(field), true) }.forEach { address ->
+        Text(
+            address, Modifier.fillMaxWidth().clip(CircleShape).clickable { set(Recipients.complete(field, address)) }.padding(horizontal = 14.dp, vertical = 8.dp),
+            color = Green, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 fun ComposeScreen(model: AppModel, start: Screen.Compose) {
     val context = LocalContext.current
@@ -119,7 +136,7 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { image = it }
 
     fun outgoing() = Outgoing(
-        to.trim(), cc.trim(), bcc.trim(), subject, text.text,
+        to.trim().trimEnd(','), cc.trim().trimEnd(','), bcc.trim().trimEnd(','), subject, text.text,
         // Bilder, deren Marke gelöscht wurde, gehen als Anhang mit
         files.map { if (it.inline && "[Bild: ${it.name}]" !in text.text) OutFile(it.name, it.type, it.bytes, false) else it },
     )
@@ -161,9 +178,12 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
                         }
                     }
                     Input("An", to, type = KeyboardType.Email) { to = it }
+                    Suggestions(model, to) { to = it }
                     if (more) {
                         Input("Cc", cc, type = KeyboardType.Email) { cc = it }
+                        Suggestions(model, cc) { cc = it }
                         Input("Bcc", bcc, type = KeyboardType.Email) { bcc = it }
+                        Suggestions(model, bcc) { bcc = it }
                     } else TextButton({ more = true }) { Text("Cc / Bcc") }
                     Input("Betreff", subject) { subject = it }
                 }

@@ -78,19 +78,20 @@ private enum class Range(val label: String, val days: Int) {
 }
 
 @Composable
-fun SearchScreen(model: AppModel) {
+fun SearchScreen(model: AppModel, start: String = "") {
     var text by rememberSaveable { mutableStateOf("") }
-    var from by rememberSaveable { mutableStateOf("") }
+    var from by rememberSaveable { mutableStateOf(start) }
     var subject by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
-    var extended by rememberSaveable { mutableStateOf(false) }
+    var extended by rememberSaveable { mutableStateOf(start.isNotEmpty()) }
     var attachment by rememberSaveable { mutableStateOf(false) }
     var unread by rememberSaveable { mutableStateOf(false) }
     var range by rememberSaveable { mutableStateOf(Range.YEAR) }
     var ranged by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
-    var focused by rememberSaveable { mutableStateOf(false) }
+    // Vorausgefüllt braucht es keine Tastatur
+    var focused by rememberSaveable { mutableStateOf(start.isNotEmpty()) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 

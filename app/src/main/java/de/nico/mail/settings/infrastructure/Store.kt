@@ -1,5 +1,6 @@
 package de.nico.mail.settings.infrastructure
 
+import de.nico.mail.email.domain.Recipients
 import android.content.Context
 import android.util.Base64
 import org.json.JSONArray
@@ -43,6 +44,18 @@ class Store(private val context: Context) {
             )
         }
         prefs.edit().putString("accounts", a.toString()).apply()
+    }
+
+    /** Verlauf der Empfänger, verschlüsselt: Wem man schreibt, ist privat. */
+    fun recipients(): Map<String, Recipients.Use> = runCatching {
+        val o = JSONObject(Vault.decrypt(prefs.getString("recipients", null) ?: return emptyMap()))
+        o.keys().asSequence().associateWith { o.getJSONArray(it).let { v -> Recipients.Use(v.getDouble(0), v.getLong(1)) } }
+    }.getOrDefault(emptyMap())
+
+    fun saveRecipients(history: Map<String, Recipients.Use>) {
+        val o = JSONObject()
+        history.forEach { (address, use) -> o.put(address, JSONArray().put(use.score).put(use.last)) }
+        prefs.edit().putString("recipients", Vault.encrypt(o.toString())).apply()
     }
 
     fun folders(): List<Folder> = prefs.getString("folders", null)?.let { Config.folders(JSONArray(it)) } ?: emptyList()

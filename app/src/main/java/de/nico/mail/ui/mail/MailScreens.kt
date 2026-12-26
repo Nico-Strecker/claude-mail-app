@@ -1,5 +1,16 @@
 package de.nico.mail.ui.mail
 
+import de.nico.mail.email.domain.Attachment
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -136,14 +147,8 @@ private class Action(val icon: ImageVector, val label: String, val tint: Color =
 
 /** Beschrifteter kleiner Knopf rechts neben dem Absender. */
 @Composable
-private fun SideButton(action: Action) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    SideChip(action)
-    action.note?.let { Text(it, Modifier.padding(top = 2.dp).width(132.dp), color = Grey, fontSize = 10.sp, lineHeight = 13.sp, textAlign = TextAlign.Center) }
-}
-
-@Composable
-private fun SideChip(action: Action) = Row(
-    Modifier.width(132.dp).height(32.dp).clip(CircleShape).background(Panel).border(1.dp, Line, CircleShape)
+private fun SideButton(action: Action) = Row(
+    Modifier.width(132.dp).height(if (action.note == null) 32.dp else 42.dp).clip(CircleShape).background(Panel).border(1.dp, Line, CircleShape)
         .clickable(onClick = action.run).padding(horizontal = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -151,7 +156,10 @@ private fun SideChip(action: Action) = Row(
         Icon(action.icon, null, Modifier.size(15.dp), tint = if (action.tint == Color.Unspecified) White else action.tint)
         if (action.note != null) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-2).dp).size(6.dp).clip(CircleShape).background(Orange))
     }
-    Text(action.label, Modifier.padding(start = 6.dp), fontSize = 12.sp, maxLines = 1)
+    Column(Modifier.padding(start = 6.dp)) {
+        Text(action.label, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1)
+        action.note?.let { Text(it, color = Grey, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1) }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -212,7 +220,8 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             model.notice = if (trusted) "Absender nicht mehr vertraut" else "Absender vertraut: Bilder laden immer"
         })
         // Wir dunkeln trotzdem ab, sagen es aber, falls etwas schlecht lesbar ist
-        val wish = if (rich && !light && de.nico.mail.shared.Layout.lightOnly(body?.html.orEmpty())) "Absender wollte nur hell" else null
+        val wish = if (rich && !light && de.nico.mail.shared.Layout.lightOnly(body?.html.orEmpty())) "Absender: nur hell" else null
+        add("more" to Action(Icons.Outlined.Search, "Mehr davon") { model.go(Screen.Search(address)) })
         add("dark" to Action(if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel" else "Hell", note = wish) { light = !light })
     }
     val (inMenu, beside) = view.partition { it.first in model.settings.inMenu }
@@ -449,19 +458,40 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
     val addresses = remember(plain) { Places.find(plain) }
     if (files.isEmpty() && body.unsubscribe == null && !event && addresses.isEmpty()) return
     val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
     val more by remember { derivedStateOf { scroll.value < scroll.maxValue } }
+    var open by remember(mail.key) { mutableStateOf(false) }
+    @Composable
+    fun pill(a: Attachment) =
+        ActionButton(Icons.Outlined.AttachFile, "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}") {
+            model.attachment(mail, a) { bytes ->
+                runCatching { openAttachment(context, a, bytes) }.onFailure { model.fail("Keine App zum Öffnen gefunden") }
+            }
+        }
+    // Leicht über das Ziel hinaus und zurück, eine Pille nach der anderen
+    val pop = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             Row(Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                files.forEach { a ->
-                    ActionButton(Icons.Outlined.AttachFile, "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}") {
-                        model.attachment(mail, a) { bytes ->
-                            runCatching { openAttachment(context, a, bytes) }.onFailure { model.fail("Keine App zum Öffnen gefunden") }
+                if (files.size == 1) pill(files[0])
+                if (files.size > 1) {
+                    AnimatedVisibility(!open, enter = fadeIn() + scaleIn(), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
+                        ActionButton(Icons.Outlined.FolderCopy, "${files.size} Anhänge") { open = true }
+                    }
+                    files.forEachIndexed { i, a ->
+                        val wait = 60 + i * 70
+                        AnimatedVisibility(
+                            open,
+                            enter = slideInHorizontally(tween(380, wait, pop)) { -it } + scaleIn(tween(380, wait, pop), initialScale = 0.3f) + fadeIn(tween(150, wait)),
+                            exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200)),
+                        ) { pill(a) }
+                    }
+                    AnimatedVisibility(open, enter = fadeIn(tween(200, 60 + files.size * 70)), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, files) }
+                            ActionButton(Icons.Outlined.ChevronLeft, "Einklappen") { open = false }
                         }
                     }
                 }
-                if (files.size > 1) ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, files) }
                 addresses.forEach { address ->
                     ActionButton(Icons.Outlined.Directions, "Route · ${address.substringBefore(',').take(28)}") {
                         runCatching { showRoute(context, address) }.onFailure { model.fail("Keine Karten-App gefunden") }
@@ -473,9 +503,6 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
             if (more) Box(
                 Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd,
             ) { Box(Modifier.width(48.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color.Transparent, Black)))) }
-        }
-        if (more && files.isNotEmpty()) IconButton({ scope.launch { scroll.animateScrollTo(scroll.maxValue) } }) {
-            Icon(Icons.Outlined.AttachFile, "${files.size} Anhänge", tint = Green)
         }
     }
 }

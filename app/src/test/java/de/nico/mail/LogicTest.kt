@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import de.nico.mail.email.domain.Recipients
 import de.nico.mail.calendar.domain.Agenda
 import de.nico.mail.email.domain.Categorize
 import de.nico.mail.email.domain.Detect
@@ -262,6 +263,16 @@ class LogicTest {
         assertTrue(Layout.lightOnly("<style>:root{color-scheme: only light;}</style>"))
         assertFalse(Layout.lightOnly("<meta name=\"color-scheme\" content=\"light dark\">"))
         assertFalse(Layout.lightOnly("<p>light only</p>"))
+    }
+
+    @Test fun recentRecipientsOvertakeOldOnes() {
+        val day = 86_400_000L
+        var history = emptyMap<String, Recipients.Use>()
+        repeat(10) { history = Recipients.add(history, "ab@example.org", it * day) }
+        repeat(3) { history = Recipients.add(history, "Ac <ac@example.org>,", (400 + it) * day) }
+        assertEquals(listOf("ac@example.org", "ab@example.org"), Recipients.suggest(history, emptyList(), "a", 403 * day))
+        assertEquals("x@example.org, ab@example.org, ", Recipients.complete("x@example.org, a", "ab@example.org"))
+        assertTrue(Recipients.suggest(history, emptyList(), "x@example.org, ", 403 * day).isEmpty())
     }
 
     @Test fun searchFilters() {

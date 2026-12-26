@@ -256,6 +256,9 @@ fun SettingsScreen(model: AppModel) {
                 else Column {
                     TextButton({ target = a.email; account = null; pick.launch("image/*") }) { Text("Eigenes Bild wählen") }
                     TextButton({ model.setAccountImage(a.email, null); account = null }) { Text("Logo des Anbieters zeigen") }
+                    val place = model.accounts.indexOfFirst { it.email == a.email }
+                    if (place > 0) TextButton({ model.moveAccount(a, -1) }) { Text("Nach oben schieben") }
+                    if (place < model.accounts.lastIndex) TextButton({ model.moveAccount(a, 1) }) { Text("Nach unten schieben") }
                     TextButton({ remove = true }) { Text("Konto entfernen", color = Red) }
                 }
             },
