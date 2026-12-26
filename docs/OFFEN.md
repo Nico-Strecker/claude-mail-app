@@ -52,6 +52,21 @@ Haken = umgesetzt. Was offen ist, kommt beim nächsten "weitermachen".
 - [x] Filter in Sonstige unter der Ordner-Leiste
 - [ ] Update ohne Deinstallieren: Signatur-Secrets in GitHub anlegen
 
+## Durchlauf 26.12.
+- [x] Zwischenspeicher wird geschrieben: beim Start sind die Mails sofort da
+- [x] Wischfläche weich, grüner Auslauf unter Relevant/Sonstige mit mitlaufendem Datum
+- [x] Buchstabenleiste bei Sortierung nach Absender
+- [x] SVG-Logos
+- [x] Heutige Termine im Ticker, mit Überschrift und kurzem Aufleuchten
+- [x] Absender-Ansicht aus der Statistik
+- [x] Export als .eml, PDF, HTML
+- [x] "Kein Spam" / "Ist Spam" im Hinweis
+- [x] Pakete nach Fachgebiet
+- [x] ADRs unter architecture-and-design/
+- [ ] Dienste (SearchService, UnsubscribeService …) aus AppModel herauslösen
+- [ ] "Warum ändert sich die Größe?" klären (Bild oder Video fehlt)
+- [ ] Lizenz entscheiden
+
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)
 - [ ] Suche in Stufen (Betreff, Absender, Inhalt) mit zweifarbigem Ladebalken
