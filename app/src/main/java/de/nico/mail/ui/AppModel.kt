@@ -657,6 +657,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         use(bytes)
     }
 
+    fun exportOriginal(mail: Mail) = io {
+        val bytes = net { MailClient.raw(acc(mail.account), mail.box, mail.uid) }
+        net { saveToDownloads(getApplication(), Export.fileName(mail.subject, mail.date, "eml"), "message/rfc822", bytes) }
+        notice = "In Downloads gespeichert"
+    }
+
+    /** Baut die eigenständige HTML-Fassung; [use] bekommt Dateinamen und Inhalt. */
+    fun exportHtml(mail: Mail, extension: String, use: (String, String) -> Unit) = io {
+        val body = bodies[mail.key] ?: net { MailClient.body(acc(mail.account), mail.box, mail.uid, markRead = false) }
+        val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.LONG, java.text.DateFormat.SHORT, java.util.Locale.GERMANY)
+            .format(java.util.Date(mail.date))
+        // Spam wird wie in der App nur als reiner Text ausgegeben
+        val html = body.html.takeIf { mail.box != Mailbox.SPAM && verdict(mail).risk == Risk.NONE }
+        use(
+            Export.fileName(mail.subject, mail.date, extension),
+            Export.html(mail.subject, mail.from, mail.fromAddress, date, html, body.text.ifEmpty { body.html?.let { it.replace(Regex("<[^>]*>"), " ") } ?: "" }),
+        )
+    }
+
+    fun saveHtml(name: String, html: String) = io {
+        net { saveToDownloads(getApplication(), name, "text/html", html.toByteArray()) }
+        notice = "In Downloads gespeichert"
+    }
+
     fun saveAll(mail: Mail, list: List<Attachment>) = io {
         list.forEach { a ->
             val bytes = net { MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) }

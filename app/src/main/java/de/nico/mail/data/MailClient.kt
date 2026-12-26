@@ -328,6 +328,12 @@ object MailClient {
 
     private fun fileName(p: Part) = p.fileName?.let { runCatching { MimeUtility.decodeText(it) }.getOrDefault(it) }
 
+    /** Die Mail im Originalformat (.eml, RFC 822) samt Anhängen. */
+    fun raw(a: Account, box: Mailbox, uid: Long): ByteArray = withBox(a, box) { _, folder ->
+        val m = folder.getMessageByUID(uid) ?: error("Mail nicht mehr vorhanden")
+        ByteArrayOutputStream().also { m.writeTo(it) }.toByteArray()
+    }
+
     fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true): Body = withBox(a, box) { _, folder ->
         val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
         val parts = mutableListOf<Part>().also { leaves(m, it) }

@@ -146,6 +146,15 @@ class LogicTest {
         assertFalse(Agenda.pending(day("2026-12-25"), day("2026-12-26"), true, at("2026-12-26T00:30"), zone))
     }
 
+    @Test fun exportedHtmlLoadsNothing() {
+        val html = Export.html("<b>Hi</b>", "A", "a@b.de", "heute", "<META http-equiv=refresh content='0;url=https://x.de'><base href=x><p>ok</p>", "")
+        assertTrue("default-src 'none'" in html)
+        assertFalse("<META http-equiv=refresh" in html)
+        assertFalse("<base" in html)
+        assertFalse("<b>Hi</b>" in html)
+        assertTrue(Export.fileName("Re: a/b\\c?", 0L, "eml").endsWith("Re a b c.eml"))
+    }
+
     @Test fun senderLettersMatchSorting() {
         val keys = listOf("1&1", "Amazon", "\"Ärzte\"", "Aral", "Bahn").map(Letters::key).sorted()
         assertEquals(listOf('#', 'A', 'B'), Letters.at(keys, ""))

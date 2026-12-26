@@ -62,6 +62,11 @@ import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import de.nico.mail.data.printPdf
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -203,19 +208,34 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 }
             } else Text(mail.box.label, Modifier.weight(1f).padding(start = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "Mehr") }
+                var exporting by remember { mutableStateOf(false) }
+                IconButton({ exporting = false; menu = true }) { Icon(Icons.Outlined.MoreVert, "Mehr") }
                 DropdownMenu(menu, { menu = false }) {
                     @Composable
                     fun item(a: Action) = DropdownMenuItem(
                         { Text(a.label) }, { menu = false; a.run() },
                         leadingIcon = { Icon(a.icon, null, tint = if (a.tint == Color.Unspecified) White else a.tint) },
                     )
+                    if (exporting) {
+                        item(Action(Icons.Outlined.Email, "Mail-Datei (.eml)") { model.exportOriginal(mail) })
+                        item(Action(Icons.Outlined.PictureAsPdf, "Als PDF") {
+                            model.exportHtml(mail, "pdf") { name, html ->
+                                runCatching { printPdf(context, name, html) }.onFailure { model.fail("Drucken ist auf diesem Gerät nicht möglich") }
+                            }
+                        })
+                        item(Action(Icons.Outlined.Code, "Als HTML") { model.exportHtml(mail, "html", model::saveHtml) })
+                        return@DropdownMenu
+                    }
                     // Gruppen: Ansicht, Ablegen und Logo, Spam, ganz unten Debug
                     if (inMenu.isNotEmpty()) {
                         inMenu.forEach { item(it.second) }
                         HorizontalDivider(color = Line)
                     }
                     item(Action(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) })
+                    DropdownMenuItem(
+                        { Text("Exportieren  ›") }, { exporting = true },
+                        leadingIcon = { Icon(Icons.Outlined.FileDownload, null, tint = White) },
+                    )
                     item(Action(Icons.Outlined.AddPhotoAlternate, "Eigenes Logo wählen") { pickLogo.launch("image/*") })
                     if (imageVersion >= 0 && AccountImages.load(context, AccountImages.sender(address)) != null) {
                         item(Action(Icons.Outlined.Delete, "Eigenes Logo entfernen") { model.setAccountImage(AccountImages.sender(address), null) })
