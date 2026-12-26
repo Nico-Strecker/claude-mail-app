@@ -71,6 +71,7 @@ Neue Funktionen
 - [ ] W7 Empfängerfeld: Vorschläge nach Häufigkeit, ältere Nutzung zählt mit der Zeit weniger
 - [ ] W8 Konten in der Reihenfolge ändern
 - [ ] W9 Konten desselben Anbieters unterscheiden: Profilbild als kleiner Kreis am Anbieter-Logo; je Konto wählbar (nur Logo, nur Bild, Logo groß mit Bild klein oder umgekehrt); auch für GMX
+- [ ] W10 Aufgeklappter Ticker schließt sich wieder, sobald man woanders hintippt oder weiterscrollt
 
 Gestaltung
 - [ ] G1 Anhänge: ein Anhang mit Namen, ohne Büroklammer am Rand. Ab zwei eine Pille "n Anhänge"; antippen lässt die einzelnen Pillen federnd nach rechts herausschießen, mit Einklappen und "Alle laden"

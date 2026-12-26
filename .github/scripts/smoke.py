@@ -80,6 +80,14 @@ shot("posteingang")
 adb("shell", "input", "swipe", "540", "1500", "540", "1150", "600")
 time.sleep(2)
 shot("gescrollt")
+# Datums-Übergang in mehreren Stellungen: je Datum genau einmal, weich
+for step in range(1, 5):
+    adb("shell", "input", "swipe", "540", "1500", "540", "1340", "700")
+    time.sleep(2)
+    shot(f"datum{step}")
+for _ in range(2):
+    adb("shell", "input", "swipe", "540", "900", "540", "1800", "150")
+time.sleep(2)
 tap("Relevant")
 time.sleep(1)
 tap("Ordner-Liste")

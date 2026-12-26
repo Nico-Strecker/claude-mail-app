@@ -13,6 +13,11 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -299,39 +304,59 @@ private fun AttachmentPills(names: List<String>, open: (String) -> Unit) =
         if (names.size > 2) Text("+${names.size - 2}", color = Grey, fontSize = 12.sp)
     }
 
-/** Höhe, ab der eine Datums-Überschrift den Übergang selbst zeichnet. */
-private val Fade = 56.dp
-
-private fun LazyListState.scrolled() = firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 4
-
-private val FadeBrush = Brush.verticalGradient(0f to HeaderEnd, 0.6f to HeaderEnd.copy(alpha = 0.92f), 1f to Color.Transparent)
-
-/** Sobald gescrollt ist, lösen sich die Karten oben in Grün auf, solange dort keine Überschrift steht. */
+/**
+ * Sobald gescrollt ist, lösen sich die Karten oben in Grün auf, und das Datum der obersten Mails
+ * bleibt stehen. Alle Datums-Überschriften werden hier über dem Verlauf gezeichnet (in der Liste
+ * halten sie nur den Platz frei). Alles hängt stufenlos an der Scrollposition: Die nächste
+ * Überschrift schiebt die stehende hinaus, während diese verblasst. Gelesen wird erst beim
+ * Zeichnen, dadurch hinkt nichts hinterher und nichts wird neu zusammengesetzt.
+ */
 @Composable
-private fun TopFade(state: LazyListState) {
-    val reach = with(LocalDensity.current) { Fade.toPx() }
-    val shown by remember {
-        derivedStateOf {
-            state.scrolled() && state.layoutInfo.visibleItemsInfo.none { (it.key as? String)?.startsWith("group-") == true && it.offset < reach }
+private fun Modifier.dateFade(state: LazyListState, mails: List<Mail>, dated: Boolean): Modifier {
+    val measurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current.merge(TextStyle(color = Grey, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+    val labels = remember(mails, dated) {
+        val now = System.currentTimeMillis()
+        if (dated) mails.associate { it.key to When.group(it.date, now) } else emptyMap()
+    }
+    return clipToBounds().drawWithContent {
+        drawContent()
+        val height = 56.dp.toPx()
+        // Der Verlauf wächst mit den ersten Pixeln, statt umzuschalten
+        val strength = if (state.firstVisibleItemIndex > 0) 1f else (state.firstVisibleItemScrollOffset / 40.dp.toPx()).coerceIn(0f, 1f)
+        if (strength > 0f) {
+            drawRect(
+                Brush.verticalGradient(0f to HeaderEnd, 0.6f to HeaderEnd.copy(alpha = 0.9f), 1f to HeaderEnd.copy(alpha = 0f), endY = height),
+                size = androidx.compose.ui.geometry.Size(size.width, height), alpha = strength,
+            )
+        }
+        if (!dated) return@drawWithContent
+        val items = state.layoutInfo.visibleItemsInfo
+        val headings = items.filter { (it.key as? String)?.startsWith("group-") == true }
+        val rest = 12.dp.toPx()
+        fun label(text: String, y: Float, alpha: Float) =
+            drawText(measurer.measure(text, style), topLeft = Offset(24.dp.toPx(), y), alpha = alpha)
+        headings.filter { it.offset > 0 }.forEach { label((it.key as String).removePrefix("group-"), it.offset + rest, 1f) }
+        // Stehendes Datum: die zuletzt oben angekommene Überschrift, sonst die der obersten Mail
+        val arrived = headings.lastOrNull { it.offset <= 0 }
+        val pinned = if (arrived != null) (arrived.key as String).removePrefix("group-")
+            else labels[items.firstOrNull { it.offset + it.size > 0 }?.key]
+        if (pinned != null) {
+            val next = headings.firstOrNull { it.offset > 0 }
+            val room = next?.let { (it.offset / (it.size.toFloat())).coerceIn(0f, 1f) } ?: 1f
+            val push = next?.let { (it.offset - it.size).coerceAtMost(0).toFloat() } ?: 0f
+            label(pinned, rest + push, room)
         }
     }
-    val strength by animateFloatAsState(if (shown) 1f else 0f, label = "fade")
-    Box(Modifier.fillMaxWidth().height(Fade).graphicsLayer { alpha = strength }.background(FadeBrush))
 }
 
-/** Bleibt oben haften; die nächste schiebt sie hinaus. Es gibt jedes Datum also nur einmal. */
+/** Platzhalter in der Liste; sichtbar gezeichnet wird das Datum in [dateFade]. */
 @Composable
-private fun GroupHeading(state: LazyListState, key: String, label: String) {
-    val stuck by remember(key) {
-        derivedStateOf { state.scrolled() && state.layoutInfo.visibleItemsInfo.any { it.key == key && it.offset <= 0 } }
-    }
-    Text(
-        label,
-        Modifier.fillMaxWidth().then(if (stuck) Modifier.background(FadeBrush) else Modifier)
-            .padding(start = 24.dp, top = 12.dp, bottom = 10.dp),
-        color = Grey, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-    )
-}
+private fun GroupHeading(label: String, drawn: Boolean) = Text(
+    label,
+    Modifier.fillMaxWidth().padding(start = 24.dp, top = 12.dp, bottom = 10.dp),
+    color = if (drawn) Color.Transparent else Grey, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -440,7 +465,9 @@ fun MailList(
     Box {
     // Liegt hinter der Liste: auch in Ruhe keine Kante unter dem Kopf
     if (topFade) Box(Modifier.fillMaxWidth().height(48.dp).background(Brush.verticalGradient(listOf(HeaderEnd, Color.Transparent))))
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = if (indexed) 18.dp else 0.dp, bottom = 90.dp)) {
+    val dated = model.sort == SortMode.NEWEST || model.sort == SortMode.OLDEST
+    val fade = if (topFade) Modifier.dateFade(state, mails, dated) else Modifier
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(fade).then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = if (indexed) 18.dp else 0.dp, bottom = 90.dp)) {
         // Mindesthöhe: ein leeres erstes Element bringt die Scrollposition durcheinander
         if (header != null) item(key = "header", contentType = "header") { Box(Modifier.heightIn(min = 1.dp)) { header() } }
         val now = System.currentTimeMillis()
@@ -451,7 +478,7 @@ fun MailList(
             if (group != last && (model.sort == SortMode.NEWEST || model.sort == SortMode.OLDEST)) {
                 last = group
                 val label = group
-                stickyHeader(key = "group-$label", contentType = "group") { GroupHeading(state, "group-$label", label) }
+                item(key = "group-$label", contentType = "group") { GroupHeading(label, drawn = topFade) }
             }
             item(key = mail.key, contentType = "mail") { MailRow(model, mail, swipeable, scrolling = { state.isScrollInProgress }) }
         }
@@ -461,7 +488,6 @@ fun MailList(
             Text("Lade ältere Mails …", Modifier.padding(24.dp), color = Grey)
         }
     }
-    if (topFade) TopFade(state)
     if (indexed) LetterBar(mails, Modifier.matchParentSize()) { position ->
         scope.launch { state.scrollToItem(position + if (header != null) 1 else 0) }
     }
