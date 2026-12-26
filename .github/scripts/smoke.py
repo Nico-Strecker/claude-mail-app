@@ -238,6 +238,58 @@ for _ in range(4):
     adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
     time.sleep(1.5)
 shot("kopf_wieder_da")
+
+
+# Verhalten, das beim Umbau gleich bleiben muss: Cache, Verschieben mit Rückgängig, Suche
+def visible(label):
+    return any(text == label for text, _, _ in nodes())
+
+
+def expect(label, present=True):
+    for _ in range(5):
+        if visible(label) == present:
+            return
+        time.sleep(1)
+    shot("fehler")
+    sys.exit(f"SMOKE: '{label}' sollte {'sichtbar' if present else 'weg'} sein")
+
+
+def restart():
+    adb("shell", "am", "force-stop", "de.nico.mail")
+    adb("shell", "am", "start", "-W", "-n", "de.nico.mail/.MainActivity")
+    time.sleep(6)
+    dismiss()
+
+
+def swipe_away(label):
+    _, y = point(label)
+    adb("shell", "input", "swipe", "950", str(y), "100", str(y), "250")
+
+
+adb("shell", "am", "force-stop", "de.nico.mail")
+adb("shell", "am", "start", "-W", "-n", "de.nico.mail/.DemoActivity")
+time.sleep(12)
+restart()
+expect("Lena Muster")  # aus dem Cache, der Server ist nicht erreichbar
+
+swipe_away("Lena Muster")
+tap("Rückgängig", wait=2)
+expect("Lena Muster")
+
+swipe_away("Lena Muster")
+time.sleep(8)  # Rückgängig-Zeit verstrichen
+expect("Lena Muster", present=False)
+restart()
+expect("Beispielbank")
+expect("Lena Muster", present=False)  # vorgemerktes Verschieben übersteht den Neustart
+
+tap("Suchen", wait=2)
+type_text("Stadtwerke")
+time.sleep(4)
+dismiss()
+expect("Deine Rechnung ist da")
+expect("Dein Bestätigungscode", present=False)
+print("VERHALTEN OK")
 log = adb("logcat", "-d")
 if "FATAL EXCEPTION" in log:
     print("\n".join(l for l in log.splitlines() if "AndroidRuntime" in l)[-4000:])
