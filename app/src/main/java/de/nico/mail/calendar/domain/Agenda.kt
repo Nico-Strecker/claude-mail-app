@@ -1,5 +1,7 @@
 package de.nico.mail.calendar.domain
 
+import de.nico.mail.folder.domain.Ticker
+
 /** Termine für die Ticker-Leiste. */
 object Agenda {
     /** Liegt der Termin heute und ist noch nicht vorbei? Ganztägige speichert Android als UTC-Mitternacht. */

@@ -9,6 +9,7 @@ import com.google.android.gms.common.api.Scope
 import org.json.JSONObject
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
+import de.nico.mail.App
 
 /**
  * Speichert die Konfiguration (nie Passwörter) im versteckten App-Ordner von Google Drive.

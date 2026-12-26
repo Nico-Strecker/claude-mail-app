@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
+import de.nico.mail.App
 import de.nico.mail.calendar.domain.Event
 
 object Calendars {

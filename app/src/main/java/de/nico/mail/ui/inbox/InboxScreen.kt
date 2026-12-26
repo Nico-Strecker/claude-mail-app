@@ -101,6 +101,7 @@ import de.nico.mail.email.domain.Info
 import de.nico.mail.email.domain.Mail
 import de.nico.mail.email.domain.Mailbox
 import de.nico.mail.email.domain.SortMode
+import de.nico.mail.folder.domain.Ticker
 import de.nico.mail.security.domain.Risk
 import de.nico.mail.ui.AppModel
 import de.nico.mail.ui.Black

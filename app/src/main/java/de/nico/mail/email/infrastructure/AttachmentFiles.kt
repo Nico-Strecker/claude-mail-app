@@ -8,6 +8,7 @@ import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
+import de.nico.mail.App
 import de.nico.mail.email.domain.Attachment
 import de.nico.mail.email.domain.OutFile
 import de.nico.mail.shared.safeName

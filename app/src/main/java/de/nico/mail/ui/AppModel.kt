@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import de.nico.mail.App
 import de.nico.mail.email.domain.Account
 import de.nico.mail.email.domain.Attachment
 import de.nico.mail.email.domain.Body

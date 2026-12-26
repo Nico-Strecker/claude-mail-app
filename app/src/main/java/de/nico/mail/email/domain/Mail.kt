@@ -2,6 +2,7 @@ package de.nico.mail.email.domain
 
 import de.nico.mail.security.domain.Spam
 
+
 data class Account(
     val email: String,
     val password: String,

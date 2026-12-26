@@ -1,6 +1,8 @@
 package de.nico.mail.folder.domain
 
+import de.nico.mail.App
 import de.nico.mail.email.domain.Mail
+
 
 enum class Field(val label: String) { FROM("Absender"), SUBJECT("Betreff"), ATTACHMENT("Anhang"), AGE("Älter als") }
 

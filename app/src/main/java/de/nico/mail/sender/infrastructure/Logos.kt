@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
+import de.nico.mail.email.domain.Mail
 import de.nico.mail.security.domain.Safety
 import de.nico.mail.sender.domain.LogoSources
 

@@ -56,9 +56,14 @@ import de.nico.mail.email.domain.Outgoing
 import de.nico.mail.email.infrastructure.MAX_ATTACHMENTS
 import de.nico.mail.email.infrastructure.readFile
 import de.nico.mail.ui.AppModel
+import de.nico.mail.ui.Grey
 import de.nico.mail.ui.Screen
+import de.nico.mail.ui.components.AccountImage
 import de.nico.mail.ui.components.ActionButton
+import de.nico.mail.ui.components.ActionRow
 import de.nico.mail.ui.components.Header
+import de.nico.mail.ui.components.Input
+import de.nico.mail.ui.components.LoadingBar
 
 private fun TextFieldValue.insert(before: String, after: String = ""): TextFieldValue {
     val start = selection.min

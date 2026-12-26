@@ -1,5 +1,7 @@
 package de.nico.mail.email.domain
 
+import de.nico.mail.App
+
 /** Eine Mail als Datei, die auch außerhalb der App nichts nachlädt und nichts ausführt. */
 object Export {
     fun fileName(subject: String, date: Long, extension: String): String {

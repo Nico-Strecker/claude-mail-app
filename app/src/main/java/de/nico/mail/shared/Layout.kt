@@ -1,5 +1,7 @@
 package de.nico.mail.shared
 
+import de.nico.mail.email.domain.Mail
+
 /** Breite, für die eine Mail gebaut ist, damit sie verkleinert statt abgeschnitten wird. */
 object Layout {
     private val tag = Regex("(?i)<(table|td|div|img)\\b[^>]*>")

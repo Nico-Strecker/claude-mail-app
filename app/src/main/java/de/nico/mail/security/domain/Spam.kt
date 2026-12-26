@@ -2,6 +2,7 @@ package de.nico.mail.security.domain
 
 import de.nico.mail.email.domain.Mail
 
+
 enum class Risk { NONE, SUSPECT, DANGER }
 
 data class Verdict(val risk: Risk, val reasons: List<String> = emptyList())

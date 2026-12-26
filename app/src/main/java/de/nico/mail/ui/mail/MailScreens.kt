@@ -106,18 +106,28 @@ import de.nico.mail.email.infrastructure.MailClient
 import de.nico.mail.email.infrastructure.openAttachment
 import de.nico.mail.email.infrastructure.printPdf
 import de.nico.mail.security.domain.Risk
+import de.nico.mail.security.domain.Spam
 import de.nico.mail.sender.infrastructure.AccountImages
 import de.nico.mail.ui.AppModel
 import de.nico.mail.ui.Black
 import de.nico.mail.ui.Green
 import de.nico.mail.ui.Grey
 import de.nico.mail.ui.Line
+import de.nico.mail.ui.Orange
 import de.nico.mail.ui.Panel
+import de.nico.mail.ui.Red
 import de.nico.mail.ui.Screen
 import de.nico.mail.ui.White
+import de.nico.mail.ui.Yellow
 import de.nico.mail.ui.components.ActionButton
 import de.nico.mail.ui.components.Avatar
 import de.nico.mail.ui.components.HeaderScroller
+import de.nico.mail.ui.components.HtmlView
+import de.nico.mail.ui.components.LoadingBar
+import de.nico.mail.ui.components.VerdictBanner
+import de.nico.mail.ui.components.imageVersion
+import de.nico.mail.ui.components.panel
+import de.nico.mail.ui.components.verticalScrollable
 
 private class Action(val icon: ImageVector, val label: String, val tint: Color = Color.Unspecified, val run: () -> Unit)
 

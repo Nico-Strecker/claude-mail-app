@@ -2,6 +2,7 @@ package de.nico.mail.folder.domain
 
 import de.nico.mail.email.domain.Mail
 
+
 data class Count(val name: String, val new: Int, val unread: Int, val mode: TickerMode)
 
 data class Tick(val folder: String, val text: String)

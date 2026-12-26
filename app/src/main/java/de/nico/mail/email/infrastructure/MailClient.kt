@@ -29,6 +29,7 @@ import javax.mail.search.FromStringTerm
 import javax.mail.search.OrTerm
 import javax.mail.search.SubjectTerm
 import javax.mail.util.ByteArrayDataSource
+import de.nico.mail.App
 import de.nico.mail.email.domain.Account
 import de.nico.mail.email.domain.Attachment
 import de.nico.mail.email.domain.Body

@@ -47,6 +47,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.nico.mail.email.domain.Mail
 import de.nico.mail.email.domain.SearchQuery
 import de.nico.mail.ui.AppModel
 import de.nico.mail.ui.Green

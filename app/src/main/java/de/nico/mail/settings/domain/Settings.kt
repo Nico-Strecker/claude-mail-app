@@ -1,7 +1,9 @@
 package de.nico.mail.settings.domain
 
 import de.nico.mail.folder.domain.Rule
+import de.nico.mail.security.domain.Spam
 import de.nico.mail.ui.components.contactPhotos
+
 
 enum class SwipeAction(val label: String) { READ("Gelesen"), TRASH("Papierkorb"), ARCHIVE("Archiv"), FOLDER("In Ordner") }
 
