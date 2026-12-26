@@ -428,8 +428,8 @@ fun MailList(
     if (topFade) {
         val strength by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, label = "fade")
         Box(
-            Modifier.fillMaxWidth().height(32.dp).graphicsLayer { alpha = strength }
-                .background(Brush.verticalGradient(0f to Black, 0.25f to Black.copy(alpha = 0.85f), 1f to Color.Transparent)),
+            Modifier.fillMaxWidth().height(44.dp).graphicsLayer { alpha = strength }
+                .background(Brush.verticalGradient(0f to Black, 0.3f to Black.copy(alpha = 0.8f), 1f to Color.Transparent)),
         )
     }
     if (indexed) LetterBar(mails, Modifier.matchParentSize()) { position ->

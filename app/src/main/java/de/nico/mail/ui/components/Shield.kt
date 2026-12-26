@@ -13,7 +13,11 @@ import androidx.compose.material.icons.outlined.GppBad
 import androidx.compose.material.icons.outlined.GppMaybe
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import de.nico.mail.ui.Green
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +31,14 @@ import de.nico.mail.ui.Grey
 import de.nico.mail.ui.Red
 import de.nico.mail.ui.Yellow
 
+@Composable
+private fun Answer(label: String, color: Color, onClick: () -> Unit) = Text(
+    label,
+    Modifier.clip(CircleShape).border(1.dp, color.copy(alpha = 0.7f), CircleShape).clickable(onClick = onClick)
+        .padding(horizontal = 14.dp, vertical = 8.dp),
+    color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+)
+
 /** Rotes Schild: gefährlich. Gelbes Schild: vermutlich Spam. */
 @Composable
 fun Shield(risk: Risk, modifier: Modifier = Modifier) {
@@ -39,7 +51,7 @@ fun Shield(risk: Risk, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun VerdictBanner(verdict: Verdict, trust: () -> Unit) {
+fun VerdictBanner(verdict: Verdict, trust: () -> Unit, spam: (() -> Unit)? = null) {
     if (verdict.risk == Risk.NONE) return
     val danger = verdict.risk == Risk.DANGER
     val color = if (danger) Red else Yellow
@@ -53,7 +65,11 @@ fun VerdictBanner(verdict: Verdict, trust: () -> Unit) {
             Text(if (danger) "Achtung, gefährlich" else "Vermutlich Spam", color = color, fontWeight = FontWeight.Bold)
             verdict.reasons.forEach { Text(it, fontSize = 13.sp) }
             if (danger) Text("Links und Bilder sind gesperrt.", fontSize = 13.sp, color = Grey)
-            TextButton(trust) { Text("Absender ist in Ordnung", color = color) }
+            // Bündig mit dem Text darüber, beide Antworten nebeneinander
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Answer("Ist in Ordnung", Green, trust)
+                if (spam != null) Answer("Ist Spam", Red, spam)
+            }
         }
     }
 }

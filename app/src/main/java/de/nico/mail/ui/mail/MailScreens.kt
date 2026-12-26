@@ -306,10 +306,15 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     // "Bilder laden" als unterster Knopf, am nächsten an der Mail
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { beside.sortedBy { it.first == "images" }.forEach { SideButton(it.second) } }
                 }
-                VerdictBanner(verdict) {
-                    model.suspect(address, false)
-                    model.trust(mail.fromAddress, true)
-                }
+                VerdictBanner(
+                    verdict,
+                    trust = {
+                        model.suspect(address, false)
+                        model.trust(mail.fromAddress, true)
+                    },
+                    // Sperrt den Absender und legt die Mail in den Spam-Ordner
+                    spam = if (spam) null else ({ leave { model.block(mail) } }),
+                )
                 if (spam && verdict.risk == Risk.NONE) Text(
                     "Spam: Links sind deaktiviert und Bilder werden nicht geladen.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
