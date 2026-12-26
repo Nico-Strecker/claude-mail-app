@@ -1,6 +1,6 @@
 # ADR 0002: Pakete nach Fachgebiet (Domain-Driven)
 
-Status: Angenommen, Dienste noch offen
+Status: Angenommen, teilweise offen
 
 ## Kontext
 Fast die ganze Logik lag in einer Datei `Logic.kt`. Gewünscht ist eine Struktur wie in einem gepflegten Spring-Boot-Projekt.
@@ -27,5 +27,5 @@ Unter `de.nico.mail` liegt je Fachgebiet ein Paket, darin nach Schicht:
 - "Ich stehe auf Domain Driven Design", Dienste je Aufgabe in einem Ordner je Domäne.
 
 ## Folgen
-Offen: Die Abläufe liegen noch in `ui/AppModel.kt`. Sie wandern schrittweise in Dienste unter `.../application`;
-`AppModel` behält nur den Zustand der Oberfläche.
+`SearchService`, `UnsubscribeService` und `ExportService` liegen unter `email/application`.
+Offen: Laden/Synchronisieren und Verschieben mit Rückgängig sind noch in `ui/AppModel.kt`.

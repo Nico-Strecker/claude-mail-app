@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -23,20 +22,21 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import de.nico.mail.App
+import de.nico.mail.email.application.ExportService
+import de.nico.mail.email.application.SearchService
+import de.nico.mail.email.application.UnsubscribeService
+import de.nico.mail.email.application.Unsubscribed
 import de.nico.mail.email.domain.Account
 import de.nico.mail.email.domain.Attachment
 import de.nico.mail.email.domain.Body
-import de.nico.mail.email.domain.Export
 import de.nico.mail.email.domain.Mail
 import de.nico.mail.email.domain.Mailbox
 import de.nico.mail.email.domain.Outgoing
 import de.nico.mail.email.domain.PendingMove
 import de.nico.mail.email.domain.SearchQuery
 import de.nico.mail.email.domain.SortMode
-import de.nico.mail.email.domain.Unsubscribe
 import de.nico.mail.email.infrastructure.MailClient
 import de.nico.mail.email.infrastructure.NewMailWorker
-import de.nico.mail.email.infrastructure.oneClickUnsubscribe
 import de.nico.mail.email.infrastructure.saveToDownloads
 import de.nico.mail.folder.domain.Folder
 import de.nico.mail.folder.domain.Rule
@@ -89,11 +89,12 @@ class Undo(val label: String, val mails: List<Mail>, val job: Job, val revert: (
 /** Etwas ist schiefgelaufen; steht unter ⋮ › Meldungen. */
 data class Problem(val text: String, val time: Long)
 
-private const val SEARCH_PAGE = 30
 private const val RESULT_STEP = 1000
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
+    private val exports = ExportService()
+    private val unsubscriber = UnsubscribeService()
 
     var accounts by mutableStateOf(store.accounts()); private set
     var folders by mutableStateOf(store.folders()); private set
@@ -419,13 +420,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // Suche: Treffer laufen seitenweise in Sortierrichtung ein, damit unten angehängt wird statt dazwischen
 
-    private class Source(val account: Account, val box: Mailbox, val ids: ArrayDeque<Long>) {
-        val buffer = mutableListOf<Mail>()
-        /** Bis zu diesem Datum ist der Ordner schon durchgesehen. */
-        var edge: Long? = null
-    }
-
-    private val sources = mutableListOf<Source>()
+    private val searcher = SearchService(
+        onPage = ::addResults,
+        nothingShown = { results.isEmpty() },
+        visible = { it.key !in gone && it.fromAddress.lowercase() !in settings.blocked },
+        problem = ::note,
+    )
     private var searchJob: Job? = null
     private var lastQuery: Pair<SearchQuery, Boolean>? = null
     var searching by mutableStateOf(false); private set
@@ -440,7 +440,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (key == lastQuery) return
         lastQuery = key
         searchJob?.cancel()
-        sources.clear()
+        searcher.clear()
         // Ohne Eingabe erscheint alles: erst das Geladene, dann Archiv und Gesendet vom Server
         // Schon Gefundenes behalten, soweit es noch passt
         results = (visibleMails + results).filter { query.matchesLocally(it) && it.key !in gone }
@@ -451,89 +451,25 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             // Erst suchen, wenn kurz nicht mehr getippt wird
             if (!query.isEmpty) delay(350)
             try {
-                val found = Channel<Source>(Channel.UNLIMITED)
-                coroutineScope {
-                    val searches = targets().map { a ->
-                        launch(Dispatchers.IO) {
-                            try {
-                                MailClient.searchIds(a, query) { box, ids ->
-                                    found.trySend(Source(a, box, ArrayDeque(if (oldestFirst) ids.reversed() else ids)))
-                                }
-                            } catch (e: Exception) {
-                                withContext(Dispatchers.Main) { note("${a.email}: ${e.message}") }
-                            }
-                        }
-                    }
-                    launch {
-                        searches.forEach { it.join() }
-                        found.close()
-                    }
-                    for (source in found) {
-                        sources += source
-                        // Noch nichts zu sehen: die ersten Treffer sofort zeigen
-                        if (results.isEmpty()) {
-                            fetch(source, query, oldestFirst)
-                            add(source.buffer)
-                        }
-                    }
-                }
-                merge(query, oldestFirst)
+                searcher.start(targets(), query, oldestFirst)
             } finally {
                 if (lastQuery == key) searching = false
             }
         }
     }
 
-    private fun add(page: List<Mail>) {
+    private fun addResults(page: List<Mail>) {
         // Gmail führt dieselbe Mail in mehreren Ordnern
         if (page.isNotEmpty()) results = (results + page).distinctBy { Triple(it.account, it.date, it.subject) }.sortedByDescending { it.date }
     }
 
-    private suspend fun fetch(source: Source, query: SearchQuery, oldestFirst: Boolean) {
-        if (source.ids.isEmpty()) return
-        val ids = List(minOf(SEARCH_PAGE, source.ids.size)) { source.ids.removeFirst() }
-        val page = try {
-            net { MailClient.byUids(source.account, source.box, ids) }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            note("${source.account.email}: ${e.message}")
-            source.ids.clear()
-            return
-        }
-        source.edge = if (oldestFirst) page.maxOfOrNull { it.date } else page.minOfOrNull { it.date }
-        source.buffer += page.filter { query.accepts(it) && it.key !in gone && it.fromAddress.lowercase() !in settings.blocked }
-    }
-
-    /** Gibt nur frei, was kein anderer Ordner mehr überholen kann. */
-    private suspend fun merge(query: SearchQuery, oldestFirst: Boolean) {
-        var added = 0
-        var rounds = 0
-        sources.filter { it.edge == null }.forEach { fetch(it, query, oldestFirst) }
-        while (added < 3 * SEARCH_PAGE && rounds++ < 20) {
-            val open = sources.filter { it.ids.isNotEmpty() }
-            val edges = open.mapNotNull { it.edge }
-            val border = if (oldestFirst) edges.minOrNull() else edges.maxOrNull()
-            val ready = sources.flatMap { s ->
-                val (now, later) = s.buffer.partition { border == null || if (oldestFirst) it.date <= border else it.date >= border }
-                s.buffer.clear()
-                s.buffer += later
-                now
-            }
-            add(ready)
-            added += ready.size
-            val blocking = open.firstOrNull { it.edge == border } ?: open.firstOrNull() ?: break
-            fetch(blocking, query, oldestFirst)
-        }
-    }
-
     fun searchMore() {
         val key = lastQuery ?: return
-        if (searching || sources.none { it.ids.isNotEmpty() || it.buffer.isNotEmpty() }) return
+        if (searching || !searcher.hasMore) return
         searching = true
         searchJob = viewModelScope.launch {
             try {
-                merge(key.first, key.second)
+                searcher.more(key.first, key.second)
             } finally {
                 if (lastQuery == key) searching = false
             }
@@ -689,21 +625,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun exportOriginal(mail: Mail) = io {
         val bytes = net { MailClient.raw(acc(mail.account), mail.box, mail.uid) }
-        net { saveToDownloads(getApplication(), Export.fileName(mail.subject, mail.date, "eml"), "message/rfc822", bytes) }
+        net { saveToDownloads(getApplication(), exports.originalName(mail), "message/rfc822", bytes) }
         notice = "In Downloads gespeichert"
     }
 
     /** Baut die eigenständige HTML-Fassung; [use] bekommt Dateinamen und Inhalt. */
     fun exportHtml(mail: Mail, extension: String, use: (String, String) -> Unit) = io {
         val body = bodies[mail.key] ?: net { MailClient.body(acc(mail.account), mail.box, mail.uid, markRead = false) }
-        val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.LONG, java.text.DateFormat.SHORT, java.util.Locale.GERMANY)
-            .format(java.util.Date(mail.date))
         // Spam wird wie in der App nur als reiner Text ausgegeben
-        val html = body.html.takeIf { mail.box != Mailbox.SPAM && verdict(mail).risk == Risk.NONE }
-        use(
-            Export.fileName(mail.subject, mail.date, extension),
-            Export.html(mail.subject, mail.from, mail.fromAddress, date, html, body.text.ifEmpty { body.html?.let { it.replace(Regex("<[^>]*>"), " ") } ?: "" }),
-        )
+        val trusted = mail.box != Mailbox.SPAM && verdict(mail).risk == Risk.NONE
+        val document = exports.document(mail, body, trusted, extension)
+        use(document.name, document.html)
     }
 
     fun saveHtml(name: String, html: String) = io {
@@ -731,17 +663,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         back()
     }
 
-    fun unsubscribe(mail: Mail, header: String, oneClick: Boolean, openUrl: (String) -> Unit) {
-        val url = Unsubscribe.https(header)
-        val address = Unsubscribe.mailto(header)
-        when {
-            url != null && oneClick -> io { net { oneClickUnsubscribe(url) }; notice = "Abgemeldet" }
-            address != null -> io {
-                net { MailClient.send(acc(mail.account), Outgoing(address, "", "", "unsubscribe", "unsubscribe", emptyList())) }
-                notice = "Abmeldung per Mail geschickt"
-            }
-            url != null -> openUrl(url)
-            else -> fail("Diese Mail bietet keine sichere Abmeldung an")
+    fun unsubscribe(mail: Mail, header: String, oneClick: Boolean, openUrl: (String) -> Unit) = io {
+        val account = acc(mail.account)
+        when (val result = net { unsubscriber.run(account, header, oneClick) }) {
+            Unsubscribed.Done -> notice = "Abgemeldet"
+            Unsubscribed.MailSent -> notice = "Abmeldung per Mail geschickt"
+            is Unsubscribed.Browser -> openUrl(result.url)
+            Unsubscribed.Unavailable -> fail("Diese Mail bietet keine sichere Abmeldung an")
         }
     }
 

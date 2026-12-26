@@ -63,7 +63,8 @@ Haken = umgesetzt. Was offen ist, kommt beim nächsten "weitermachen".
 - [x] "Kein Spam" / "Ist Spam" im Hinweis
 - [x] Pakete nach Fachgebiet
 - [x] ADRs unter architecture-and-design/
-- [ ] Dienste (SearchService, UnsubscribeService …) aus AppModel herauslösen
+- [x] SearchService, UnsubscribeService, ExportService aus AppModel herausgelöst
+- [ ] Auch Laden/Sync und Verschieben als Dienste
 - [ ] "Warum ändert sich die Größe?" klären (Bild oder Video fehlt)
 - [ ] Lizenz entscheiden
 

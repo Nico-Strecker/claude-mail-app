@@ -190,6 +190,18 @@ class LogicTest {
         assertEquals(2, Letters.find(keys, 'A', 'R'))
     }
 
+    @Test fun unsubscribePrefersOneClickThenMail() {
+        val posted = mutableListOf<String>()
+        val sent = mutableListOf<String>()
+        val service = de.nico.mail.email.application.UnsubscribeService({ posted += it }, { _, mail -> sent += mail.to })
+        val account = de.nico.mail.email.domain.Account("a@b.de", "x", "imap.b.de", 993, "smtp.b.de", 465)
+        val header = "<mailto:u@a.de>, <https://a.de/u>"
+        service.run(account, header, true)
+        service.run(account, header, false)
+        assertEquals(listOf("https://a.de/u"), posted)
+        assertEquals(listOf("u@a.de"), sent)
+    }
+
     @Test fun unsubscribeOnlyHttps() {
         assertNull(Unsubscribe.https("<http://a.de/u>"))
         assertEquals("https://a.de/u", Unsubscribe.https("<mailto:u@a.de>, <https://a.de/u>"))

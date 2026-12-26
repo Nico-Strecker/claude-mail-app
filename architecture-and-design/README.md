@@ -7,7 +7,7 @@ Entscheidungen (ADRs) samt der Wünsche, aus denen sie entstanden sind. Die abha
 | Nr. | Thema | Status |
 |---|---|---|
 | [0001](0001-gestaltung.md) | Gestaltung: Schwarz mit gedecktem Grün | Angenommen |
-| [0002](0002-pakete-nach-fachgebiet.md) | Pakete nach Fachgebiet (Domain-Driven) | Angenommen, Dienste noch offen |
+| [0002](0002-pakete-nach-fachgebiet.md) | Pakete nach Fachgebiet (Domain-Driven) | Angenommen, teilweise offen |
 | [0003](0003-sicherheit-und-datenschutz.md) | Sicherheit und Datenschutz | Angenommen |
 | [0004](0004-posteingang.md) | Posteingang, Liste und Gesten | Angenommen |
 | [0005](0005-suche.md) | Suche | Angenommen, teilweise offen |
