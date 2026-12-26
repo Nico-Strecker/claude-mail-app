@@ -13,7 +13,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -185,29 +184,23 @@ private fun Swipeable(
             )
             val scale by animateFloatAsState(if (armed) 1.25f else 1f, spring(dampingRatio = 0.5f), label = "scale")
             Box(
-                Modifier.matchParentSize().padding(horizontal = 14.dp, vertical = 2.7.dp).clip(RoundedCornerShape(20.dp)).background(color)
+                Modifier.matchParentSize().padding(horizontal = 14.dp, vertical = 2.7.dp)
+                    .drawBehind {
+                        // Die Farbe läuft bis zur Kante der weggezogenen Karte weich aus
+                        val shown = abs(offset.value).coerceAtLeast(1f)
+                        val from = if (right) 0f else size.width
+                        val to = if (right) shown else size.width - shown
+                        drawRoundRect(
+                            Brush.horizontalGradient(0f to color, 0.45f to color, 0.98f to color.copy(alpha = 0f), startX = from, endX = to),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()),
+                        )
+                    }
                     .padding(horizontal = 22.dp),
                 contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd,
             ) { Icon(icon(action), action.label, Modifier.scale(scale), tint = if (armed) Black else White) }
         }
         Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) { content() }
     }
-}
-
-/** Schwarz hinter der Karte, das zu beiden Seiten weich ausläuft: beim Wischen keine harte Kante. */
-private fun Modifier.fadingEdges() = drawBehind {
-    val margin = 14.dp.toPx()
-    val fade = 56.dp.toPx()
-    val right = size.width - margin
-    drawRect(Black, Offset(margin, 0f), Size(right - margin, size.height))
-    drawRect(
-        Brush.horizontalGradient(listOf(Color.Transparent, Black), startX = margin - fade, endX = margin),
-        Offset(margin - fade, 0f), Size(fade, size.height),
-    )
-    drawRect(
-        Brush.horizontalGradient(listOf(Black, Color.Transparent), startX = right, endX = right + fade),
-        Offset(right, 0f), Size(fade, size.height),
-    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -230,7 +223,7 @@ fun MailRow(
         // Ungelesene bekommen einen sanften grünen Schimmer
         val fill = Brush.horizontalGradient(listOf(if (mail.unread && !selected) Color(0xFF1A2114) else background, background))
         Row(
-            Modifier.fillMaxWidth().fadingEdges().padding(horizontal = 14.dp, vertical = 2.7.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.7.dp)
                 .clip(shape).background(fill)
                 .border(1.dp, if (selected) Green else if (mail.unread) Color(0xFF34422A) else Line, shape)
                 // Langes Drücken übernimmt die Liste (damit man weiterziehen kann)
@@ -295,8 +288,8 @@ fun MailList(
     top: Int = 0,
     /** Bis zum ersten eigenen Scrollen oben bleiben; ein neuer Wert beginnt von vorn. */
     pin: String? = null,
-    /** Farbe des Kopfes darüber; läuft weich in die Liste aus, sobald gescrollt ist. */
-    topFade: Color? = null,
+    /** Karten lösen sich oben weich auf, statt an einer Kante abzuschneiden. */
+    topFade: Boolean = false,
 ) {
     val state = rememberLazyListState()
     var lastTop by rememberSaveable { mutableIntStateOf(top) }
@@ -416,11 +409,11 @@ fun MailList(
             Text("Lade ältere Mails …", Modifier.padding(24.dp), color = Grey)
         }
     }
-    if (topFade != null) {
+    if (topFade) {
         val strength by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, label = "fade")
         Box(
-            Modifier.fillMaxWidth().height(22.dp).graphicsLayer { alpha = strength }
-                .background(Brush.verticalGradient(listOf(topFade, topFade.copy(alpha = 0f)))),
+            Modifier.fillMaxWidth().height(32.dp).graphicsLayer { alpha = strength }
+                .background(Brush.verticalGradient(0f to Black, 0.25f to Black.copy(alpha = 0.85f), 1f to Color.Transparent)),
         )
     }
     if (indexed) LetterBar(mails, Modifier.matchParentSize()) { position ->

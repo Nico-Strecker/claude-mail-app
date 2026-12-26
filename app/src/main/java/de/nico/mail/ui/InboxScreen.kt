@@ -79,7 +79,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -172,7 +171,7 @@ fun BottomBar(model: AppModel, calendar: Boolean, again: () -> Unit = {}) =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InboxTab(model: AppModel, other: Boolean, top: Int, fade: Color, onPull: (Float) -> Unit, ticker: @Composable () -> Unit) {
+private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) -> Unit, ticker: @Composable () -> Unit) {
     var category by rememberSaveable { mutableStateOf("Alle") }
     val tab = model.tab(other)
     val sort = model.sort
@@ -186,7 +185,7 @@ private fun InboxTab(model: AppModel, other: Boolean, top: Int, fade: Color, onP
     Column(Modifier.fillMaxSize()) {
         PullBar(model.busy, { model.refresh() }, onPull = onPull) {
             // Ticker und Hinweise gehören zur Liste und rollen mit weg
-            MailList(model, visible, onEnd = model::loadOlder, top = top, topFade = fade, header = {
+            MailList(model, visible, onEnd = model::loadOlder, top = top, topFade = true, header = {
                 Column(Modifier.padding(top = 8.dp)) {
                     ticker()
                     // Die Filter stehen unter der Ordner-Leiste
@@ -271,8 +270,9 @@ fun InboxScreen(model: AppModel) {
     ) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { screenTop = it.boundsInRoot().top }) {
             Box(
-                Modifier.fillMaxWidth().height(220.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF17200F), Color.Transparent))),
+                // Der grüne Verlauf ist genau dort schwarz, wo die Liste beginnt: keine Kante
+                Modifier.fillMaxWidth().height(if (listTop > screenTop) with(density) { (listTop - screenTop).toDp() } else 160.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF17200F), Black))),
             )
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.animateContentSize()) {
@@ -339,9 +339,7 @@ fun InboxScreen(model: AppModel) {
                             label = "tab",
                         ) { shown ->
                             tabs.SaveableStateProvider(shown) {
-                                // Genau die Farbe, die der Verlauf an dieser Höhe hat
-                                val fade = lerp(Color(0xFF17200F), Black, ((listTop - screenTop) / with(density) { 220.dp.toPx() }).coerceIn(0f, 1f))
-                                InboxTab(model, shown, if (shown) topOther else topRelevant, fade, { if (shown == other) pull = it }) {
+                                InboxTab(model, shown, if (shown) topOther else topRelevant, { if (shown == other) pull = it }) {
                                     Box(Modifier.onGloballyPositioned { if (shown == other) stripBottom = it.boundsInRoot().bottom }) {
                                         TickerStrip(model, counts, today, tickerOpen, { tickerOpen = !tickerOpen }) { folder, event -> currentTick = folder; currentEvent = event }
                                     }

@@ -81,6 +81,14 @@ shot("ticker")
 tap("Ordner-Liste")
 tap("Sonstige")
 shot("sonstige")
+x, y = next((x, y) for text, x, y in nodes() if text == "Modekontor")
+for action, px in (("DOWN", x), ("MOVE", x + 100), ("MOVE", x + 200), ("MOVE", x + 260)):
+    adb("shell", "input", "motionevent", action, str(px), str(y))
+time.sleep(1)
+shot("wischen")
+adb("shell", "input", "motionevent", "MOVE", str(x), str(y))
+adb("shell", "input", "motionevent", "UP", str(x), str(y))
+time.sleep(1)
 
 
 def dismiss():
