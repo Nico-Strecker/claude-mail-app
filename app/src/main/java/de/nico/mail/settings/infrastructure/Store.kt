@@ -64,6 +64,15 @@ class Store(private val context: Context) {
         get() = prefs.getLong("notifiedUntil", 0)
         set(v) = prefs.edit().putLong("notifiedUntil", v).apply()
 
+    /** Wann zuletzt im Hintergrund geprüft wurde und wie viele Konten dabei nicht erreichbar waren. */
+    var lastCheck: Long
+        get() = prefs.getLong("lastCheck", 0)
+        set(v) = prefs.edit().putLong("lastCheck", v).apply()
+
+    var lastCheckFailed: Int
+        get() = prefs.getInt("lastCheckFailed", 0)
+        set(v) = prefs.edit().putInt("lastCheckFailed", v).apply()
+
     /** Mails, die eine Regel schon behandelt hat: wieder auf ungelesen gesetzte bleiben so. */
     var ruleDone: Set<String>
         get() = prefs.getStringSet("ruleDone", emptySet())!!.toSet()

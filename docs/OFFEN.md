@@ -60,6 +60,7 @@ Fehler zuerst
 - [x] F3 Suche mit Filter "Anhang" lädt ewig
 - [x] F4 "Alle auswählen" nimmt nicht das ganze Postfach (963 von rund 8000)
 - [x] F5 "Abmelden" in der Absender-Ansicht nur, wenn man sich wirklich abmelden kann
+- [ ] F6 Es kommen keine Benachrichtigungen (gemeldet 26.12. abends)
 
 Neue Funktionen
 - [ ] W1 Vor dem Löschen von mehr als 50 Mails nachfragen (außer alle vom selben Absender oder alle Spam)

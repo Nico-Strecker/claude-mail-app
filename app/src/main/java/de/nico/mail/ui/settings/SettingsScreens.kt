@@ -1,5 +1,17 @@
 package de.nico.mail.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings as Settings_
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import de.nico.mail.email.infrastructure.NewMailWorker
+import de.nico.mail.settings.infrastructure.Store
+import java.text.DateFormat
+import java.util.Date
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -84,6 +96,48 @@ enum class SettingsPage(val title: String) {
 }
 
 /** Eine Gruppe zusammengehöriger Zeilen mit Überschrift. */
+/** Zeigt, woran Benachrichtigungen scheitern können: Erlaubnis, Akku-Sparen und ob geprüft wurde. */
+@Composable
+private fun NotificationStatus() {
+    val context = LocalContext.current
+    // Nach einem Ausflug in die Systemeinstellungen neu lesen
+    var visit by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        visit++
+        onPauseOrDispose {}
+    }
+    val allowed = remember(visit) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
+    val unrestricted = remember(visit) {
+        context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+    }
+    val checked = remember(visit) {
+        val store = Store(context)
+        val at = store.lastCheck
+        val failed = store.lastCheckFailed
+        if (at == 0L) "Noch nie"
+        else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(at)) +
+            if (failed > 0) " · $failed Konto(en) nicht erreichbar" else ""
+    }
+    Divider()
+    if (!allowed) {
+        Entry(null, "Android blockiert die Benachrichtigungen", "Tippen und dort erlauben", {
+            context.startActivity(
+                Intent(Settings_.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings_.EXTRA_APP_PACKAGE, context.packageName),
+            )
+        })
+    } else {
+        Entry(null, "Testbenachrichtigung senden", null, { NewMailWorker.test(context) })
+    }
+    Divider()
+    if (!unrestricted) {
+        Entry(null, "Akku-Sparen kann die Prüfung verhindern", "Tippen, dann Akku → Nicht eingeschränkt", {
+            context.startActivity(Intent(Settings_.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        })
+        Divider()
+    }
+    Entry(null, "Letzte Prüfung im Hintergrund", checked)
+}
+
 @Composable
 private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     if (title.isNotEmpty()) Text(title, Modifier.padding(start = 6.dp, top = 18.dp, bottom = 6.dp), color = Grey, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -182,6 +236,7 @@ fun SettingsScreen(model: AppModel) {
             Toggle("Benachrichtigungen", "Neue relevante Mails, etwa alle 15 Minuten", s.notifications, Icons.Outlined.Notifications) {
                 model.saveSettings(s.copy(notifications = it))
             }
+            if (s.notifications) NotificationStatus()
             Divider()
             Entry(Icons.Outlined.Draw, "Signatur", s.footer.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: "Keine", { open(SettingsPage.SIGNATURE) })
             Divider()
