@@ -55,11 +55,11 @@ Haken = umgesetzt. Was offen ist, kommt beim nächsten "weitermachen".
 ## Wünsche vom 26.12. (nachmittags)
 
 Fehler zuerst
-- [ ] F1 Datum steht beim Scrollen doppelt ("Heute" zweimal)
-- [ ] F2 Manche Mails (z. B. Kaufbeleg mit fester Breite) springen nach dem Laden nach links, rechts breiter Rand, man kommt nicht zurück
-- [ ] F3 Suche mit Filter "Anhang" lädt ewig
-- [ ] F4 "Alle auswählen" nimmt nicht das ganze Postfach (963 von rund 8000)
-- [ ] F5 "Abmelden" in der Absender-Ansicht nur, wenn man sich wirklich abmelden kann
+- [x] F1 Datum steht beim Scrollen doppelt ("Heute" zweimal)
+- [x] F2 Manche Mails (z. B. Kaufbeleg mit fester Breite) springen nach dem Laden nach links, rechts breiter Rand, man kommt nicht zurück
+- [x] F3 Suche mit Filter "Anhang" lädt ewig
+- [x] F4 "Alle auswählen" nimmt nicht das ganze Postfach (963 von rund 8000)
+- [x] F5 "Abmelden" in der Absender-Ansicht nur, wenn man sich wirklich abmelden kann
 
 Neue Funktionen
 - [ ] W1 Vor dem Löschen von mehr als 50 Mails nachfragen (außer alle vom selben Absender oder alle Spam)
