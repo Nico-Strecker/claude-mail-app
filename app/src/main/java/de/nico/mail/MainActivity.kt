@@ -169,6 +169,7 @@ private fun Navigation(model: AppModel) {
                     is Screen.InsightMail -> InsightMailScreen(model, s.mail)
                     is Screen.RuleEdit -> RuleEditScreen(model, s.name)
                     Screen.Cleanup -> CleanupScreen(model)
+                    is Screen.Sender -> SenderScreen(model, s.address)
                     Screen.Trusted -> TrustedScreen(model)
                     Screen.Stats -> StatsScreen(model)
                     Screen.Messages -> MessagesScreen(model)

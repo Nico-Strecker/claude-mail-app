@@ -83,7 +83,7 @@ fun StatsScreen(model: AppModel) {
             items(sorted, key = { "von:" + it.address }) { s ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp).panel(16)
-                        .clickable { model.go(Screen.InsightList("from:${s.address}")) }.padding(12.dp),
+                        .clickable { model.go(Screen.Sender(s.address)) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Avatar(s.name, s.address, model.settings.logos, 36)

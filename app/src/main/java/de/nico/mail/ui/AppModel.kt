@@ -41,6 +41,7 @@ sealed interface Screen {
     data class InsightMail(val mail: Mail) : Screen
     data class RuleEdit(val name: String?) : Screen
     data object Cleanup : Screen
+    data class Sender(val address: String) : Screen
     data object Trusted : Screen
     data object Stats : Screen
     data object Messages : Screen

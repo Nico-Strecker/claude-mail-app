@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Unsubscribe as UnsubscribeIcon
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -63,7 +64,6 @@ import kotlinx.coroutines.withContext
 /** Wer schickt am meisten, ohne dass du es liest? */
 @Composable
 fun CleanupScreen(model: AppModel) {
-    val context = LocalContext.current
     var delete by remember { mutableStateOf<String?>(null) }
     var unsubscribe by remember { mutableStateOf<Mail?>(null) }
     val senders = model.visibleMails.filter { !it.relevant }.groupBy { it.fromAddress.lowercase() }.values
@@ -77,7 +77,10 @@ fun CleanupScreen(model: AppModel) {
             items(senders, key = { it.first().fromAddress.lowercase() }) { list ->
                 val newest = list.maxBy { it.date }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).panel().padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { model.go(Screen.Sender(newest.fromAddress)) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Avatar(newest.from, newest.fromAddress, model.settings.logos)
                         Column(Modifier.padding(start = 10.dp)) {
                             Text(newest.from, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -93,31 +96,65 @@ fun CleanupScreen(model: AppModel) {
             if (senders.isEmpty()) item { Text("Nichts aufzuräumen.", Modifier.padding(24.dp), color = Grey) }
         }
     }
-    delete?.let { address ->
-        AlertDialog(
-            onDismissRequest = { delete = null },
-            title = { Text("Alle löschen?") },
-            text = { Text("Alle Mails von $address aus dem Posteingang in den Papierkorb verschieben.") },
-            confirmButton = { TextButton({ model.trashSender(address); delete = null }) { Text("Löschen") } },
-            dismissButton = { TextButton({ delete = null }) { Text("Abbrechen") } },
-        )
+    delete?.let { address -> TrashSenderDialog(model, address) { delete = null } }
+    unsubscribe?.let { mail -> UnsubscribeDialog(model, mail) { unsubscribe = null } }
+}
+
+@Composable
+private fun TrashSenderDialog(model: AppModel, address: String, close: () -> Unit) = AlertDialog(
+    onDismissRequest = close,
+    title = { Text("Alle löschen?") },
+    text = { Text("Alle Mails von $address aus dem Posteingang in den Papierkorb verschieben.") },
+    confirmButton = { TextButton({ model.trashSender(address); close() }) { Text("Löschen") } },
+    dismissButton = { TextButton(close) { Text("Abbrechen") } },
+)
+
+@Composable
+private fun UnsubscribeDialog(model: AppModel, mail: Mail, close: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Abmelden?") },
+        text = { Text("Von ${mail.fromAddress} abmelden.") },
+        confirmButton = {
+            TextButton({
+                model.unsubscribeSender(mail) { url ->
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                }
+                close()
+            }) { Text("Abmelden") }
+        },
+        dismissButton = { TextButton(close) { Text("Abbrechen") } },
+    )
+}
+
+/** Alles von einem Absender: abmelden, aufräumen, auswählen. Langes Drücken wählt aus. */
+@Composable
+fun SenderScreen(model: AppModel, address: String) {
+    var delete by remember { mutableStateOf(false) }
+    var unsubscribe by remember { mutableStateOf<Mail?>(null) }
+    val all = model.visibleMails
+    val list = remember(all, address) { all.filter { it.fromAddress.equals(address, true) } }
+    val newest = list.maxByOrNull { it.date }
+    Column(Modifier.fillMaxSize()) {
+        if (model.selected.isNotEmpty()) SelectionBar(model, list)
+        else {
+            Header(newest?.from ?: address, { model.back() })
+            Text(
+                "$address · ${list.size} Mails · ${formatSize(list.sumOf { it.size })}",
+                Modifier.padding(horizontal = 16.dp), color = Grey, fontSize = 12.sp, maxLines = 1,
+            )
+            if (newest != null) ActionRow {
+                ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { unsubscribe = newest }
+                ActionButton(Icons.Outlined.Delete, "Alle löschen") { delete = true }
+                ActionButton(Icons.Outlined.Checklist, "Auswählen") { model.selected = setOf(newest.key) }
+            }
+        }
+        if (model.busy) LoadingBar()
+        MailList(model, list, onEnd = model::loadOlder)
     }
-    unsubscribe?.let { mail ->
-        AlertDialog(
-            onDismissRequest = { unsubscribe = null },
-            title = { Text("Abmelden?") },
-            text = { Text("Von ${mail.fromAddress} abmelden.") },
-            confirmButton = {
-                TextButton({
-                    model.unsubscribeSender(mail) { url ->
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    }
-                    unsubscribe = null
-                }) { Text("Abmelden") }
-            },
-            dismissButton = { TextButton({ unsubscribe = null }) { Text("Abbrechen") } },
-        )
-    }
+    if (delete) TrashSenderDialog(model, address) { delete = false }
+    unsubscribe?.let { mail -> UnsubscribeDialog(model, mail) { unsubscribe = null } }
 }
 
 @Composable
