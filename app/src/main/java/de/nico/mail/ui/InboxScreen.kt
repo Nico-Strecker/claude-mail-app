@@ -78,6 +78,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -170,7 +172,7 @@ fun BottomBar(model: AppModel, calendar: Boolean, again: () -> Unit = {}) =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) -> Unit, ticker: @Composable () -> Unit) {
+private fun InboxTab(model: AppModel, other: Boolean, top: Int, fade: Color, onPull: (Float) -> Unit, ticker: @Composable () -> Unit) {
     var category by rememberSaveable { mutableStateOf("Alle") }
     val tab = model.tab(other)
     val sort = model.sort
@@ -184,7 +186,7 @@ private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) 
     Column(Modifier.fillMaxSize()) {
         PullBar(model.busy, { model.refresh() }, onPull = onPull) {
             // Ticker und Hinweise gehören zur Liste und rollen mit weg
-            MailList(model, visible, onEnd = model::loadOlder, top = top, header = {
+            MailList(model, visible, onEnd = model::loadOlder, top = top, topFade = fade, header = {
                 Column(Modifier.padding(top = 8.dp)) {
                     ticker()
                     // Die Filter stehen unter der Ordner-Leiste
@@ -243,6 +245,8 @@ fun InboxScreen(model: AppModel) {
     // Die Ordner-Liste hängt genau unter der Ticker-Leiste, wo auch immer die gerade ist
     var areaTop by remember { mutableFloatStateOf(0f) }
     var stripBottom by remember { mutableFloatStateOf(0f) }
+    var screenTop by remember { mutableFloatStateOf(0f) }
+    var listTop by remember { mutableFloatStateOf(0f) }
     val closeOnScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -254,6 +258,7 @@ fun InboxScreen(model: AppModel) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val tabs = rememberSaveableStateHolder()
+    val density = LocalDensity.current
     val counts = rememberCounts(model, model.tab(other))
     val today = rememberToday()
 
@@ -263,7 +268,7 @@ fun InboxScreen(model: AppModel) {
         gesturesEnabled = drawer.isOpen,
         drawerContent = { ModalDrawerSheet(Modifier.width(320.dp)) { Drawer(model) { scope.launch { drawer.close() } } } },
     ) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { screenTop = it.boundsInRoot().top }) {
             Box(
                 Modifier.fillMaxWidth().height(220.dp)
                     .background(Brush.verticalGradient(listOf(Color(0xFF17200F), Color.Transparent))),
@@ -324,7 +329,7 @@ fun InboxScreen(model: AppModel) {
                         }
                         AnimatedContent(
                             other,
-                            Modifier.weight(1f),
+                            Modifier.weight(1f).onGloballyPositioned { listTop = it.boundsInRoot().top },
                             transitionSpec = {
                                 val dir = if (targetState) 1 else -1
                                 (slideInHorizontally(tween(260)) { dir * it / 4 } + fadeIn(tween(260))) togetherWith
@@ -333,7 +338,9 @@ fun InboxScreen(model: AppModel) {
                             label = "tab",
                         ) { shown ->
                             tabs.SaveableStateProvider(shown) {
-                                InboxTab(model, shown, if (shown) topOther else topRelevant, { if (shown == other) pull = it }) {
+                                // Genau die Farbe, die der Verlauf an dieser Höhe hat
+                                val fade = lerp(Color(0xFF17200F), Black, ((listTop - screenTop) / with(density) { 220.dp.toPx() }).coerceIn(0f, 1f))
+                                InboxTab(model, shown, if (shown) topOther else topRelevant, fade, { if (shown == other) pull = it }) {
                                     Box(Modifier.onGloballyPositioned { if (shown == other) stripBottom = it.boundsInRoot().bottom }) {
                                         TickerStrip(model, counts, today, tickerOpen, { tickerOpen = !tickerOpen }) { currentTick = it }
                                     }

@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -293,6 +295,8 @@ fun MailList(
     top: Int = 0,
     /** Bis zum ersten eigenen Scrollen oben bleiben; ein neuer Wert beginnt von vorn. */
     pin: String? = null,
+    /** Farbe des Kopfes darüber; läuft weich in die Liste aus, sobald gescrollt ist. */
+    topFade: Color? = null,
 ) {
     val state = rememberLazyListState()
     var lastTop by rememberSaveable { mutableIntStateOf(top) }
@@ -411,6 +415,13 @@ fun MailList(
         else if (onEnd != null && model.loadingOlder) item(key = "older") {
             Text("Lade ältere Mails …", Modifier.padding(24.dp), color = Grey)
         }
+    }
+    if (topFade != null) {
+        val strength by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, label = "fade")
+        Box(
+            Modifier.fillMaxWidth().height(22.dp).graphicsLayer { alpha = strength }
+                .background(Brush.verticalGradient(listOf(topFade, topFade.copy(alpha = 0f)))),
+        )
     }
     if (indexed) LetterBar(mails, Modifier.matchParentSize()) { position ->
         scope.launch { state.scrollToItem(position + if (header != null) 1 else 0) }
