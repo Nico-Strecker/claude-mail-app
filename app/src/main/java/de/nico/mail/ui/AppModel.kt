@@ -8,8 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import de.nico.mail.data.*
-import de.nico.mail.domain.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,6 +22,37 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import de.nico.mail.email.domain.Account
+import de.nico.mail.email.domain.Attachment
+import de.nico.mail.email.domain.Body
+import de.nico.mail.email.domain.Export
+import de.nico.mail.email.domain.Mail
+import de.nico.mail.email.domain.Mailbox
+import de.nico.mail.email.domain.Outgoing
+import de.nico.mail.email.domain.PendingMove
+import de.nico.mail.email.domain.SearchQuery
+import de.nico.mail.email.domain.SortMode
+import de.nico.mail.email.domain.Unsubscribe
+import de.nico.mail.email.infrastructure.MailClient
+import de.nico.mail.email.infrastructure.NewMailWorker
+import de.nico.mail.email.infrastructure.oneClickUnsubscribe
+import de.nico.mail.email.infrastructure.saveToDownloads
+import de.nico.mail.folder.domain.Folder
+import de.nico.mail.folder.domain.Rule
+import de.nico.mail.folder.domain.Rules
+import de.nico.mail.security.domain.Risk
+import de.nico.mail.security.domain.Spam
+import de.nico.mail.security.domain.Verdict
+import de.nico.mail.security.infrastructure.Blocklist
+import de.nico.mail.sender.infrastructure.AccountImages
+import de.nico.mail.settings.domain.Settings
+import de.nico.mail.settings.domain.SwipeAction
+import de.nico.mail.settings.infrastructure.Config
+import de.nico.mail.settings.infrastructure.DriveSync
+import de.nico.mail.settings.infrastructure.Store
+import de.nico.mail.shared.friendly
+import de.nico.mail.ui.components.imageVersion
+import de.nico.mail.ui.settings.SettingsPage
 
 sealed interface Screen {
     data object Welcome : Screen

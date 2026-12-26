@@ -1,8 +1,5 @@
 package de.nico.mail
 
-import de.nico.mail.data.*
-import de.nico.mail.domain.*
-import de.nico.mail.ui.*
 
 import com.icegreen.greenmail.util.GreenMail
 import com.icegreen.greenmail.util.ServerSetupTest
@@ -11,6 +8,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import de.nico.mail.email.domain.Account
+import de.nico.mail.email.domain.Mail
+import de.nico.mail.email.domain.Mailbox
+import de.nico.mail.email.domain.OutFile
+import de.nico.mail.email.domain.Outgoing
+import de.nico.mail.email.domain.SearchQuery
+import de.nico.mail.email.infrastructure.MailClient
 
 /** Echte IMAP/SMTP-Abläufe gegen einen lokalen Testserver. */
 class MailClientTest {

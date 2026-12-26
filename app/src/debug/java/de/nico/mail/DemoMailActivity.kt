@@ -6,15 +6,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Surface
-import de.nico.mail.data.Attachment
-import de.nico.mail.data.Body
-import de.nico.mail.domain.Mail
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import de.nico.mail.ui.*
+import de.nico.mail.email.domain.Attachment
+import de.nico.mail.email.domain.Body
+import de.nico.mail.email.domain.Mail
+import de.nico.mail.ui.AppModel
+import de.nico.mail.ui.Black
+import de.nico.mail.ui.MailTheme
+import de.nico.mail.ui.components.HtmlView
+import de.nico.mail.ui.components.panel
+import de.nico.mail.ui.mail.ReadScreen
 
 class DemoMailActivity : ComponentActivity() {
     private val model: AppModel by viewModels()

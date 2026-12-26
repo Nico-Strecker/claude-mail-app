@@ -1,14 +1,41 @@
 package de.nico.mail
 
-import de.nico.mail.data.*
-import de.nico.mail.domain.*
-import de.nico.mail.ui.*
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import de.nico.mail.calendar.domain.Agenda
+import de.nico.mail.email.domain.Categorize
+import de.nico.mail.email.domain.Detect
+import de.nico.mail.email.domain.Events
+import de.nico.mail.email.domain.Export
+import de.nico.mail.email.domain.Html
+import de.nico.mail.email.domain.Letters
+import de.nico.mail.email.domain.Mail
+import de.nico.mail.email.domain.Places
+import de.nico.mail.email.domain.SearchQuery
+import de.nico.mail.email.domain.Unsubscribe
+import de.nico.mail.folder.domain.Condition
+import de.nico.mail.folder.domain.Field
+import de.nico.mail.folder.domain.Folder
+import de.nico.mail.folder.domain.Rule
+import de.nico.mail.folder.domain.Rules
+import de.nico.mail.folder.domain.Tick
+import de.nico.mail.folder.domain.Ticker
+import de.nico.mail.folder.domain.TickerMode
+import de.nico.mail.security.domain.Risk
+import de.nico.mail.security.domain.Safety
+import de.nico.mail.security.domain.Spam
+import de.nico.mail.sender.domain.LogoSources
+import de.nico.mail.sender.domain.providerDomain
+import de.nico.mail.settings.domain.Settings
+import de.nico.mail.settings.infrastructure.Config
+import de.nico.mail.shared.Layout
+import de.nico.mail.shared.When
+import de.nico.mail.shared.friendly
+import de.nico.mail.shared.safeName
 
 class LogicTest {
     @org.junit.Test

@@ -1,0 +1,285 @@
+package de.nico.mail.ui.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.Folder as FolderIcon
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Mail
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Swipe
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.ViewDay
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.nico.mail.App
+import de.nico.mail.email.domain.Account
+import de.nico.mail.folder.domain.Ticker
+import de.nico.mail.security.domain.Spam
+import de.nico.mail.sender.infrastructure.Logos
+import de.nico.mail.settings.domain.Settings
+import de.nico.mail.settings.domain.SwipeAction
+import de.nico.mail.ui.AppModel
+import de.nico.mail.ui.Green
+import de.nico.mail.ui.GreenDark
+import de.nico.mail.ui.Grey
+import de.nico.mail.ui.Line
+import de.nico.mail.ui.Red
+import de.nico.mail.ui.Screen
+import de.nico.mail.ui.components.AccountImage
+import de.nico.mail.ui.components.Header
+import de.nico.mail.ui.components.MailSwitch
+import de.nico.mail.ui.components.panel
+import de.nico.mail.ui.components.rememberContactPhotos
+
+/** Unterseiten der Einstellungen. */
+enum class SettingsPage(val title: String) {
+    FOLDERS("Virtuelle Ordner"), BLOCKED("Blockierte Absender"), LOOK("Aussehen"), MAIL("Mail-Ansicht"),
+    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Google-Sync")
+}
+
+/** Eine Gruppe zusammengehöriger Zeilen mit Überschrift. */
+@Composable
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    if (title.isNotEmpty()) Text(title, Modifier.padding(start = 6.dp, top = 18.dp, bottom = 6.dp), color = Grey, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    else Spacer(Modifier.height(10.dp))
+    Column(Modifier.fillMaxWidth().panel(18), content = content)
+}
+
+@Composable
+private fun Divider() = HorizontalDivider(Modifier.padding(start = 62.dp), color = Line)
+
+@Composable
+private fun Entry(
+    icon: ImageVector?, title: String, summary: String? = null, onClick: (() -> Unit)? = null,
+    end: @Composable () -> Unit = { if (onClick != null) Text("›", color = Grey, fontSize = 22.sp) },
+) = Row(
+    Modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
+        .heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    if (icon != null) Box(Modifier.padding(end = 12.dp).size(36.dp).clip(RoundedCornerShape(11.dp)).background(GreenDark), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(19.dp), tint = Green)
+    }
+    Column(Modifier.weight(1f).padding(end = 10.dp)) {
+        Text(title, fontSize = 15.sp)
+        if (summary != null) Text(summary, color = Grey, fontSize = 12.sp, lineHeight = 16.sp)
+    }
+    end()
+}
+
+@Composable
+private fun Toggle(title: String, summary: String, on: Boolean, icon: ImageVector? = null, set: (Boolean) -> Unit) =
+    Entry(icon, title, summary, { set(!on) }) { MailSwitch(on, set) }
+
+/** Auswahl als Chips, die umbrechen statt seitlich zu verschwinden. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> Choice(title: String, options: List<T>, selected: T, label: (T) -> String, pick: (T) -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Text(title, fontSize = 15.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { FilterChip(it == selected, { pick(it) }, { Text(label(it)) }, shape = CircleShape) }
+        }
+    }
+
+@Composable
+private fun Page(title: String, model: AppModel, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxSize()) {
+        Header(title, { model.back() })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 24.dp), content = content)
+    }
+
+@Composable
+fun SettingsScreen(model: AppModel) {
+    val s = model.settings
+    var account by remember { mutableStateOf<Account?>(null) }
+    var target by rememberSaveable { mutableStateOf("") }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) model.setAccountImage(target, uri)
+    }
+    fun open(page: SettingsPage) = model.go(Screen.SettingsDetail(page))
+
+    Page("Einstellungen", model) {
+        Group("KONTEN") {
+            model.accounts.forEach { a ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { account = a }.heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AccountImage(model, a.email, 36)
+                    Text(a.email, Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("›", color = Grey, fontSize = 22.sp)
+                }
+                Divider()
+            }
+            Entry(Icons.Outlined.Add, "Konto hinzufügen", onClick = { model.go(Screen.Setup) }, end = {})
+        }
+        Group("SORTIEREN") {
+            Entry(Icons.Outlined.FolderIcon, "Virtuelle Ordner", count(model.folders.size), { open(SettingsPage.FOLDERS) })
+            Divider()
+            Entry(Icons.Outlined.AutoAwesome, "Regeln", count(s.rules.size), { model.go(Screen.Rules) })
+            Divider()
+            Entry(Icons.Outlined.VerifiedUser, "Vertraute Absender", count(s.trusted.size), { model.go(Screen.Trusted) })
+            Divider()
+            Entry(Icons.Outlined.Block, "Blockierte Absender", count(s.blocked.size), { open(SettingsPage.BLOCKED) })
+        }
+        Group("BEDIENUNG") {
+            Entry(Icons.Outlined.Palette, "Aussehen", "Dunkle Mails, Kontaktfotos, Punkt", { open(SettingsPage.LOOK) })
+            Divider()
+            Entry(Icons.Outlined.Mail, "Mail-Ansicht", "Knöpfe und Betreff", { open(SettingsPage.MAIL) })
+            Divider()
+            Entry(Icons.Outlined.Swipe, "Wischen", "Rechts: ${s.swipeRight.label} · Links: ${s.swipeLeft.label}", { open(SettingsPage.SWIPE) })
+            Divider()
+            Entry(Icons.Outlined.ViewDay, "Ordner-Ticker", "„Neu“ gilt ${days(s.days)}", { open(SettingsPage.TICKER) })
+        }
+        Group("SONSTIGES") {
+            Toggle("Benachrichtigungen", "Neue relevante Mails, etwa alle 15 Minuten", s.notifications, Icons.Outlined.Notifications) {
+                model.saveSettings(s.copy(notifications = it))
+            }
+            Divider()
+            Entry(Icons.Outlined.Draw, "Signatur", s.footer.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: "Keine", { open(SettingsPage.SIGNATURE) })
+            Divider()
+            Entry(Icons.Outlined.Lock, "Privatsphäre", "Spam-Prüfung und Absender-Logos", { open(SettingsPage.PRIVACY) })
+            Divider()
+            Entry(Icons.Outlined.Sync, "Google-Sync", if (model.syncEnabled) "An" else "Aus", { open(SettingsPage.SYNC) })
+        }
+    }
+
+    account?.let { a ->
+        var remove by remember(a.email) { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { account = null },
+            title = { Text(if (remove) "Konto entfernen?" else a.email, fontSize = 18.sp) },
+            text = {
+                if (remove) Text("${a.email} wird aus der App entfernt. Auf dem Server bleibt alles erhalten.")
+                else Column {
+                    TextButton({ target = a.email; account = null; pick.launch("image/*") }) { Text("Eigenes Bild wählen") }
+                    TextButton({ model.setAccountImage(a.email, null); account = null }) { Text("Logo des Anbieters zeigen") }
+                    TextButton({ remove = true }) { Text("Konto entfernen", color = Red) }
+                }
+            },
+            confirmButton = { if (remove) TextButton({ model.removeAccount(a); account = null }) { Text("Entfernen", color = Red) } },
+            dismissButton = { TextButton({ account = null }) { Text("Abbrechen") } },
+        )
+    }
+}
+
+private fun count(n: Int) = if (n == 0) "Noch keine" else "$n"
+
+private fun days(n: Int) = if (n == 1) "1 Tag lang" else "$n Tage lang"
+
+@Composable
+fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
+    val s = model.settings
+    fun save(settings: Settings) = model.saveSettings(settings)
+    Page(page.title, model) {
+        when (page) {
+            SettingsPage.FOLDERS -> Group("") {
+                model.folders.forEach { f ->
+                    Entry(Icons.Outlined.FolderIcon, f.name, if (f.hide) "Blendet aus dem Posteingang aus" else null, { model.go(Screen.FolderEdit(f.name)) })
+                    Divider()
+                }
+                Entry(Icons.Outlined.Add, "Neuer Ordner", onClick = { model.go(Screen.FolderEdit(null)) }, end = {})
+            }
+            SettingsPage.BLOCKED -> Group("") {
+                if (s.blocked.isEmpty()) Entry(null, "Niemand ist blockiert", "Blockieren geht im ⋮-Menü einer Mail.")
+                s.blocked.sorted().forEach { address ->
+                    Entry(null, address) { TextButton({ save(s.copy(blocked = s.blocked - address)) }) { Text("Freigeben") } }
+                }
+            }
+            SettingsPage.LOOK -> Group("") {
+                Toggle("Mails dunkel anzeigen", "Lässt sich in jeder Mail umschalten", s.darkMails) { save(s.copy(darkMails = it)) }
+                val contacts = rememberContactPhotos(model)
+                Toggle("Kontaktfotos", "Bild aus deinen Kontakten, bleibt auf dem Handy", s.contactPhotos, set = contacts)
+                Toggle("Punkt bei ungelesen", "Vor Uhrzeit oder Datum", s.unreadDot) { save(s.copy(unreadDot = it)) }
+            }
+            SettingsPage.MAIL -> {
+                Group("NEBEN DEM ABSENDER") {
+                    listOf("trust" to "Vertrauen", "dark" to "Hell / Dunkel", "images" to "Bilder laden").forEach { (key, label) ->
+                        val beside = key !in s.inMenu
+                        Toggle(label, if (beside) "Als Knopf sichtbar" else "Nur im ⋮-Menü", beside) { on ->
+                            save(s.copy(inMenu = if (on) s.inMenu - key else s.inMenu + key))
+                        }
+                    }
+                }
+                Group("EINGEKLAPPTER KOPF") {
+                    Toggle("Laufender Betreff", "Lange Betreffzeilen laufen langsam durch", s.marquee) { save(s.copy(marquee = it)) }
+                }
+            }
+            SettingsPage.SWIPE -> Group("") {
+                Choice("Nach rechts wischen", SwipeAction.entries, s.swipeRight, { it.label }) { save(s.copy(swipeRight = it)) }
+                Choice("Nach links wischen", SwipeAction.entries, s.swipeLeft, { it.label }) { save(s.copy(swipeLeft = it)) }
+            }
+            SettingsPage.TICKER -> Group("") {
+                Choice("Als „neu“ zählt", listOf(1, 3, 7, 14, 30), s.days, { if (it == 1) "1 Tag" else "$it Tage" }) { save(s.copy(days = it)) }
+                Toggle("Laufenden Ordner oben", "Sonst ist die Liste alphabetisch", s.currentFirst) { save(s.copy(currentFirst = it)) }
+            }
+            SettingsPage.PRIVACY -> Group("") {
+                Toggle("Spam-Prüfung", "Lädt täglich eine Phishing-Liste (ca. 5 MB) und prüft auf dem Gerät", s.spamCheck) { save(s.copy(spamCheck = it)) }
+                Toggle("Absender-Logos", "Von der Webseite des Absenders; diese sieht deine IP-Adresse", s.logos) { save(s.copy(logos = it)) }
+            }
+            SettingsPage.SIGNATURE -> {
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(s.footer, { save(s.copy(footer = it)) }, Modifier.fillMaxWidth().heightIn(min = 140.dp), label = { Text("Signatur unter neuen Mails") })
+            }
+            SettingsPage.SYNC -> {
+                val sync = rememberSync(model)
+                Group("") {
+                    Toggle("Mit Google synchronisieren", "Braucht einmalig ein Google-Cloud-Projekt", model.syncEnabled) {
+                        if (it) sync(false) else model.setSync(false)
+                    }
+                }
+                Text(
+                    "Ordner, Regeln und Einstellungen liegen im versteckten App-Ordner deines Google Drive. Passwörter werden nie übertragen.",
+                    Modifier.padding(8.dp), color = Grey, fontSize = 12.sp,
+                )
+            }
+        }
+    }
+}

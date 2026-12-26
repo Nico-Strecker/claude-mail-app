@@ -1,8 +1,5 @@
 package de.nico.mail
 
-import de.nico.mail.data.*
-import de.nico.mail.domain.*
-import de.nico.mail.ui.*
 
 import android.Manifest
 import android.os.Build
@@ -63,6 +60,40 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import de.nico.mail.email.domain.Mailbox
+import de.nico.mail.email.infrastructure.NewMailWorker
+import de.nico.mail.ui.AppModel
+import de.nico.mail.ui.Black
+import de.nico.mail.ui.Green
+import de.nico.mail.ui.MailTheme
+import de.nico.mail.ui.Red
+import de.nico.mail.ui.Screen
+import de.nico.mail.ui.White
+import de.nico.mail.ui.calendar.CalendarScreen
+import de.nico.mail.ui.components.contactPhotos
+import de.nico.mail.ui.components.verticalScrollable
+import de.nico.mail.ui.inbox.BoxScreen
+import de.nico.mail.ui.inbox.FolderScreen
+import de.nico.mail.ui.inbox.InboxScreen
+import de.nico.mail.ui.inbox.MessagesScreen
+import de.nico.mail.ui.insight.InsightListScreen
+import de.nico.mail.ui.insight.InsightMailScreen
+import de.nico.mail.ui.insight.InsightScreen
+import de.nico.mail.ui.insight.StatsScreen
+import de.nico.mail.ui.mail.ComposeScreen
+import de.nico.mail.ui.mail.ReadScreen
+import de.nico.mail.ui.search.SearchScreen
+import de.nico.mail.ui.sender.CleanupScreen
+import de.nico.mail.ui.sender.SenderScreen
+import de.nico.mail.ui.settings.FolderEditScreen
+import de.nico.mail.ui.settings.RuleEditScreen
+import de.nico.mail.ui.settings.RulesScreen
+import de.nico.mail.ui.settings.SettingsDetailScreen
+import de.nico.mail.ui.settings.SettingsScreen
+import de.nico.mail.ui.settings.SetupScreen
+import de.nico.mail.ui.settings.TrustedScreen
+import de.nico.mail.ui.settings.WelcomeScreen
+import de.nico.mail.ui.settings.rememberSync
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
