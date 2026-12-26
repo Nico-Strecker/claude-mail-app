@@ -61,6 +61,7 @@ Fehler zuerst
 - [x] F4 "Alle auswählen" nimmt nicht das ganze Postfach (963 von rund 8000)
 - [x] F5 "Abmelden" in der Absender-Ansicht nur, wenn man sich wirklich abmelden kann
 - [ ] F6 Es kommen keine Benachrichtigungen (gemeldet 26.12. abends)
+  - Wunsch: alle 5 Min. prüfen, solange die App offen ist, alle 10 Min., wenn sie ganz geschlossen ist
 
 Neue Funktionen
 - [ ] W1 Vor dem Löschen von mehr als 50 Mails nachfragen (außer alle vom selben Absender oder alle Spam)
