@@ -17,7 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
-import de.nico.mail.ui.Green
+import de.nico.mail.ui.White
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,7 +51,7 @@ fun Shield(risk: Risk, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun VerdictBanner(verdict: Verdict, trust: () -> Unit, spam: (() -> Unit)? = null) {
+fun VerdictBanner(verdict: Verdict, trust: () -> Unit, spam: () -> Unit) {
     if (verdict.risk == Risk.NONE) return
     val danger = verdict.risk == Risk.DANGER
     val color = if (danger) Red else Yellow
@@ -67,8 +67,8 @@ fun VerdictBanner(verdict: Verdict, trust: () -> Unit, spam: (() -> Unit)? = nul
             if (danger) Text("Links und Bilder sind gesperrt.", fontSize = 13.sp, color = Grey)
             // Bündig mit dem Text darüber, beide Antworten nebeneinander
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Answer("Ist in Ordnung", Green, trust)
-                if (spam != null) Answer("Ist Spam", Red, spam)
+                Answer("Kein Spam", White, trust)
+                Answer("Ist Spam", Red, spam)
             }
         }
     }

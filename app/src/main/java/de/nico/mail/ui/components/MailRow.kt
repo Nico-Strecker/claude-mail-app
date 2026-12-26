@@ -43,6 +43,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.platform.LocalDensity
+import de.nico.mail.ui.HeaderEnd
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
@@ -400,6 +403,8 @@ fun MailList(
     val indexed = model.sort == SortMode.SENDER && mails.size > 12
     val scope = rememberCoroutineScope()
     Box {
+    // Liegt hinter der Liste: auch in Ruhe keine Kante unter dem Kopf
+    if (topFade) Box(Modifier.fillMaxWidth().height(48.dp).background(Brush.verticalGradient(listOf(HeaderEnd, Color.Transparent))))
     androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = if (indexed) 18.dp else 0.dp, bottom = 90.dp)) {
         // Mindesthöhe: ein leeres erstes Element bringt die Scrollposition durcheinander
         if (header != null) item(key = "header", contentType = "header") { Box(Modifier.heightIn(min = 1.dp)) { header() } }
@@ -425,13 +430,7 @@ fun MailList(
             Text("Lade ältere Mails …", Modifier.padding(24.dp), color = Grey)
         }
     }
-    if (topFade) {
-        val strength by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, label = "fade")
-        Box(
-            Modifier.fillMaxWidth().height(44.dp).graphicsLayer { alpha = strength }
-                .background(Brush.verticalGradient(0f to Black, 0.3f to Black.copy(alpha = 0.8f), 1f to Color.Transparent)),
-        )
-    }
+    if (topFade) TopFade(state, mails, model.sort == SortMode.NEWEST || model.sort == SortMode.OLDEST)
     if (indexed) LetterBar(mails, Modifier.matchParentSize()) { position ->
         scope.launch { state.scrollToItem(position + if (header != null) 1 else 0) }
     }

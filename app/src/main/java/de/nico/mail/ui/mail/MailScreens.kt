@@ -311,9 +311,11 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     trust = {
                         model.suspect(address, false)
                         model.trust(mail.fromAddress, true)
+                        // Aus dem Spam-Ordner zurück in den Posteingang
+                        if (mail.box == Mailbox.SPAM) leave { model.move(listOf(mail), Mailbox.INBOX) }
                     },
                     // Sperrt den Absender und legt die Mail in den Spam-Ordner
-                    spam = if (spam) null else ({ leave { model.block(mail) } }),
+                    spam = { leave { model.block(mail) } },
                 )
                 if (spam && verdict.risk == Risk.NONE) Text(
                     "Spam: Links sind deaktiviert und Bilder werden nicht geladen.",

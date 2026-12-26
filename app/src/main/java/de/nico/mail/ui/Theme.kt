@@ -10,6 +10,8 @@ val Red = Color(0xFFD9645A)
 val RedDark = Color(0xFF3A1A17)
 val Yellow = Color(0xFFD9B45A)
 val Orange = Color(0xFFD98C5A)
+/** Unterkante des grünen Kopfes; die Liste läuft von dieser Farbe weich ins Schwarze. */
+val HeaderEnd = Color(0xFF0F160A)
 val Green = Color(0xFF94B872)
 val GreenDark = Color(0xFF1E2618)
 val Black = Color(0xFF000000)

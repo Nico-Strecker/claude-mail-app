@@ -106,6 +106,7 @@ import de.nico.mail.security.domain.Risk
 import de.nico.mail.ui.AppModel
 import de.nico.mail.ui.Black
 import de.nico.mail.ui.Green
+import de.nico.mail.ui.HeaderEnd
 import de.nico.mail.ui.Grey
 import de.nico.mail.ui.Panel
 import de.nico.mail.ui.Red
@@ -292,9 +293,9 @@ fun InboxScreen(model: AppModel) {
     ) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { screenTop = it.boundsInRoot().top }) {
             Box(
-                // Der grüne Verlauf ist genau dort schwarz, wo die Liste beginnt: keine Kante
+                // Endet genau in der Farbe, mit der die Liste darunter beginnt
                 Modifier.fillMaxWidth().height(if (listTop > screenTop) with(density) { (listTop - screenTop).toDp() } else 160.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF17200F), Black))),
+                    .background(Brush.verticalGradient(listOf(Color(0xFF17200F), HeaderEnd))),
             )
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.animateContentSize()) {
