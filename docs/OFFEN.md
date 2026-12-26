@@ -52,6 +52,38 @@ Haken = umgesetzt. Was offen ist, kommt beim nächsten "weitermachen".
 - [x] Filter in Sonstige unter der Ordner-Leiste
 - [ ] Update ohne Deinstallieren: Signatur-Secrets in GitHub anlegen
 
+## Wünsche vom 26.12. (nachmittags)
+
+Fehler zuerst
+- [ ] F1 Datum steht beim Scrollen doppelt ("Heute" zweimal)
+- [ ] F2 Manche Mails (z. B. Kaufbeleg mit fester Breite) springen nach dem Laden nach links, rechts breiter Rand, man kommt nicht zurück
+- [ ] F3 Suche mit Filter "Anhang" lädt ewig
+- [ ] F4 "Alle auswählen" nimmt nicht das ganze Postfach (963 von rund 8000)
+- [ ] F5 "Abmelden" in der Absender-Ansicht nur, wenn man sich wirklich abmelden kann
+
+Neue Funktionen
+- [ ] W1 Vor dem Löschen von mehr als 50 Mails nachfragen (außer alle vom selben Absender oder alle Spam)
+- [ ] W2 Filter "mit Anhang" und "ungelesen" in der Sortierleiste
+- [ ] W3 In der Mail: Knopf "Weitere Mails vom Absender" öffnet die Suche mit der Adresse
+- [ ] W4 Verbindungsfehler die ersten drei Male nur als Info ohne roten Punkt; "Meldungen" steht trotzdem im Menü
+- [ ] W5 "Kalender" nicht mehr unter "Mehr" in der Kontenauswahl
+- [ ] W6 Gibt es zu einer Aktion mehrere Treffer (z. B. Adressen für "Route"): Pfeil daneben, bis zu 5 zur Auswahl, nie mehr
+- [ ] W7 Empfängerfeld: Vorschläge nach Häufigkeit, ältere Nutzung zählt mit der Zeit weniger
+- [ ] W8 Konten in der Reihenfolge ändern
+- [ ] W9 Konten desselben Anbieters unterscheiden: Profilbild als kleiner Kreis am Anbieter-Logo; je Konto wählbar (nur Logo, nur Bild, Logo groß mit Bild klein oder umgekehrt); auch für GMX
+
+Gestaltung
+- [ ] G1 Anhänge: ein Anhang mit Namen, ohne Büroklammer am Rand. Ab zwei eine Pille "n Anhänge"; antippen lässt die einzelnen Pillen federnd nach rechts herausschießen, mit Einklappen und "Alle laden"
+- [ ] G2 Regeln und virtuelle Ordner anlegen: Bedienung von Grund auf überarbeiten
+- [ ] G3 Gesetzte Bedingungen antippen und ändern (z. B. Adresse auf "@xyz.de" kürzen)
+
+Umbau (Plan freigegeben)
+- [ ] U1 Versionen anheben
+- [ ] U2 Tests für das heutige Verhalten
+- [ ] U3 core anlegen
+- [ ] U4 Domänen einzeln: accounts, settings, folders, calendar, compose, thread, search, insights, inbox
+- [ ] U5 Emulator-Lauf, ADRs aktualisieren
+
 ## Durchlauf 26.12.
 - [x] Zwischenspeicher wird geschrieben: beim Start sind die Mails sofort da
 - [x] Wischfläche weich, grüner Auslauf unter Relevant/Sonstige mit mitlaufendem Datum
