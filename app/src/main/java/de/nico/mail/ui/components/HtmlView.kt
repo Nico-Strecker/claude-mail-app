@@ -59,14 +59,11 @@ internal fun HtmlView(
             }
             view.setBackgroundColor(if (dark) android.graphics.Color.TRANSPARENT else android.graphics.Color.WHITE)
             val img = if (images) "data: https:" else "data:"
-            // Fest gebaute Mails (z. B. 600 px) ganz zeigen und verkleinern statt abschneiden
-            val fixed = Layout.fixedWidth(html)
-            val screen = view.resources.configuration.screenWidthDp - 24
-            val width = if (fixed != null && fixed + 24 > screen) (fixed + 24).toString() else "device-width"
+            val layout = Layout.prepare(html, view.resources.configuration.screenWidthDp - 24)
             val head = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src $img; style-src 'unsafe-inline'\">" +
-                "<meta name=\"viewport\" content=\"width=$width, minimum-scale=0.1\"><style>body{margin:12px;overflow-wrap:break-word}pre{white-space:pre-wrap}img{max-width:100%;height:auto}</style>"
+                "<meta name=\"viewport\" content=\"width=${layout.viewport}, minimum-scale=0.1\"><style>body{margin:12px;overflow-wrap:break-word}pre{white-space:pre-wrap}img{max-width:100%;height:auto}</style>"
             // Weiterleitungen per meta refresh entfernen
-            val page = (if (dark) "<!--dunkel-->" else "") + head + html.replace(Regex("(?i)<meta[^>]+http-equiv[^>]*>"), "")
+            val page = (if (dark) "<!--dunkel-->" else "") + head + layout.html.replace(Regex("(?i)<meta[^>]+http-equiv[^>]*>"), "")
             if (view.tag != page) {
                 view.tag = page
                 view.settings.blockNetworkLoads = !images
@@ -142,6 +139,10 @@ private class MailWebView(context: android.content.Context) : WebView(context) {
     /** Was trotzdem noch übersteht, herauszoomen. */
     fun fit() {
         val range = computeHorizontalScrollRange()
-        if (width > 0 && range > width * 1.02f) zoomBy((width.toFloat() / range).coerceAtLeast(0.2f))
+        if (width > 0 && range > width * 1.02f) {
+            zoomBy((width.toFloat() / range).coerceAtLeast(0.2f))
+            // zoomBy hält die Mitte fest, die Mail soll aber links anfangen
+            post { scrollTo(0, scrollY) }
+        }
     }
 }

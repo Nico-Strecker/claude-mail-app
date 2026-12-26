@@ -156,7 +156,8 @@ fun SearchScreen(model: AppModel) {
         val sort = model.sort
         val all = remember(model.results, sort) { sort.apply(model.results) }
         val list = remember(all, model.shown) { all.take(model.shown) }
-        if (model.selected.isNotEmpty()) SelectionBar(model, list)
+        // "Alle" meint alle Treffer, nicht nur die gerade angezeigten
+        if (model.selected.isNotEmpty()) SelectionBar(model, all, model.hasMoreResults, model::searchMore)
         else Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${all.size} Mails", Modifier.weight(1f), color = Grey, fontSize = 13.sp)
             Box {

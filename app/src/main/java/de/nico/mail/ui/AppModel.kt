@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -34,6 +35,7 @@ import de.nico.mail.email.domain.Mailbox
 import de.nico.mail.email.domain.Outgoing
 import de.nico.mail.email.domain.PendingMove
 import de.nico.mail.email.domain.SearchQuery
+import de.nico.mail.email.domain.Unsubscribe
 import de.nico.mail.email.domain.SortMode
 import de.nico.mail.email.infrastructure.MailClient
 import de.nico.mail.email.infrastructure.NewMailWorker
@@ -463,6 +465,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (page.isNotEmpty()) results = (results + page).distinctBy { Triple(it.account, it.date, it.subject) }.sortedByDescending { it.date }
     }
 
+    val hasMoreResults get() = searching || searcher.hasMore
+
     fun searchMore() {
         val key = lastQuery ?: return
         if (searching || !searcher.hasMore) return
@@ -670,6 +674,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             Unsubscribed.MailSent -> notice = "Abmeldung per Mail geschickt"
             is Unsubscribed.Browser -> openUrl(result.url)
             Unsubscribed.Unavailable -> fail("Diese Mail bietet keine sichere Abmeldung an")
+        }
+    }
+
+    /** Absender mit nutzbarer Abmeldung; nur für diese erscheint der Knopf. */
+    val unsubscribable = mutableStateMapOf<String, Boolean>()
+
+    fun checkUnsubscribe(mail: Mail) {
+        val sender = mail.fromAddress.lowercase()
+        if (!mail.bulk || sender in unsubscribable) return
+        unsubscribable[sender] = false
+        io(spinner = false) {
+            val header = net { MailClient.unsubscribeHeader(acc(mail.account), mail.box, mail.uid) }
+            unsubscribable[sender] = Unsubscribe.https(header) != null || Unsubscribe.mailto(header) != null
         }
     }
 

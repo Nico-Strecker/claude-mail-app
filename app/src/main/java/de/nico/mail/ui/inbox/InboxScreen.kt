@@ -121,22 +121,55 @@ import de.nico.mail.ui.components.MailList
 import de.nico.mail.ui.components.Segmented
 import de.nico.mail.ui.components.panel
 
+/** Bis zu so vielen Mails wird ohne Rückfrage gelöscht. */
+private const val ASK_ABOVE = 50
+
+/**
+ * [more] sagt, ob [list] noch wachsen kann; dann lädt "Alle" über [load] erst alles nach, damit
+ * wirklich alle ausgewählt sind und nicht nur das schon Geladene.
+ */
 @Composable
-fun SelectionBar(model: AppModel, list: List<Mail>) {
+fun SelectionBar(model: AppModel, list: List<Mail>, more: Boolean = false, load: () -> Unit = {}) {
     val chosen = list.filter { it.key in model.selected }
+    var all by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    val collecting = all && more
+    LaunchedEffect(all, list, more, model.loadingOlder) {
+        if (all) {
+            model.selected = list.map { it.key }.toSet()
+            if (more) load()
+        }
+    }
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ model.selected = emptySet() }) { Icon(Icons.Outlined.Close, "Auswahl aufheben") }
-            Text("${model.selected.size} ausgewählt", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            TextButton({ model.selected = list.map { it.key }.toSet() }) { Text("Alle") }
+            IconButton({ all = false; model.selected = emptySet() }) { Icon(Icons.Outlined.Close, "Auswahl aufheben") }
+            Column(Modifier.weight(1f)) {
+                Text("${model.selected.size} ausgewählt", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                if (collecting) Text("Weitere werden geladen …", color = Grey, fontSize = 12.sp)
+            }
+            TextButton({ all = true }) { Text("Alle") }
         }
-        ActionRow {
+        if (collecting) LoadingBar()
+        // Solange noch geladen wird, wäre "alle" nur ein Teil
+        else ActionRow {
             ActionButton(Icons.Outlined.MarkEmailRead, "Gelesen") { model.markRead(chosen, true); model.selected = emptySet() }
             ActionButton(Icons.Outlined.FolderIcon, "Ordner") { model.assigning = chosen }
             ActionButton(Icons.Outlined.Archive, "Archiv") { model.move(chosen, Mailbox.ARCHIVE) }
-            ActionButton(Icons.Outlined.Delete, "Löschen") { model.move(chosen, Mailbox.TRASH) }
+            ActionButton(Icons.Outlined.Delete, "Löschen") {
+                val oneSender = chosen.distinctBy { it.fromAddress.lowercase() }.size == 1
+                val allSpam = chosen.all { it.box == Mailbox.SPAM || model.verdict(it).risk != Risk.NONE }
+                if (chosen.size > ASK_ABOVE && !oneSender && !allSpam) confirm = true
+                else model.move(chosen, Mailbox.TRASH)
+            }
         }
     }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("${chosen.size} Mails löschen?") },
+        text = { Text("Sie kommen von verschiedenen Absendern und wandern in den Papierkorb.") },
+        confirmButton = { TextButton({ confirm = false; model.move(chosen, Mailbox.TRASH) }) { Text("Löschen", color = Red) } },
+        dismissButton = { TextButton({ confirm = false }) { Text("Abbrechen") } },
+    )
 }
 
 /** Dezente Hinweise (Code, Paket, Termin, Rechnung); scrollen mit der Liste weg. */
@@ -300,7 +333,7 @@ fun InboxScreen(model: AppModel) {
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.animateContentSize()) {
                     if (model.selected.isNotEmpty()) {
-                        SelectionBar(model, model.tab(other))
+                        SelectionBar(model, model.tab(other), model.hasOlder, model::loadOlder)
                     } else {
                         // Knöpfe bündig mit den Mail-Karten
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -407,7 +440,7 @@ fun FolderScreen(model: AppModel, name: String) {
     val all = model.visibleMails
     val list = remember(all, folder) { if (folder == null) emptyList() else all.filter(folder::matches) }
     Column(Modifier.fillMaxSize()) {
-        if (model.selected.isNotEmpty()) SelectionBar(model, list)
+        if (model.selected.isNotEmpty()) SelectionBar(model, list, model.hasOlder, model::loadOlder)
         else Header(name, { model.back() }) {
             IconButton({ model.go(Screen.FolderEdit(name)) }) { Icon(Icons.Outlined.Edit, "Regeln bearbeiten") }
         }

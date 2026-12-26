@@ -19,6 +19,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,7 +71,10 @@ fun CleanupScreen(model: AppModel) {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { unsubscribe = newest }
+                        LaunchedEffect(newest.key) { model.checkUnsubscribe(newest) }
+                        if (model.unsubscribable[newest.fromAddress.lowercase()] == true) {
+                            ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { unsubscribe = newest }
+                        }
                         ActionButton(Icons.Outlined.Delete, "Alle löschen") { delete = newest.fromAddress }
                     }
                 }
@@ -119,7 +123,7 @@ fun SenderScreen(model: AppModel, address: String) {
     val list = remember(all, address) { all.filter { it.fromAddress.equals(address, true) } }
     val newest = list.maxByOrNull { it.date }
     Column(Modifier.fillMaxSize()) {
-        if (model.selected.isNotEmpty()) SelectionBar(model, list)
+        if (model.selected.isNotEmpty()) SelectionBar(model, list, model.hasOlder, model::loadOlder)
         else {
             Header(newest?.from ?: address, { model.back() })
             Text(
@@ -127,7 +131,10 @@ fun SenderScreen(model: AppModel, address: String) {
                 Modifier.padding(horizontal = 16.dp), color = Grey, fontSize = 12.sp, maxLines = 1,
             )
             if (newest != null) ActionRow {
-                ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { unsubscribe = newest }
+                LaunchedEffect(newest.key) { model.checkUnsubscribe(newest) }
+                if (model.unsubscribable[newest.fromAddress.lowercase()] == true) {
+                    ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { unsubscribe = newest }
+                }
                 ActionButton(Icons.Outlined.Delete, "Alle löschen") { delete = true }
                 ActionButton(Icons.Outlined.Checklist, "Auswählen") { model.selected = setOf(newest.key) }
             }

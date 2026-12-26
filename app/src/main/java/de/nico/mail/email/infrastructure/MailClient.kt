@@ -281,17 +281,32 @@ object MailClient {
     fun searchIds(a: Account, q: SearchQuery, found: (Mailbox, List<Long>) -> Unit) {
         val term = term(q)
         for (box in searched) {
-            val ids = reading(a, box) { folder ->
+            reading(a, box) { folder ->
                 val hits = if (term != null) folder.search(term) else {
                     val count = folder.messageCount
                     if (count == 0) emptyArray<Message>() else folder.getMessages(maxOf(1, count - MAX_HITS + 1), count)
                 }
-                val newest = hits.takeLast(MAX_HITS).toTypedArray()
-                folder.fetch(newest, FetchProfile().apply { add(UIDFolder.FetchProfileItem.UID) })
-                newest.map { folder.getUID(it) }.reversed()
-            } ?: continue
-            found(box, ids)
+                val newest = hits.takeLast(MAX_HITS).reversed()
+                // IMAP kann nicht nach Anhängen suchen: die Struktur blockweise holen und hier aussortieren,
+                // statt jede Mail einzeln nachzuladen. Jeder Block wird gleich gemeldet.
+                newest.chunked(if (q.attachment) 250 else MAX_HITS).forEach { block ->
+                    val messages = block.toTypedArray<Message>()
+                    folder.fetch(messages, FetchProfile().apply {
+                        add(UIDFolder.FetchProfileItem.UID)
+                        if (q.attachment) add(FetchProfile.Item.CONTENT_INFO)
+                    })
+                    val wanted = if (!q.attachment) messages.toList() else messages.filter { m ->
+                        runCatching { m.isMimeType("multipart/mixed") && attachmentNames(m).isNotEmpty() }.getOrDefault(false)
+                    }
+                    if (wanted.isNotEmpty()) found(box, wanted.map { folder.getUID(it) })
+                }
+            }
         }
+    }
+
+    /** Nur die Abmelde-Kopfzeile, um den Knopf nur bei echten Newslettern zu zeigen. */
+    fun unsubscribeHeader(a: Account, box: Mailbox, uid: Long): String? = reading(a, box) { folder ->
+        folder.getMessageByUID(uid)?.getHeader("List-Unsubscribe")?.joinToString()
     }
 
     /** Eine Seite Treffer abholen. */

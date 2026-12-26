@@ -236,6 +236,17 @@ class LogicTest {
         assertNull(Layout.fixedWidth("<style>@media (min-width: 800px){}</style><table width='100%'></table>"))
     }
 
+    @Test fun mobileMailKeepsScreenWidth() {
+        val html = "<meta name=\"viewport\" content=\"user-scalable=no\"><style>@media (max-width:480px){}</style>" +
+            "<!--[if mso]><table width=\"600\"><![endif]--><table width=\"600\" style=\"width:600px\"></table><td width=\"40\">"
+        val page = Layout.prepare(html, 388)
+        assertEquals("device-width", page.viewport)
+        assertFalse(page.html.contains("user-scalable"))
+        assertTrue(page.html.contains("<table width=\"100%\" style=\"width:100%\">"))
+        assertTrue(page.html.contains("<td width=\"40\">"))
+        assertEquals("724", Layout.prepare("<table width=\"700\"></table>", 388).viewport)
+    }
+
     @Test fun searchFilters() {
         val m = mail("lena@example.org", "Essen").copy(unread = true)
         assertTrue(SearchQuery().isEmpty)
