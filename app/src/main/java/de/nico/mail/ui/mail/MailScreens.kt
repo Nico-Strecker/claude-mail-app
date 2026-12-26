@@ -78,6 +78,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,16 +131,26 @@ import de.nico.mail.ui.components.imageVersion
 import de.nico.mail.ui.components.panel
 import de.nico.mail.ui.components.verticalScrollable
 
-private class Action(val icon: ImageVector, val label: String, val tint: Color = Color.Unspecified, val run: () -> Unit)
+/** [note] ist ein kurzer Hinweis zum Knopf; er bekommt dann einen orangen Punkt. */
+private class Action(val icon: ImageVector, val label: String, val tint: Color = Color.Unspecified, val note: String? = null, val run: () -> Unit)
 
 /** Beschrifteter kleiner Knopf rechts neben dem Absender. */
 @Composable
-private fun SideButton(action: Action) = Row(
+private fun SideButton(action: Action) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    SideChip(action)
+    action.note?.let { Text(it, Modifier.padding(top = 2.dp).width(132.dp), color = Grey, fontSize = 10.sp, lineHeight = 13.sp, textAlign = TextAlign.Center) }
+}
+
+@Composable
+private fun SideChip(action: Action) = Row(
     Modifier.width(132.dp).height(32.dp).clip(CircleShape).background(Panel).border(1.dp, Line, CircleShape)
         .clickable(onClick = action.run).padding(horizontal = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Icon(action.icon, null, Modifier.size(15.dp), tint = if (action.tint == Color.Unspecified) White else action.tint)
+    Box {
+        Icon(action.icon, null, Modifier.size(15.dp), tint = if (action.tint == Color.Unspecified) White else action.tint)
+        if (action.note != null) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-2).dp).size(6.dp).clip(CircleShape).background(Orange))
+    }
     Text(action.label, Modifier.padding(start = 6.dp), fontSize = 12.sp, maxLines = 1)
 }
 
@@ -199,7 +211,9 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             model.trust(mail.fromAddress, !trusted)
             model.notice = if (trusted) "Absender nicht mehr vertraut" else "Absender vertraut: Bilder laden immer"
         })
-        add("dark" to Action(if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel" else "Hell") { light = !light })
+        // Wir dunkeln trotzdem ab, sagen es aber, falls etwas schlecht lesbar ist
+        val wish = if (rich && !light && de.nico.mail.shared.Layout.lightOnly(body?.html.orEmpty())) "Absender wollte nur hell" else null
+        add("dark" to Action(if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel" else "Hell", note = wish) { light = !light })
     }
     val (inMenu, beside) = view.partition { it.first in model.settings.inMenu }
 
@@ -258,7 +272,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     }
                     // Gruppen: Ansicht, Ablegen und Logo, Spam, ganz unten Debug
                     if (inMenu.isNotEmpty()) {
-                        inMenu.forEach { item(it.second) }
+                        inMenu.forEach { (_, a) -> item(if (a.note == null) a else Action(a.icon, "${a.label} · ${a.note}", a.tint, run = a.run)) }
                         HorizontalDivider(color = Line)
                     }
                     item(Action(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) })

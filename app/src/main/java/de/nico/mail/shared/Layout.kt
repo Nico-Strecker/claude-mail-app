@@ -18,6 +18,11 @@ object Layout {
     private val schemeCss = Regex("(?i)(?<![\\w-])(?:supported-)?color-schemes?\\s*:[^;{}\"'<>]*;?")
     private val ownDark = Regex("(?i)prefers-color-scheme\\s*:\\s*dark")
 
+    private val onlyLight = Regex("(?i)color-schemes?[\"']?[^>;{}]{0,40}?\\b(?:light\\s+only|only\\s+light)\\b")
+
+    /** Der Absender verlangt ausdrücklich die helle Darstellung. */
+    fun lightOnly(html: String): Boolean = onlyLight.containsMatchIn(html)
+
     /**
      * Meldet eine Mail, sie könne selbst dunkel, rechnet Android sie nicht um, auch wenn sie dann
      * weiß bleibt. Die Angaben fallen deshalb weg, ebenso halbfertige eigene Dunkel-Regeln.

@@ -63,6 +63,7 @@ Fehler zuerst
 - [ ] F6 Es kommen keine Benachrichtigungen (gemeldet 26.12. abends)
   - Wunsch: alle 5 Min. prüfen, solange die App offen ist, alle 10 Min., wenn sie ganz geschlossen ist
 - [ ] F7 Manche Mails bleiben im Dunkelmodus weiß (Beispiel Broker-Mail)
+  - Hinweis am Hell/Dunkel-Knopf, wenn die Mail „light only“ verlangt
 
 Neue Funktionen
 - [ ] W1 Vor dem Löschen von mehr als 50 Mails nachfragen (außer alle vom selben Absender oder alle Spam)

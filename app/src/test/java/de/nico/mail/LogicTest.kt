@@ -257,6 +257,13 @@ class LogicTest {
         assertTrue(out.contains("<p>x</p>"))
     }
 
+    @Test fun lightOnlyIsRecognised() {
+        assertTrue(Layout.lightOnly("<meta name=\"color-scheme\" content=\"light only\">"))
+        assertTrue(Layout.lightOnly("<style>:root{color-scheme: only light;}</style>"))
+        assertFalse(Layout.lightOnly("<meta name=\"color-scheme\" content=\"light dark\">"))
+        assertFalse(Layout.lightOnly("<p>light only</p>"))
+    }
+
     @Test fun searchFilters() {
         val m = mail("lena@example.org", "Essen").copy(unread = true)
         assertTrue(SearchQuery().isEmpty)
