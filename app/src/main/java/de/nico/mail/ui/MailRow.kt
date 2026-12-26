@@ -12,6 +12,8 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -181,12 +183,29 @@ private fun Swipeable(
             )
             val scale by animateFloatAsState(if (armed) 1.25f else 1f, spring(dampingRatio = 0.5f), label = "scale")
             Box(
-                Modifier.matchParentSize().padding(horizontal = 14.dp, vertical = 2.7.dp).panel(20, color).padding(horizontal = 22.dp),
+                Modifier.matchParentSize().padding(horizontal = 14.dp, vertical = 2.7.dp).clip(RoundedCornerShape(20.dp)).background(color)
+                    .padding(horizontal = 22.dp),
                 contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd,
             ) { Icon(icon(action), action.label, Modifier.scale(scale), tint = if (armed) Black else White) }
         }
         Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) { content() }
     }
+}
+
+/** Schwarz hinter der Karte, das zu beiden Seiten weich ausläuft: beim Wischen keine harte Kante. */
+private fun Modifier.fadingEdges() = drawBehind {
+    val margin = 14.dp.toPx()
+    val fade = 56.dp.toPx()
+    val right = size.width - margin
+    drawRect(Black, Offset(margin, 0f), Size(right - margin, size.height))
+    drawRect(
+        Brush.horizontalGradient(listOf(Color.Transparent, Black), startX = margin - fade, endX = margin),
+        Offset(margin - fade, 0f), Size(fade, size.height),
+    )
+    drawRect(
+        Brush.horizontalGradient(listOf(Black, Color.Transparent), startX = right, endX = right + fade),
+        Offset(right, 0f), Size(fade, size.height),
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -209,7 +228,7 @@ fun MailRow(
         // Ungelesene bekommen einen sanften grünen Schimmer
         val fill = Brush.horizontalGradient(listOf(if (mail.unread && !selected) Color(0xFF1A2114) else background, background))
         Row(
-            Modifier.fillMaxWidth().background(Black).padding(horizontal = 14.dp, vertical = 2.7.dp)
+            Modifier.fillMaxWidth().fadingEdges().padding(horizontal = 14.dp, vertical = 2.7.dp)
                 .clip(shape).background(fill)
                 .border(1.dp, if (selected) Green else if (mail.unread) Color(0xFF34422A) else Line, shape)
                 // Langes Drücken übernimmt die Liste (damit man weiterziehen kann)
@@ -365,7 +384,10 @@ fun MailList(
             onDragCancel = { anchor = null; edge = 0f },
         )
     }
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
+    val indexed = model.sort == SortMode.SENDER && mails.size > 12
+    val scope = rememberCoroutineScope()
+    Box {
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = if (indexed) 18.dp else 0.dp, bottom = 90.dp)) {
         // Mindesthöhe: ein leeres erstes Element bringt die Scrollposition durcheinander
         if (header != null) item(key = "header", contentType = "header") { Box(Modifier.heightIn(min = 1.dp)) { header() } }
         val now = System.currentTimeMillis()
@@ -384,10 +406,14 @@ fun MailList(
             }
             item(key = mail.key, contentType = "mail") { MailRow(model, mail, swipeable, scrolling = { state.isScrollInProgress }) }
         }
-        if (mails.isEmpty() && !model.busy && !model.loadingOlder && !loading) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
+        if (mails.isEmpty() && !model.busy && !model.loadingOlder && !loading && !model.starting) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
         if (loading) item(key = "searching") { Text("Suche läuft …", Modifier.padding(24.dp), color = Grey) }
         else if (onEnd != null && model.loadingOlder) item(key = "older") {
             Text("Lade ältere Mails …", Modifier.padding(24.dp), color = Grey)
         }
+    }
+    if (indexed) LetterBar(mails, Modifier.matchParentSize()) { position ->
+        scope.launch { state.scrollToItem(position + if (header != null) 1 else 0) }
+    }
     }
 }

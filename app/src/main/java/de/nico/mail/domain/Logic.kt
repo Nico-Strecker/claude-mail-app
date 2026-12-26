@@ -244,9 +244,10 @@ object LogoSources {
                     ?.let { m -> m.groupValues.drop(2).firstOrNull { it.isNotEmpty() } }
             val rel = attribute("rel")?.lowercase() ?: return@mapNotNull null
             val href = attribute("href") ?: return@mapNotNull null
-            if ("icon" !in rel || "mask-icon" in rel || href.substringBefore('?').endsWith(".svg", true)) return@mapNotNull null
+            if ("icon" !in rel || "mask-icon" in rel) return@mapNotNull null
+            val vector = href.substringBefore('?').endsWith(".svg", true)
             val url = runCatching { java.net.URI(base).resolve(href.trim().replace(" ", "%20")).toString() }.getOrNull()
-            val size = attribute("sizes")?.substringBefore('x')?.toIntOrNull() ?: if ("apple" in rel) 180 else 32
+            val size = attribute("sizes")?.substringBefore('x')?.toIntOrNull() ?: if ("apple" in rel) 180 else if (vector) 100 else 32
             url?.takeIf { it.startsWith("https://") }?.let { it to size }
         }.sortedByDescending { it.second }.map { it.first }.distinct().take(4).toList()
 }
@@ -304,6 +305,17 @@ fun providerDomain(email: String): String {
 
 /** Schutz beim Laden fremder Bilder. */
 object Safety {
+    /**
+     * SVG-Symbole werden nur zu einem Bild gerechnet, nie ausgeführt. Trotzdem abgelehnt: eigene
+     * Entitäten, eingebettete Bilder und massenhaft wiederholte Teile, die das Handy lahmlegen könnten.
+     */
+    fun isSvg(b: ByteArray): Boolean {
+        if (b.isEmpty() || b.size > 200_000 || b.any { it == 0.toByte() }) return false
+        val text = String(b).removePrefix("\uFEFF").trimStart()
+        if (!(text.startsWith("<svg") || text.startsWith("<?xml") || text.startsWith("<!--") || text.startsWith("<!DOCTYPE svg"))) return false
+        return "<svg" in text && "<!ENTITY" !in text && "<image" !in text && text.split("<use").size <= 20
+    }
+
     /** Nur echte Rasterbilder (PNG, ICO, JPEG, GIF, WEBP, BMP); nie SVG oder HTML. */
     fun isRaster(b: ByteArray): Boolean {
         fun starts(vararg magic: Int) = b.size > magic.size && magic.indices.all { b[it] == magic[it].toByte() }
@@ -327,8 +339,31 @@ enum class SortMode(val label: String) {
         NEWEST -> list
         OLDEST -> list.asReversed()
         LARGEST -> list.sortedByDescending { it.size }
-        SENDER -> list.sortedBy { it.from.lowercase() }
+        SENDER -> list.sortedBy { Letters.key(it.from) }
     }
+}
+
+/** Anfangsbuchstaben für die Laufleiste; passt genau zur Sortierung nach Absender. */
+object Letters {
+    /** "\"Ärzte Team\"" -> "arzte team" */
+    fun key(name: String): String = name.lowercase()
+        .replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss")
+        .dropWhile { !it.isLetterOrDigit() }
+
+    private fun bucket(c: Char?) = when {
+        c == null || c == ' ' -> '·'
+        c in 'a'..'z' -> c.uppercaseChar()
+        else -> '#'
+    }
+
+    /** Die vorkommenden Zeichen an der Stelle hinter [prefix] (leer = erster Buchstabe). */
+    fun at(keys: List<String>, prefix: String): List<Char> =
+        keys.filter { prefix.isEmpty() || bucket(it.getOrNull(0)) == prefix[0] }
+            .map { bucket(it.getOrNull(prefix.length)) }.distinct()
+
+    /** Erste Stelle in der sortierten Liste mit diesen Anfangsbuchstaben. */
+    fun find(keys: List<String>, first: Char, second: Char?): Int =
+        keys.indexOfFirst { bucket(it.getOrNull(0)) == first && (second == null || bucket(it.getOrNull(1)) == second) }
 }
 
 fun formatSize(bytes: Long): String = when {

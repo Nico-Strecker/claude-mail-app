@@ -123,6 +123,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (net { runCatching { Blocklist.update(getApplication()) }.getOrDefault(false) }) blocklist++
     }
 
+    /** Bis der Zwischenspeicher gelesen ist, steht nicht "Keine Mails" da. */
+    var starting by mutableStateOf(true); private set
+
     private var running by mutableIntStateOf(0)
     val busy get() = running > 0
 
@@ -153,6 +156,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             // Cache im Hintergrund entschlüsseln, damit der Start nicht hängt
             val cached = withContext(Dispatchers.IO) { store.cachedMails() }.filterNot { it.key in gone }
             if (mails.isEmpty()) mails = cached
+            starting = false
             refresh()
         }
     }
@@ -254,8 +258,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         caching?.cancel()
         caching = viewModelScope.launch {
             delay(800)
-            saveCache()
+            writeCache()
         }
+    }
+
+    private suspend fun writeCache() {
+        val snapshot = mails
+        // Ein begonnenes Schreiben wird nicht mehr abgebrochen
+        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { store.cacheMails(snapshot) }
     }
 
     fun refresh() {
@@ -560,6 +570,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Die App geht in den Hintergrund: nicht länger auf "Rückgängig" warten. */
     fun flush() {
         waiting.toList().forEach { it.complete(Unit) }
+        // Beim Verlassen sofort speichern, nicht erst nach der Wartezeit
+        if (caching?.isActive == true) {
+            caching?.cancel()
+            viewModelScope.launch { writeCache() }
+        }
     }
 
     private suspend fun flushPending() = sending.withLock {

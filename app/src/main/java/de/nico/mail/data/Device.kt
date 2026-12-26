@@ -12,7 +12,10 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import com.caverock.androidsvg.SVG
 import android.net.ConnectivityManager
 import android.util.LruCache
 import android.net.Uri
@@ -145,26 +148,20 @@ object Logos {
     private val missing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private const val DAY = 86_400_000L
-    private const val FOLDER = "logos3"
+    private const val FOLDER = "logos4"
     private const val LIMIT = 400_000
     private const val PAGE = ".seite"
-    private const val SERVICE = ".dienst"
 
     @Volatile private var agent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
     /** Antworten der Server bei Fehlschlägen, für den Debug-Einblick. */
     private val answers = java.util.concurrent.ConcurrentHashMap<String, String>()
-
-    /** Notlösung, wenn die Webseite kein Logo hergibt; nur mit Zustimmung in den Einstellungen. */
-    @Volatile var service = false
 
     fun cached(domains: List<String>): ImageBitmap? = domains.firstNotNullOfOrNull { memory.get(it) }
 
     /** Erst die Absender-Domain, dann die übergeordnete (support.example.de -> example.de). */
     fun fetch(context: Context, domains: List<String>, deep: Boolean): ImageBitmap? =
         domains.firstNotNullOfOrNull { single(context, it, "") }
-            ?: (if (deep) domains.asReversed().firstNotNullOfOrNull { single(context, it, PAGE) } else null)
-            // Der Dienst erfährt nur die Hauptdomain
-            ?: if (service) domains.lastOrNull()?.let { single(context, it, SERVICE) } else null
+            ?: if (deep) domains.asReversed().firstNotNullOfOrNull { single(context, it, PAGE) } else null
 
     private fun single(context: Context, domain: String, way: String): ImageBitmap? {
         memory.get(domain)?.let { return it }
@@ -189,15 +186,11 @@ object Logos {
                         return null
                     }
                 } else {
-                    val found = when (way) {
-                        PAGE -> fromPage(domain)
-                        SERVICE -> image("https://icons.duckduckgo.com/ip3/$domain.ico")
-                        else -> direct(domain)
-                    }
+                    val found = if (way == PAGE) fromPage(domain) else direct(domain)
                     val fresh = found?.first
                     if (found != null) File(dir, "$domain.quelle").writeText(found.second)
                     // Ohne Netz bleibt das alte Logo erhalten
-                    if (fresh != null) file.writeBytes(fresh) else if (online(context)) none.writeText(if (way == SERVICE) reason("https://icons.duckduckgo.com/ip3/$domain.ico") else report(domain))
+                    if (fresh != null) file.writeBytes(fresh) else if (online(context)) none.writeText(report(domain))
                     bytes = fresh ?: stored
                 }
             }
@@ -209,6 +202,7 @@ object Logos {
 
     private fun direct(domain: String) = listOf(
         "https://$domain/apple-touch-icon.png", "https://www.$domain/apple-touch-icon.png",
+        "https://$domain/favicon.svg", "https://www.$domain/favicon.svg",
         "https://$domain/favicon.ico", "https://www.$domain/favicon.ico",
     ).firstNotNullOfOrNull { image(it) }
 
@@ -225,11 +219,26 @@ object Logos {
     private fun image(url: String): Pair<ByteArray, String>? {
         val bytes = download(url, cut = false)?.first ?: return null
         if (Safety.isRaster(bytes) && decode(bytes) != null) return bytes to url
+        if (Safety.isSvg(bytes)) rasterize(bytes)?.let { return it to url }
         answers[url] = "keine brauchbare Bilddatei"
         return null
     }
 
-    private fun reason(url: String) = "${url.removePrefix("https://")}: ${answers[url] ?: "nichts"}"
+
+    /** Zeichnet ein SVG einmal als PNG; gespeichert und angezeigt wird nur dieses Bild. */
+    private fun rasterize(bytes: ByteArray): ByteArray? = runCatching {
+        // Ohne Resolver lädt die Bibliothek nichts nach
+        SVG.setInternalEntitiesEnabled(false)
+        val svg = SVG.getFromInputStream(bytes.inputStream())
+        if (svg.documentViewBox == null && svg.documentWidth > 0 && svg.documentHeight > 0) {
+            svg.setDocumentViewBox(0f, 0f, svg.documentWidth, svg.documentHeight)
+        }
+        svg.documentWidth = 192f
+        svg.documentHeight = 192f
+        val bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+        svg.renderToCanvas(Canvas(bitmap))
+        ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }.getOrNull()
 
     /** Woher das angezeigte Logo stammt (für den Debug-Einblick). */
     fun source(context: Context, domains: List<String>): String? {
@@ -243,7 +252,7 @@ object Logos {
 
     /** Was die Server beim letzten erfolglosen Versuch geantwortet haben. */
     fun failure(context: Context, domains: List<String>): List<String> = domains.asReversed().flatMap { domain ->
-        listOf(domain, domain + PAGE, domain + SERVICE).flatMap { File(File(context.cacheDir, FOLDER), "$it.fehlt").takeIf { f -> f.exists() }?.readLines().orEmpty() }
+        listOf(domain, domain + PAGE).flatMap { File(File(context.cacheDir, FOLDER), "$it.fehlt").takeIf { f -> f.exists() }?.readLines().orEmpty() }
     }.filter { it.isNotBlank() }.distinct().take(20)
 
     private fun online(context: Context) =
@@ -280,7 +289,7 @@ object Logos {
             c.connectTimeout = 6000
             c.readTimeout = 6000
             c.setRequestProperty("User-Agent", identity)
-                c.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/*,text/html;q=0.9,*/*;q=0.8")
+                c.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/svg+xml,image/*,text/html;q=0.9,*/*;q=0.8")
                 c.setRequestProperty("Accept-Language", "de-DE,de;q=0.9,en;q=0.8")
             try {
                 if (c.responseCode in 301..308) {

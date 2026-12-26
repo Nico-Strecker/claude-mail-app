@@ -122,7 +122,23 @@ class LogicTest {
         assertEquals(emptyList<String>(), LogoSources.domains("a@gmail.com"))
         val html = "<link rel='icon' href='/a.png' sizes='32x32'><link rel=\"apple-touch-icon\" href=\"https://cdn.x.de/t.png\">" +
             "<link rel='icon' href='/v.svg'><link rel='stylesheet' href='/s.css'><link rel=icon href=http://x.de/i.png>"
-        assertEquals(listOf("https://cdn.x.de/t.png", "https://www.x.de/a.png"), LogoSources.links(html, "https://www.x.de/"))
+        assertEquals(listOf("https://cdn.x.de/t.png", "https://www.x.de/v.svg", "https://www.x.de/a.png"), LogoSources.links(html, "https://www.x.de/"))
+    }
+
+    @Test fun svgOnlyWithoutTricks() {
+        assertTrue(Safety.isSvg("<svg xmlns='http://www.w3.org/2000/svg'><path d='M0 0'/></svg>".toByteArray()))
+        assertTrue(Safety.isSvg("<?xml version='1.0'?><svg></svg>".toByteArray()))
+        assertFalse(Safety.isSvg("<!DOCTYPE html><html><svg></svg></html>".toByteArray()))
+        assertFalse(Safety.isSvg("<?xml version='1.0'?><!DOCTYPE svg [<!ENTITY a 'x'>]><svg>&a;</svg>".toByteArray()))
+        assertFalse(Safety.isSvg("<svg><image href='data:image/png;base64,AAAA'/></svg>".toByteArray()))
+    }
+
+    @Test fun senderLettersMatchSorting() {
+        val keys = listOf("1&1", "Amazon", "\"Ärzte\"", "Aral", "Bahn").map(Letters::key).sorted()
+        assertEquals(listOf('#', 'A', 'B'), Letters.at(keys, ""))
+        assertEquals(listOf('M', 'R'), Letters.at(keys, "A"))
+        assertEquals(1, Letters.find(keys, 'A', null))
+        assertEquals(2, Letters.find(keys, 'A', 'R'))
     }
 
     @Test fun unsubscribeOnlyHttps() {
