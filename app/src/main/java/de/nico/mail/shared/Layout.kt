@@ -14,6 +14,17 @@ object Layout {
     /** [viewport] ist der Wert für die Breitenangabe, [html] die angepasste Mail. */
     data class Page(val viewport: String, val html: String)
 
+    private val schemeMeta = Regex("(?i)<meta[^>]+name\\s*=\\s*[\"']?(?:supported-)?color-schemes?\\b[^>]*>")
+    private val schemeCss = Regex("(?i)(?<![\\w-])(?:supported-)?color-schemes?\\s*:[^;{}\"'<>]*;?")
+    private val ownDark = Regex("(?i)prefers-color-scheme\\s*:\\s*dark")
+
+    /**
+     * Meldet eine Mail, sie könne selbst dunkel, rechnet Android sie nicht um, auch wenn sie dann
+     * weiß bleibt. Die Angaben fallen deshalb weg, ebenso halbfertige eigene Dunkel-Regeln.
+     */
+    fun darkable(html: String): String =
+        html.replace(schemeMeta, "").replace(schemeCss, "").replace(ownDark, "max-width:0px")
+
     fun fixedWidth(html: String): Int? =
         tag.findAll(html.replace(comment, "")).flatMap { width.findAll(it.value) }.mapNotNull { it.groupValues[1].toIntOrNull() }
             .filter { it in 361..1000 }.maxOrNull()

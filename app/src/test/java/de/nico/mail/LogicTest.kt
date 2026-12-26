@@ -247,6 +247,16 @@ class LogicTest {
         assertEquals("724", Layout.prepare("<table width=\"700\"></table>", 388).viewport)
     }
 
+    @Test fun declaredColorSchemeDoesNotBlockDarkening() {
+        val html = "<meta name=\"color-scheme\" content=\"light dark\"><meta name='supported-color-schemes' content='light dark'>" +
+            "<style>:root{color-scheme: light dark; supported-color-schemes: light dark;} @media (prefers-color-scheme: dark){p{color:#fff}}</style><p>x</p>"
+        val out = Layout.darkable(html)
+        assertFalse(out.contains("color-scheme:"))
+        assertFalse(out.contains("<meta"))
+        assertFalse(out.contains("prefers-color-scheme: dark"))
+        assertTrue(out.contains("<p>x</p>"))
+    }
+
     @Test fun searchFilters() {
         val m = mail("lena@example.org", "Essen").copy(unread = true)
         assertTrue(SearchQuery().isEmpty)

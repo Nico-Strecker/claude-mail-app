@@ -59,7 +59,7 @@ internal fun HtmlView(
             }
             view.setBackgroundColor(if (dark) android.graphics.Color.TRANSPARENT else android.graphics.Color.WHITE)
             val img = if (images) "data: https:" else "data:"
-            val layout = Layout.prepare(html, view.resources.configuration.screenWidthDp - 24)
+            val layout = Layout.prepare(if (dark) Layout.darkable(html) else html, view.resources.configuration.screenWidthDp - 24)
             val head = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src $img; style-src 'unsafe-inline'\">" +
                 "<meta name=\"viewport\" content=\"width=${layout.viewport}, minimum-scale=0.1\"><style>body{margin:12px;overflow-wrap:break-word}pre{white-space:pre-wrap}img{max-width:100%;height:auto}</style>"
             // Weiterleitungen per meta refresh entfernen
