@@ -42,6 +42,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.produceState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import de.nico.mail.data.Calendars
+import de.nico.mail.data.Event
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import de.nico.mail.domain.*
 import kotlinx.coroutines.delay
 
@@ -50,10 +60,49 @@ fun rememberCounts(model: AppModel, mails: List<Mail>): List<Count> = remember(m
     Ticker.counts(model.folders, mails, System.currentTimeMillis() - model.settings.days * DateUtils.DAY_IN_MILLIS)
 }
 
+/** Heutige Termine, die noch nicht vorbei sind; jede Minute neu geprüft, solange die App offen ist. */
+@Composable
+fun rememberToday(): List<Event> {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val events by produceState(emptyList<Event>(), owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val now = System.currentTimeMillis()
+                        val zone = java.time.ZoneId.systemDefault()
+                        Calendars.upcoming(context, 2).filter { Agenda.pending(it.begin, it.end, it.allDay, now, zone) }
+                    }.getOrDefault(emptyList())
+                }
+                delay(60_000)
+            }
+        }
+    }
+    return events
+}
+
+private fun whenToday(e: Event): String {
+    val now = System.currentTimeMillis()
+    fun clock(time: Long) = android.text.format.DateFormat.format("HH:mm", time).toString()
+    return when {
+        e.allDay -> "Heute"
+        e.begin <= now -> "Jetzt bis ${clock(e.end)}"
+        else -> clock(e.begin)
+    }
+}
+
+/** Ein Eintrag im Durchlauf: ein Ordner oder ein Termin. */
+private data class Slide(val label: String, val text: String, val folder: String?, val event: Long?)
+
 /** Schmale Ticker-Leiste; die aufgeklappte Liste liegt über dem Inhalt. */
 @Composable
-fun TickerStrip(model: AppModel, counts: List<Count>, open: Boolean, toggle: () -> Unit, current: (String?) -> Unit) {
-    val ticks = remember(counts) { Ticker.ticks(counts) }
+fun TickerStrip(model: AppModel, counts: List<Count>, events: List<Event>, open: Boolean, toggle: () -> Unit, current: (String?) -> Unit) {
+    val context = LocalContext.current
+    val now = System.currentTimeMillis() / 60_000
+    val ticks = remember(counts, events, now) {
+        events.map { Slide(whenToday(it), it.title, null, it.id) } + Ticker.ticks(counts).map { Slide(it.folder, it.text, it.folder, null) }
+    }
     var index by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(open, ticks) {
         while (!open && ticks.size > 1) {
@@ -68,7 +117,14 @@ fun TickerStrip(model: AppModel, counts: List<Count>, open: Boolean, toggle: () 
         AnimatedContent(
             targetState = if (open) null to true else tick to false,
             modifier = Modifier.weight(1f).fillMaxHeight().clickable {
-                if (!open && tick != null) model.go(Screen.FolderView(tick.folder)) else toggle()
+                val folder = tick?.folder
+                val event = tick?.event
+                when {
+                    open -> toggle()
+                    folder != null -> model.go(Screen.FolderView(folder))
+                    event != null -> runCatching { Calendars.open(context, event) }.onFailure { model.fail("Keine Kalender-App gefunden") }
+                    else -> toggle()
+                }
             },
             transitionSpec = {
                 (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
@@ -79,8 +135,8 @@ fun TickerStrip(model: AppModel, counts: List<Count>, open: Boolean, toggle: () 
                 when {
                     expanded -> Text("${counts.sumOf { it.new }} neu · ${counts.sumOf { it.unread }} ungelesen", color = Grey)
                     shown != null -> {
-                        Text(shown.folder + "  ", fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text(shown.text, color = Green, maxLines = 1)
+                        Text(shown.label + "  ", fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(shown.text, color = Green, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     else -> Text("Nichts Neues", color = Grey)
                 }
@@ -93,11 +149,23 @@ fun TickerStrip(model: AppModel, counts: List<Count>, open: Boolean, toggle: () 
 }
 
 @Composable
-fun TickerList(model: AppModel, counts: List<Count>, current: String?) {
+fun TickerList(model: AppModel, counts: List<Count>, events: List<Event>, current: String?) {
+    val context = LocalContext.current
     val sorted = if (model.settings.currentFirst) counts.sortedByDescending { it.name == current } else counts
     // Höchstens fünf Zeilen, der Rest wird gescrollt
     Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(12.dp)).panel(12)) {
         LazyColumn(Modifier.heightIn(max = 280.dp)) {
+        items(events, key = { "termin-${it.id}-${it.begin}" }) { e ->
+            Row(
+                Modifier.fillMaxWidth().height(56.dp)
+                    .clickable { runCatching { Calendars.open(context, e.id) }.onFailure { model.fail("Keine Kalender-App gefunden") } }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(e.title, Modifier.weight(1f).padding(end = 10.dp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(whenToday(e), color = Green, fontSize = 13.sp)
+            }
+        }
         items(sorted, key = { it.name }) { c ->
             Row(
                 Modifier.fillMaxWidth().height(56.dp).background(if (c.name == current) GreenDark else Panel)

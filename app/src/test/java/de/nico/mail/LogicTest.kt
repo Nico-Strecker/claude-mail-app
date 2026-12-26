@@ -133,6 +133,19 @@ class LogicTest {
         assertFalse(Safety.isSvg("<svg><image href='data:image/png;base64,AAAA'/></svg>".toByteArray()))
     }
 
+    @Test fun onlyTodaysOpenEvents() {
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        fun at(text: String) = java.time.LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli()
+        fun day(text: String) = java.time.LocalDate.parse(text).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val now = at("2026-12-26T12:00")
+        assertTrue(Agenda.pending(at("2026-12-26T11:00"), at("2026-12-26T13:00"), false, now, zone))
+        assertFalse(Agenda.pending(at("2026-12-26T09:00"), at("2026-12-26T10:00"), false, now, zone))
+        assertFalse(Agenda.pending(at("2026-12-27T09:00"), at("2026-12-27T10:00"), false, now, zone))
+        assertTrue(Agenda.pending(day("2026-12-26"), day("2026-12-27"), true, now, zone))
+        // Kurz nach Mitternacht endet der gestrige Ganztagstermin in UTC noch nicht
+        assertFalse(Agenda.pending(day("2026-12-25"), day("2026-12-26"), true, at("2026-12-26T00:30"), zone))
+    }
+
     @Test fun senderLettersMatchSorting() {
         val keys = listOf("1&1", "Amazon", "\"Ärzte\"", "Aral", "Bahn").map(Letters::key).sorted()
         assertEquals(listOf('#', 'A', 'B'), Letters.at(keys, ""))

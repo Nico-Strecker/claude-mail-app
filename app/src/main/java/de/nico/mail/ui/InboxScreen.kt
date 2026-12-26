@@ -255,6 +255,7 @@ fun InboxScreen(model: AppModel) {
     val scope = rememberCoroutineScope()
     val tabs = rememberSaveableStateHolder()
     val counts = rememberCounts(model, model.tab(other))
+    val today = rememberToday()
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -334,7 +335,7 @@ fun InboxScreen(model: AppModel) {
                             tabs.SaveableStateProvider(shown) {
                                 InboxTab(model, shown, if (shown) topOther else topRelevant, { if (shown == other) pull = it }) {
                                     Box(Modifier.onGloballyPositioned { if (shown == other) stripBottom = it.boundsInRoot().bottom }) {
-                                        TickerStrip(model, counts, tickerOpen, { tickerOpen = !tickerOpen }) { currentTick = it }
+                                        TickerStrip(model, counts, today, tickerOpen, { tickerOpen = !tickerOpen }) { currentTick = it }
                                     }
                                 }
                             }
@@ -343,7 +344,7 @@ fun InboxScreen(model: AppModel) {
                     Overlay(
                         tickerOpen,
                         Modifier.offset { IntOffset(0, (stripBottom - areaTop + 4.dp.toPx()).roundToInt()) }.zIndex(2f),
-                    ) { TickerList(model, counts, currentTick) }
+                    ) { TickerList(model, counts, today, currentTick) }
                 }
                 BottomBar(model, false) { if (other) topOther++ else topRelevant++ }
             }
