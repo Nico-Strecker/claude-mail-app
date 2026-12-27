@@ -111,7 +111,7 @@ Umbau (Plan freigegeben)
 - [x] Anhänge: "Einklappen" ganz vorne, alle Anhänge gemeinsam umrandet
 - [x] "Mehr vom Absender" statt "Mehr davon", in der Mail nur im 3-Punkt-Menü
 - [x] Eine Mail ausgewählt: Knopf "Mehr vom Absender" oben
-- [x] Spam: bekannte Marke als Absendername, aber fremde Domain, wird erkannt
+- [x] Spam: zweite Liste (hagezi) zusätzlich zur Phishing-Liste; keine eigene Markenprüfung
 - [x] Pfeil für weitere Adressen steckt im "Route"-Knopf
 
 ## Später
