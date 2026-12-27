@@ -1,5 +1,6 @@
 package de.nico.mail.ui.components
 
+import androidx.compose.ui.unit.Dp
 import de.nico.mail.email.domain.Letters
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.tween
@@ -367,6 +368,8 @@ fun MailList(
     pin: String? = null,
     /** Karten lösen sich oben weich auf, statt an einer Kante abzuschneiden. */
     topFade: Boolean = false,
+    /** Platz, den die Laufleiste unten frei lässt. */
+    barBelow: () -> Dp = { 16.dp },
     /** Meldet die unterste sichtbare Mail, damit sie beim Nachladen in der Liste bleibt. */
     onSeen: ((String) -> Unit)? = null,
     /** Meldet, ob die Liste von ganz oben weggerollt ist. */
@@ -526,6 +529,7 @@ fun MailList(
     }
     if (indexed) LetterBar(
         mails, Modifier.matchParentSize(),
+        below = barBelow,
         // Die Leiste beginnt unter Ticker und Hinweisen, damit sie dort keine Knöpfe verdeckt
         from = { state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "header" }?.let { it.offset + it.size } ?: 0 },
         here = { state.layoutInfo.visibleItemsInfo.firstOrNull { it.contentType == "mail" && it.offset + it.size > 0 }?.let { labels[it.key]?.firstOrNull() } },

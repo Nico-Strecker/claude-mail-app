@@ -1,5 +1,6 @@
 package de.nico.mail.ui.inbox
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -259,7 +260,7 @@ fun BottomBar(model: AppModel, calendar: Boolean, again: () -> Unit = {}) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) -> Unit, collapsed: (Boolean) -> Unit, ticker: @Composable () -> Unit) {
+private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) -> Unit, collapsed: (Boolean) -> Unit, barBelow: () -> Dp, ticker: @Composable () -> Unit) {
     val tab = model.tab(other)
     val sort = model.sort
     val visible = remember(tab, model.folders, model.category, model.onlyFiles, model.onlyUnread, sort) {
@@ -268,7 +269,7 @@ private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) 
     Column(Modifier.fillMaxSize()) {
         PullBar(model.busy, { model.refresh() }, onPull = onPull) {
             // Ticker und Hinweise gehören zur Liste und rollen mit weg
-            MailList(model, visible, onEnd = model::loadOlder, top = top, topFade = true, collapsed = collapsed, header = {
+            MailList(model, visible, onEnd = model::loadOlder, top = top, topFade = true, collapsed = collapsed, barBelow = barBelow, header = {
                 Column(Modifier.padding(top = 8.dp)) {
                     ticker()
                     // Die Filter stehen unter der Ordner-Leiste
@@ -434,7 +435,7 @@ fun InboxScreen(model: AppModel) {
                             label = "tab",
                         ) { shown ->
                             tabs.SaveableStateProvider(shown) {
-                                InboxTab(model, shown, if (shown) topOther else topRelevant, { if (shown == other) pull = it }, { if (shown == other) small = it }) {
+                                InboxTab(model, shown, if (shown) topOther else topRelevant, { if (shown == other) pull = it }, { if (shown == other) small = it }, { fabBottom + 68.dp }) {
                                     Box(Modifier.onGloballyPositioned { if (shown == other) stripBottom = it.boundsInRoot().bottom }) {
                                         TickerStrip(model, counts, today, tickerOpen, { tickerOpen = !tickerOpen }) { folder, event -> currentTick = folder; currentEvent = event }
                                     }

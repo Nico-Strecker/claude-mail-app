@@ -1,5 +1,12 @@
 package de.nico.mail.ui.components
 
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -59,6 +66,8 @@ fun LetterBar(
     from: () -> Int,
     /** Buchstabe der obersten sichtbaren Mail. */
     here: () -> Char?,
+    /** So viel Platz bleibt unten frei, z. B. für den Schreiben-Knopf. */
+    below: () -> Dp,
     jump: (Int) -> Unit,
 ) = BoxWithConstraints(modifier) {
     val names = remember(mails) { mails.map { Letters.key(it.from) } }
@@ -71,19 +80,20 @@ fun LetterBar(
     val density = LocalDensity.current
     val area = with(density) { maxHeight.toPx() }
     val row = with(density) { 26.dp.toPx() }
-    // Nie höher als der weiche Verlauf am oberen Rand und nie tiefer als Ticker samt Hinweisen
-    val lowest = with(density) { 100.dp.roundToPx() }
-    val highest = with(density) { 200.dp.roundToPx() }
-    val start = remember { derivedStateOf { from().coerceIn(lowest, highest) } }
-    // Während des Ziehens bleibt die Leiste stehen, auch wenn der Kopf dabei wegrollt
-    var held by remember { mutableStateOf<Int?>(null) }
+    // Oben unter Ticker und Hinweisen; rollen die weg, dehnt sich die Leiste bis unter den weichen Verlauf aus
+    val lowest = with(density) { 62.dp.roundToPx() }
+    val start = remember(area) { derivedStateOf { from().coerceIn(lowest, maxOf(lowest, (area * 0.45f).roundToInt())) } }
+    // Die Leiste gleitet ihrem Ziel nach, auch wenn der Kopf beim schnellen Wischen auf einmal verschwindet
+    val glide = remember { Animatable(start.value.toFloat()) }
+    LaunchedEffect(start) {
+        snapshotFlow { start.value }.collectLatest { glide.animateTo(it.toFloat(), spring(stiffness = 220f)) }
+    }
+    // Während des Ziehens bleibt die Leiste stehen
+    var held by remember { mutableStateOf<Float?>(null) }
     val gap = with(density) { 6.dp.toPx() }
-    // Wird erst beim Platzieren gelesen: beim Scrollen wandert die Leiste nur, nichts wird neu aufgebaut
-    fun barTop() = (held ?: start.value) + gap
+    fun barTop() = (held ?: glide.value) + gap
     var finger by remember { mutableStateOf(0f) }
     val shown by remember { derivedStateOf { here() } }
-    // Feste Höhe je Buchstabe, unten bleibt Platz für den Schreiben-Knopf
-    val letterHeight = minOf(19.dp, (maxHeight - 284.dp).coerceAtLeast(200.dp) / firsts.size.coerceAtLeast(1))
 
     fun choose(next: Pick) {
         val old = pick
@@ -96,7 +106,16 @@ fun LetterBar(
 
     Column(
         // Breit und mit Abstand zum Rand, damit die Zurück-Geste des Handys nicht dazwischenfunkt
-        Modifier.align(Alignment.TopEnd).offset { IntOffset(0, barTop().roundToInt()) }.padding(end = 12.dp).width(28.dp)
+        Modifier.align(Alignment.TopEnd)
+            // Höhe und Lage erst beim Vermessen bestimmen: nichts wird neu zusammengesetzt
+            .layout { measurable, constraints ->
+                val top = barTop().roundToInt()
+                val room = constraints.maxHeight - top - below().roundToPx()
+                val height = minOf(room, firsts.size * 26.dp.roundToPx()).coerceAtLeast(firsts.size * 8.dp.roundToPx())
+                val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                layout(placeable.width, height) { placeable.place(0, top) }
+            }
+            .padding(end = 12.dp).width(28.dp)
             .systemGestureExclusion()
             .clip(CircleShape).background(Panel.copy(alpha = 0.85f))
             .onSizeChanged { barHeight = it.height.coerceAtLeast(1) }
@@ -105,7 +124,7 @@ fun LetterBar(
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()
-                    held = start.value
+                    held = glide.value
                     var change = down
                     while (change.pressed) {
                         val letters = current.first
@@ -136,7 +155,7 @@ fun LetterBar(
         firsts.forEach { letter ->
             val active = if (pick != null) pick?.first == letter else shown == letter
             Box(
-                Modifier.height(letterHeight).width(22.dp).clip(CircleShape).background(if (active) GreenDark else Color.Transparent),
+                Modifier.weight(1f).width(22.dp).clip(CircleShape).background(if (active) GreenDark else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

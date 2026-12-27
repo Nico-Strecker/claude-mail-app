@@ -170,3 +170,4 @@ Umbau (Plan freigegeben)
 - [x] G7 Laufleiste noch zu hoch, Scrollen stottert
 - [x] G8 Anhang-Leiste: Inhalt läuft links neben dem Einklappen-Pfeil heraus
 - [x] G9 Suche springt beim Scrollen (Video)
+- [x] G10 Laufleiste ausgeklappt über den ganzen markierten Bereich, weiches Ausdehnen (21:50)
