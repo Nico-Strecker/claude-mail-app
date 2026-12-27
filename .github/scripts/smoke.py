@@ -161,6 +161,28 @@ back()
 pull()
 shot("nach_ziehen")
 
+# Laufleiste bei Sortierung nach Absender, dabei gezogen
+tap("Sortieren")
+tap("Nach Absender", wait=3)
+shot("leiste")
+letters = [(x, y) for text, x, y in nodes() if len(text) == 1 and x > 930]
+if letters:
+    x, y = letters[len(letters) // 2]
+    motion("DOWN", x, y)
+    time.sleep(1.5)
+    shot("leiste_gezogen")
+    motion("UP", x, y)
+    time.sleep(1.5)
+    shot("leiste_danach")
+tap("Sortieren")
+tap("Größte zuerst", wait=2)
+tap("Relevant", wait=2)
+shot("groesste")
+tap("Sortieren")
+tap("Neueste zuerst", wait=2)
+tap("▦  Kalender", wait=3)
+shot("kalender")
+tap("✉  E-Mail", wait=2)
 tap("Mehr")
 shot("mehr")
 for text, x, y in nodes():
