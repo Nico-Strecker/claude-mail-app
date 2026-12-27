@@ -1,5 +1,8 @@
 package de.nico.mail.ui.settings
 
+import de.nico.mail.settings.domain.AccountLook
+import de.nico.mail.sender.infrastructure.AccountImages
+import androidx.compose.material3.RadioButton
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
@@ -255,7 +258,21 @@ fun SettingsScreen(model: AppModel) {
                 if (remove) Text("${a.email} wird aus der App entfernt. Auf dem Server bleibt alles erhalten.")
                 else Column {
                     TextButton({ target = a.email; account = null; pick.launch("image/*") }) { Text("Eigenes Bild wählen") }
-                    TextButton({ model.setAccountImage(a.email, null); account = null }) { Text("Logo des Anbieters zeigen") }
+                    val context = LocalContext.current
+                    val own = remember(a.email, model.imageVersion) { AccountImages.load(context, a.email) != null }
+                    if (own) {
+                        val look = s.accountLooks[a.email] ?: AccountLook.LOGO_BIG.name
+                        AccountLook.entries.forEach { option ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { model.saveSettings(s.copy(accountLooks = s.accountLooks + (a.email to option.name))) },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(look == option.name, null, Modifier.padding(12.dp))
+                                Text(option.label)
+                            }
+                        }
+                        TextButton({ model.setAccountImage(a.email, null); account = null }) { Text("Eigenes Bild entfernen") }
+                    }
                     val place = model.accounts.indexOfFirst { it.email == a.email }
                     if (place > 0) TextButton({ model.moveAccount(a, -1) }) { Text("Nach oben schieben") }
                     if (place < model.accounts.lastIndex) TextButton({ model.moveAccount(a, 1) }) { Text("Nach unten schieben") }

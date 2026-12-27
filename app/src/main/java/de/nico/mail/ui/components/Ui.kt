@@ -1,5 +1,8 @@
 package de.nico.mail.ui.components
 
+import de.nico.mail.settings.domain.AccountLook
+import de.nico.mail.sender.domain.accountTag
+import androidx.compose.ui.text.TextStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -147,23 +150,49 @@ fun LoadingBar(modifier: Modifier = Modifier, color: Color = Color(0xFFB9DC9A), 
     }
 }
 
-/** Konto: eigenes Bild, sonst Logo des Anbieters, sonst Anfangsbuchstabe. */
+/**
+ * Konto: Logo des Anbieters und eigenes Bild, je nach Wahl eines groß und das andere klein unten rechts.
+ * Ohne eigenes Bild unterscheidet ein Kürzel die Konten desselben Anbieters.
+ */
 @Composable
 fun AccountImage(model: AppModel, email: String, size: Int) {
     val context = LocalContext.current
     val logos = model.settings.logos
-    val image by produceState<ImageBitmap?>(null, email, logos, model.iconVersion) {
+    val images by produceState<Pair<ImageBitmap?, ImageBitmap?>>(null to null, email, logos, model.iconVersion) {
         value = withContext(Dispatchers.IO) {
-            runCatching {
-                AccountImages.load(context, email)?.asImageBitmap()
-                    ?: if (logos) Logos.fetch(context, listOf(providerDomain(email)), true) else null
-            }.getOrNull()
+            val own = runCatching { AccountImages.load(context, email)?.asImageBitmap() }.getOrNull()
+            val logo = runCatching { if (logos) Logos.fetch(context, listOf(providerDomain(email)), true) else null }.getOrNull()
+            own to logo
         }
     }
-    val shown = image
-    Box(Modifier.size(size.dp).clip(CircleShape).background(if (shown != null) White else GreenDark), contentAlignment = Alignment.Center) {
-        if (shown != null) Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        else Text(email.take(1).uppercase(), color = Green, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp)
+    val (own, logo) = images
+    val look = AccountLook.entries.firstOrNull { it.name == model.settings.accountLooks[email] } ?: AccountLook.LOGO_BIG
+    val (main, badge) = when {
+        own == null -> logo to null
+        logo == null || look == AccountLook.PICTURE -> own to null
+        look == AccountLook.LOGO -> logo to null
+        look == AccountLook.PICTURE_BIG -> own to logo
+        else -> logo to own
+    }
+    // Nur ohne eigenes Bild braucht es das Kürzel
+    val tag = if (own == null) accountTag(email, model.accounts.map { it.email }) else null
+    val small = (size * 0.5f).dp
+    Box(Modifier.size(size.dp)) {
+        Box(Modifier.fillMaxSize().clip(CircleShape).background(if (main != null) White else GreenDark), contentAlignment = Alignment.Center) {
+            if (main != null) Image(main, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            else Text(email.take(1).uppercase(), color = Green, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp)
+        }
+        if (badge != null || tag != null) Box(
+            Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(small).clip(CircleShape)
+                .background(Black).padding(1.5.dp).clip(CircleShape).background(if (badge != null) White else Green),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (badge != null) Image(badge, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            else Text(
+                tag.orEmpty(), color = Black, fontWeight = FontWeight.Bold, maxLines = 1,
+                style = TextStyle(fontSize = (size * 0.24f).sp, lineHeight = (size * 0.24f).sp),
+            )
+        }
     }
 }
 

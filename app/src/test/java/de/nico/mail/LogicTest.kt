@@ -19,6 +19,7 @@ import de.nico.mail.email.domain.Places
 import de.nico.mail.email.domain.SearchQuery
 import de.nico.mail.email.domain.Unsubscribe
 import de.nico.mail.folder.domain.Condition
+import de.nico.mail.sender.domain.accountTag
 import de.nico.mail.folder.domain.Field
 import de.nico.mail.folder.domain.Folder
 import de.nico.mail.folder.domain.Rule
@@ -283,6 +284,14 @@ class LogicTest {
         )
         assertTrue(Places.find("Am Montag 5, Dienstag geht auch").isEmpty())
         assertEquals(5, Places.find((1..9).joinToString("\n") { "Hauptstraße $it, Beispieldorf" }).size)
+    }
+
+    @Test fun accountsOfOneProviderGetTags() {
+        val all = listOf("anna@gmx.de", "bert@gmx.net", "anke@gmx.de", "c@example.org")
+        assertEquals("B", accountTag("bert@gmx.net", all))
+        assertEquals("AN", accountTag("anna@gmx.de", all))
+        assertEquals("AK", accountTag("anke@gmx.de", all))
+        assertEquals(null, accountTag("c@example.org", all))
     }
 
     @Test fun searchFilters() {

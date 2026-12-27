@@ -74,7 +74,7 @@ Neue Funktionen
 - [x] W6 Gibt es zu einer Aktion mehrere Treffer (z. B. Adressen für "Route"): Pfeil daneben, bis zu 5 zur Auswahl, nie mehr
 - [x] W7 Empfängerfeld: Vorschläge nach Häufigkeit, ältere Nutzung zählt mit der Zeit weniger
 - [x] W8 Konten in der Reihenfolge ändern
-- [ ] W9 Konten desselben Anbieters unterscheiden: Profilbild als kleiner Kreis am Anbieter-Logo; je Konto wählbar (nur Logo, nur Bild, Logo groß mit Bild klein oder umgekehrt); auch für GMX
+- [x] W9 Konten desselben Anbieters unterscheiden: Profilbild als kleiner Kreis am Anbieter-Logo; je Konto wählbar (nur Logo, nur Bild, Logo groß mit Bild klein oder umgekehrt); auch für GMX
 - [x] W10 Aufgeklappter Ticker schließt sich wieder, sobald man woanders hintippt oder weiterscrollt
 
 Gestaltung

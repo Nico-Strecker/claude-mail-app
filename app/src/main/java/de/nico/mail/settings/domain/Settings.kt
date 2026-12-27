@@ -7,6 +7,12 @@ import de.nico.mail.ui.components.contactPhotos
 
 enum class SwipeAction(val label: String) { READ("Gelesen"), TRASH("Papierkorb"), ARCHIVE("Archiv"), FOLDER("In Ordner") }
 
+/** Wie ein Konto mit eigenem Bild aussieht. */
+enum class AccountLook(val label: String) {
+    LOGO_BIG("Logo groß, mein Bild klein"), PICTURE_BIG("Mein Bild groß, Logo klein"),
+    PICTURE("Nur mein Bild"), LOGO("Nur Logo des Anbieters")
+}
+
 data class Settings(
     val days: Int = 7,
     val swipeRight: SwipeAction = SwipeAction.READ,
@@ -15,6 +21,8 @@ data class Settings(
     val footer: String = "",
     val currentFirst: Boolean = true,
     val logos: Boolean = true,
+    /** Darstellung je Konto, wenn ein eigenes Bild gewählt ist (Adresse -> AccountLook). */
+    val accountLooks: Map<String, String> = emptyMap(),
     val spamCheck: Boolean = true,
     val notifications: Boolean = true,
     val defaultFrom: String = "",
