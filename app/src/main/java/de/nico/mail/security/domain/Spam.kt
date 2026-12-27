@@ -18,6 +18,28 @@ object Spam {
         return (0..labels.size - 2).map { labels.drop(it).joinToString(".") }.filter { it !in free }
     }
 
+    /** Oft nachgeahmte Marken: Wort im Absendernamen -> eines davon muss in der Domain stehen. */
+    private val brands = mapOf(
+        "huk" to listOf("huk"), "sparkasse" to listOf("sparkasse", "s-"), "volksbank" to listOf("volksbank", "vr"),
+        "raiffeisenbank" to listOf("raiffeisen", "vr"), "postbank" to listOf("postbank"), "commerzbank" to listOf("commerzbank"),
+        "deutsche bank" to listOf("deutsche-bank", "db.com"), "comdirect" to listOf("comdirect"), "dkb" to listOf("dkb"),
+        "paypal" to listOf("paypal"), "klarna" to listOf("klarna"), "amazon" to listOf("amazon"), "ebay" to listOf("ebay"),
+        "dhl" to listOf("dhl", "deutschepost"), "dpd" to listOf("dpd"), "telekom" to listOf("telekom", "t-online", "t-mobile"),
+        "vodafone" to listOf("vodafone"), "netflix" to listOf("netflix"), "apple" to listOf("apple", "icloud"),
+        "microsoft" to listOf("microsoft"), "adac" to listOf("adac"), "allianz" to listOf("allianz"),
+        "check24" to listOf("check24"), "payback" to listOf("payback"), "lidl" to listOf("lidl"), "elster" to listOf("elster"),
+    )
+
+    /** Die Marke, als die sich der Name ausgibt, obwohl die Domain nicht dazu passt. */
+    fun impersonated(name: String, address: String): String? {
+        if ('@' in name || '@' !in address) return null
+        val domain = address.substringAfter('@').lowercase()
+        return brands.entries.firstOrNull { (brand, own) ->
+            Regex("(?<![\\p{L}\\d])$brand(?![\\p{L}\\d])", RegexOption.IGNORE_CASE).containsMatchIn(name) &&
+                own.none { if (it == "s-" || it == "vr") domain.startsWith(it) || ".$it" in domain else it in domain }
+        }?.key
+    }
+
     fun looksRandom(label: String): Boolean = label.length >= 10 && !label.contains('-') && (
         label.count { it in "qxzjvy" } >= 4 ||
             Regex("[aeiou]{4}").containsMatchIn(label) ||
@@ -28,7 +50,9 @@ object Spam {
     /** Die Punkte-Prüfungen einzeln, damit man nachsehen kann, was angeschlagen hat. */
     fun signals(m: Mail): List<Step> {
         val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
+        val brand = impersonated(m.from, m.fromAddress)
         return listOf(
+            Step("Gibt sich als ${brand?.uppercase() ?: "bekannte Firma"} aus, kommt aber von ${labels.joinToString(".")}", brand != null, 3),
             Step("Dein Anbieter hält die Mail für Spam", m.serverSpam, 3),
             Step("Der Server durfte nicht für diese Domain senden (SPF)", m.spfFail, 2),
             Step("Ungewöhnliche Domain-Endung .${labels.last()}", labels.last() in cheapEndings, 2),

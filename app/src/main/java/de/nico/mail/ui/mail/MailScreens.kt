@@ -1,5 +1,6 @@
 package de.nico.mail.ui.mail
 
+import androidx.compose.material3.MaterialTheme
 import de.nico.mail.email.domain.Attachment
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ChevronLeft
@@ -450,13 +451,31 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     }
 }
 
-/** Route zur ersten Adresse; bei mehreren öffnet der Pfeil daneben die Auswahl. */
+/** Route zur ersten Adresse; bei mehreren sitzt der Auswahlpfeil mit im selben Knopf. */
 @Composable
 private fun RouteButtons(addresses: List<String>, route: (String) -> Unit) {
-    ActionButton(Icons.Outlined.Directions, "Route · ${addresses.first().substringBefore(',').take(28)}") { route(addresses.first()) }
-    if (addresses.size > 1) Box {
-        var open by remember { mutableStateOf(false) }
-        ActionButton(Icons.Outlined.ArrowDropDown, "${addresses.size}") { open = true }
+    val label = "Route · ${addresses.first().substringBefore(',').take(28)}"
+    if (addresses.size == 1) {
+        ActionButton(Icons.Outlined.Directions, label) { route(addresses.first()) }
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    val color = MaterialTheme.colorScheme.primary
+    val outline = MaterialTheme.colorScheme.outline
+    Box {
+        Row(
+            Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, outline, RoundedCornerShape(12.dp)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.fillMaxHeight().clickable { route(addresses.first()) }.padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Directions, null, Modifier.size(18.dp), tint = color)
+                Text(label, Modifier.padding(start = 6.dp), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+            Box(Modifier.width(1.dp).height(24.dp).background(outline))
+            Box(Modifier.fillMaxHeight().width(48.dp).clickable { open = true }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.ArrowDropDown, "Weitere Adressen", tint = color)
+            }
+        }
         DropdownMenu(open, { open = false }) {
             addresses.forEach { address ->
                 DropdownMenuItem(

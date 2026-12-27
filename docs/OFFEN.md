@@ -111,6 +111,8 @@ Umbau (Plan freigegeben)
 - [x] Anhänge: "Einklappen" ganz vorne, alle Anhänge gemeinsam umrandet
 - [x] "Mehr vom Absender" statt "Mehr davon", in der Mail nur im 3-Punkt-Menü
 - [x] Eine Mail ausgewählt: Knopf "Mehr vom Absender" oben
+- [x] Spam: bekannte Marke als Absendername, aber fremde Domain, wird erkannt
+- [x] Pfeil für weitere Adressen steckt im "Route"-Knopf
 
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)

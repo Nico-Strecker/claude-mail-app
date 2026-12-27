@@ -294,6 +294,13 @@ class LogicTest {
         assertEquals(null, accountTag("c@example.org", all))
     }
 
+    @Test fun brandNameFromForeignDomainIsSuspicious() {
+        assertEquals("paypal", Spam.impersonated("PayPal Service", "noreply@example.org"))
+        assertEquals(null, Spam.impersonated("PayPal", "service@paypal.de"))
+        assertEquals(null, Spam.impersonated("Sparkasse Musterstadt", "info@sparkasse-musterstadt.de"))
+        assertEquals(null, Spam.impersonated("Applebaum", "a@example.org"))
+    }
+
     @Test fun searchFilters() {
         val m = mail("lena@example.org", "Essen").copy(unread = true)
         assertTrue(SearchQuery().isEmpty)
