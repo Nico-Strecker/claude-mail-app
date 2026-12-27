@@ -1,5 +1,6 @@
 package de.nico.mail.ui.mail
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.ui.zIndex
@@ -400,7 +401,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 val draft = mail.box == Mailbox.DRAFTS
                 Row(
                     Modifier.height(48.dp).clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(Green, Color(0xFF7FB09A))))
+                        .background(Brush.horizontalGradient(listOf(Green, lerp(Green, Color(0xFF6FB0B0), 0.45f))))
                         .clickable { if (draft) model.go(Screen.Compose(mail.fromAddress, mail.subject, plain, mail.account)) else reply(false) }
                         .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,

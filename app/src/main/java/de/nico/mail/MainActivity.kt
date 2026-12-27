@@ -104,7 +104,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         NewMailWorker.appOpen = true
         NewMailWorker.schedule(this, model.settings.notifications)
-        setContent { MailTheme { App(model) } }
+        setContent {
+            val accent = model.settings.accent
+            androidx.compose.runtime.SideEffect { de.nico.mail.ui.Accent = androidx.compose.ui.graphics.Color(accent) }
+            MailTheme { App(model) }
+        }
     }
 
     override fun onStop() {

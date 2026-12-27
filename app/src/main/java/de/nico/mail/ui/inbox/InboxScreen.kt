@@ -1,5 +1,6 @@
 package de.nico.mail.ui.inbox
 
+import de.nico.mail.ui.HeaderTop
 import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
@@ -367,7 +368,7 @@ fun InboxScreen(model: AppModel) {
                 // Endet genau in der Farbe, mit der die Liste darunter beginnt
                 Modifier.fillMaxSize().drawBehind {
                     val end = if (listTop > screenTop) listTop - screenTop else 160.dp.toPx()
-                    drawRect(Brush.verticalGradient(listOf(Color(0xFF17200F), HeaderEnd), 0f, end), size = Size(size.width, end))
+                    drawRect(Brush.verticalGradient(listOf(HeaderTop, HeaderEnd), 0f, end), size = Size(size.width, end))
                 },
             )
             Column(Modifier.fillMaxSize()) {

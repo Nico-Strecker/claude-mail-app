@@ -1,5 +1,6 @@
 package de.nico.mail.ui.settings
 
+import androidx.compose.material.icons.outlined.Info
 import de.nico.mail.settings.domain.SelectionAction
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -99,7 +100,7 @@ import de.nico.mail.ui.components.rememberContactPhotos
 /** Unterseiten der Einstellungen. */
 enum class SettingsPage(val title: String) {
     FOLDERS("Virtuelle Ordner"), BLOCKED("Blockierte Absender"), LOOK("Aussehen"), MAIL("Mail-Ansicht"),
-    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Google-Sync")
+    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Google-Sync"), LICENSES("Verwendete Bibliotheken")
 }
 
 /** Eine Gruppe zusammengehöriger Zeilen mit Überschrift. */
@@ -254,6 +255,8 @@ fun SettingsScreen(model: AppModel) {
             Entry(Icons.Outlined.Lock, "Privatsphäre", "Spam-Prüfung und Absender-Logos", { open(SettingsPage.PRIVACY) })
             Divider()
             Entry(Icons.Outlined.Sync, "Google-Sync", if (model.syncEnabled) "An" else "Aus", { open(SettingsPage.SYNC) })
+            Divider()
+            Entry(Icons.Outlined.Info, "Verwendete Bibliotheken", "Lizenzen und Quellen", { open(SettingsPage.LICENSES) })
         }
     }
 
@@ -316,7 +319,9 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
                     Entry(null, address) { TextButton({ save(s.copy(blocked = s.blocked - address)) }) { Text("Freigeben") } }
                 }
             }
+            SettingsPage.LICENSES -> Licenses()
             SettingsPage.LOOK -> Group("") {
+                AccentPicker(s.accent) { save(s.copy(accent = it)) }
                 Toggle("Mails dunkel anzeigen", "Lässt sich in jeder Mail umschalten", s.darkMails) { save(s.copy(darkMails = it)) }
                 val contacts = rememberContactPhotos(model)
                 Toggle("Kontaktfotos", "Bild aus deinen Kontakten, bleibt auf dem Handy", s.contactPhotos, set = contacts)

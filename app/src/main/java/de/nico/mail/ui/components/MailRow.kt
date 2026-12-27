@@ -1,5 +1,6 @@
 package de.nico.mail.ui.components
 
+import de.nico.mail.ui.tint
 import androidx.compose.ui.unit.Dp
 import de.nico.mail.email.domain.Letters
 import androidx.compose.runtime.snapshotFlow
@@ -248,11 +249,11 @@ fun MailRow(
     Swipeable(model, mail, swipeable && !selecting, scrolling, modifier) {
         val shape = RoundedCornerShape(20.dp)
         // Ungelesene bekommen einen sanften grünen Schimmer
-        val fill = Brush.horizontalGradient(listOf(if (mail.unread && !selected) Color(0xFF1A2114) else background, background))
+        val fill = Brush.horizontalGradient(listOf(if (mail.unread && !selected) tint(0.17f) else background, background))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.7.dp)
                 .clip(shape).background(fill)
-                .border(1.dp, if (selected) Green else if (mail.unread) Color(0xFF34422A) else Line, shape)
+                .border(1.dp, if (selected) Green else if (mail.unread) tint(0.36f) else Line, shape)
                 // Langes Drücken übernimmt die Liste (damit man weiterziehen kann)
                 .clickable { if (model.selected.isNotEmpty()) toggle() else model.open(mail) }
                 .padding(horizontal = 14.dp, vertical = 13.dp),

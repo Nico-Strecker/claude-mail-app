@@ -1,6 +1,10 @@
 package de.nico.mail.ui
 
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -10,10 +14,23 @@ val Red = Color(0xFFD9645A)
 val RedDark = Color(0xFF3A1A17)
 val Yellow = Color(0xFFD9B45A)
 val Orange = Color(0xFFD98C5A)
-/** Unterkante des grünen Kopfes; die Liste läuft von dieser Farbe weich ins Schwarze. */
-val HeaderEnd = Color(0xFF0F160A)
-val Green = Color(0xFF94B872)
-val GreenDark = Color(0xFF1E2618)
+/** Fertige Akzentfarben zur Auswahl; die erste ist die Voreinstellung. */
+val Accents = listOf(
+    "DATEV-Grün" to 0xFF94B872L, "Hellgrün" to 0xFFB8E07AL, "Dunkelgrün" to 0xFF5E9E74L, "Blau" to 0xFF72A6D9L,
+    "Violett" to 0xFFA892C0L, "Sand" to 0xFFC9AE73L, "Rot" to 0xFFD9786EL,
+)
+
+/** Aktuelle Akzentfarbe; alles, was davon abgeleitet ist, zeichnet sich beim Wechsel neu. */
+var Accent by mutableStateOf(Color(0xFF94B872))
+
+/** Der Akzent, so weit in Richtung Schwarz gemischt. */
+fun tint(share: Float) = lerp(Color(0xFF000000), Accent, share)
+
+val Green: Color get() = Accent
+val GreenDark: Color get() = tint(0.2f)
+/** Unterkante des farbigen Kopfes; die Liste läuft von dieser Farbe weich ins Schwarze. */
+val HeaderEnd: Color get() = tint(0.1f)
+val HeaderTop: Color get() = tint(0.16f)
 val Black = Color(0xFF000000)
 val Panel = Color(0xFF141414)
 val Line = Color(0xFF2A2A2A)

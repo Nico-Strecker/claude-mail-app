@@ -149,8 +149,8 @@ Umbau (Plan freigegeben)
 - [x] F1 Auswahl: Papierkorb samt Text rot
 - [x] F2 Reihenfolge der Auswahl-Knöpfe in den Einstellungen änderbar
 - [x] F3 Kalender mit grünem Verlauf wie der Posteingang, schönerer Wechsel zwischen beiden
-- [ ] F4 Farbschemata (Blau, Hellgrün, Dunkelgrün, Rot ...) und eigener Farb-Designer
-- [ ] F5 Verwendete Bibliotheken mit Lizenzen anzeigen
+- [x] F4 Farbschemata (Blau, Hellgrün, Dunkelgrün, Rot ...) und eigener Farb-Designer
+- [x] F5 Verwendete Bibliotheken mit Lizenzen anzeigen
 - [x] F6 Info-Boxen je Art ein- und ausschaltbar
 
 ## Später

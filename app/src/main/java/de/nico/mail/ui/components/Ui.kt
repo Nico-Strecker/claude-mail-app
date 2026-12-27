@@ -1,5 +1,7 @@
 package de.nico.mail.ui.components
 
+import androidx.compose.ui.graphics.lerp
+import de.nico.mail.ui.tint
 import androidx.compose.material3.ButtonDefaults
 import de.nico.mail.ui.Black
 import de.nico.mail.settings.domain.AccountLook
@@ -105,9 +107,9 @@ fun Header(title: String, back: () -> Unit, actions: @Composable () -> Unit = {}
     }
 
 /** Verlauf für Rahmen und Flächen der hervorgehobenen Pillen. */
-val PillBorder = Brush.linearGradient(listOf(Color(0x6694B872), Color(0x223C4A2E), Color(0x446E9C8C)))
+val PillBorder: Brush get() = Brush.linearGradient(listOf(Green.copy(alpha = 0.4f), tint(0.4f).copy(alpha = 0.13f), Green.copy(alpha = 0.27f)))
 
-val PillFill = Brush.linearGradient(listOf(Color(0xFF1B2413), Color(0xFF0E120C)))
+val PillFill: Brush get() = Brush.linearGradient(listOf(tint(0.18f), tint(0.09f)))
 
 @Composable
 fun GradientPill(modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) =
@@ -139,7 +141,7 @@ fun rememberContactPhotos(model: AppModel): (Boolean) -> Unit {
 
 /** Dünner Balken mit wanderndem Licht; überall derselbe statt eines Kreises. */
 @Composable
-fun LoadingBar(modifier: Modifier = Modifier, color: Color = Color(0xFFB9DC9A), base: Color = GreenDark) {
+fun LoadingBar(modifier: Modifier = Modifier, color: Color = lerp(Green, White, 0.3f), base: Color = GreenDark) {
     val x by rememberInfiniteTransition(label = "laden").animateFloat(
         -0.4f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing)), label = "licht",
     )
@@ -219,7 +221,7 @@ fun ActionRow(content: @Composable () -> Unit) = Row(
 /** Umschalter, dessen Markierung weich zur Auswahl gleitet. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, shrink: () -> Float = { 0f }, pick: (Int) -> Unit) =
-    BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Panel).border(1.5.dp, Color(0xFF34402C), CircleShape).padding(4.dp - 1.dp * shrink())) {
+    BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Panel).border(1.5.dp, tint(0.36f), CircleShape).padding(4.dp - 1.dp * shrink())) {
         // Folgt dem Finger Stück für Stück, ohne eigene Animation
         val small = shrink()
         val height = 42.dp - 12.dp * small
