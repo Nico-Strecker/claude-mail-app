@@ -1,5 +1,6 @@
 package de.nico.mail.ui.mail
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.IntOffset
@@ -548,55 +549,59 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
         }
     }
     val many = files.size > 1
+    // Schmaler als der Bildschirm, damit man sieht, dass dahinter noch etwas kommt
+    val others = addresses.isNotEmpty() || canLeave || event
+    val widest = (LocalConfiguration.current.screenWidthDp - 32 - if (others) 48 else 0).dp
     val unfolded = many && open
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).animateContentSize()) {
-        // Ausgeklappt: ein feststehender Rahmen mit runden Ecken, nur der Inhalt darin rollt seitlich
-        AnimatedVisibility(
-            unfolded,
-            enter = fadeIn(tween(200)) + expandHorizontally(tween(260), Alignment.Start),
-            exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200), Alignment.Start),
-        ) {
-            val inner = rememberScrollState()
-            Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().then(framed), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.fillMaxHeight().width(44.dp).background(GreenDark).clickable { open = false }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.ChevronLeft, "Einklappen", tint = Green)
-                }
-                Line()
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    Row(Modifier.fillMaxHeight().horizontalScroll(inner), verticalAlignment = Alignment.CenterVertically) {
-                        files.forEachIndexed { i, a ->
-                            val wait = 60 + i * 70
-                            if (i > 0) Line()
-                            File(
-                                a,
-                                Modifier.animateEnterExit(
-                                    enter = slideInHorizontally(tween(380, wait, pop)) { -it / 2 } + fadeIn(tween(150, wait)),
-                                    exit = fadeOut(tween(120)),
-                                ),
-                            )
-                        }
-                        Line()
-                        Row(
-                            Modifier.fillMaxHeight().background(GreenDark).clickable { model.saveAll(mail, files) }.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp), tint = Green)
-                            Text("Alle speichern", Modifier.padding(start = 6.dp), color = Green, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                        }
-                    }
-                    if (inner.canScrollForward) Box(
-                        Modifier.align(Alignment.CenterEnd).width(32.dp).fillMaxHeight()
-                            .background(Brush.horizontalGradient(listOf(Color.Transparent, Panel))),
-                    )
-                }
-            }
-        }
-        if (!unfolded || addresses.isNotEmpty() || canLeave || event) Box(Modifier.fillMaxWidth().padding(top = if (unfolded) 8.dp else 0.dp)) {
+        Box(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.padding(horizontal = 16.dp).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Auch am Bildschirmrand endet alles mit runder Ecke statt mit harter Kante
+                Modifier.padding(horizontal = 16.dp).clip(shape).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 // Alle Knöpfe auf einer Höhe, auch die selbst gebauten
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Ausgeklappt: Rahmen mit runden Ecken, der Inhalt rollt darin; an seinem Ende geht es mit den Knöpfen dahinter weiter
+                AnimatedVisibility(
+                    unfolded,
+                    enter = fadeIn(tween(200)) + expandHorizontally(tween(260), Alignment.Start),
+                    exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200), Alignment.Start),
+                ) {
+                    val inner = rememberScrollState()
+                    Row(Modifier.widthIn(max = widest).then(framed), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.fillMaxHeight().width(44.dp).background(GreenDark).clickable { open = false }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.ChevronLeft, "Einklappen", tint = Green)
+                        }
+                        Line()
+                        Box(Modifier.weight(1f, fill = false).fillMaxHeight()) {
+                            Row(Modifier.fillMaxHeight().horizontalScroll(inner), verticalAlignment = Alignment.CenterVertically) {
+                                files.forEachIndexed { i, a ->
+                                    val wait = 60 + i * 70
+                                    if (i > 0) Line()
+                                    File(
+                                        a,
+                                        Modifier.animateEnterExit(
+                                            enter = slideInHorizontally(tween(380, wait, pop)) { -it / 2 } + fadeIn(tween(150, wait)),
+                                            exit = fadeOut(tween(120)),
+                                        ),
+                                    )
+                                }
+                                Line()
+                                Row(
+                                    Modifier.fillMaxHeight().background(GreenDark).clickable { model.saveAll(mail, files) }.padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Outlined.Download, null, Modifier.size(18.dp), tint = Green)
+                                    Text("Alle speichern", Modifier.padding(start = 6.dp), color = Green, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                }
+                            }
+                            if (inner.canScrollForward) Box(
+                                Modifier.align(Alignment.CenterEnd).width(32.dp).fillMaxHeight()
+                                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Panel))),
+                            )
+                        }
+                    }
+                }
                 if (many && !open) ActionButton(Icons.Outlined.FolderCopy, "${files.size} Anhänge") { open = true }
                 if (files.size == 1) Row(framed, verticalAlignment = Alignment.CenterVertically) { File(files[0]) }
                 if (addresses.isNotEmpty()) RouteButtons(addresses) { address ->
