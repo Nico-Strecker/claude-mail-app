@@ -113,6 +113,8 @@ Umbau (Plan freigegeben)
 - [x] Eine Mail ausgewählt: Knopf "Mehr vom Absender" oben
 - [x] Spam: zweite Liste (hagezi) zusätzlich zur Phishing-Liste; keine eigene Markenprüfung
 - [x] Pfeil für weitere Adressen steckt im "Route"-Knopf
+- [x] Spam: nicht nachweisbarer Absender, kaputte Signatur, Link auf IP-Adresse -> "verdächtig"; im Debug sichtbar
+- [x] Suchfilter einklappbar, bleiben dabei aktiv
 
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)

@@ -124,10 +124,11 @@ fun SearchScreen(model: AppModel, start: String = "") {
                     )
                 }
                 if (text.isNotEmpty()) IconButton({ text = "" }) { Icon(Icons.Outlined.Close, "Leeren", Modifier.size(18.dp)) }
-                IconButton({
-                    extended = !extended
-                    if (!extended) { from = ""; subject = ""; body = "" }
-                }) { Icon(Icons.Outlined.Tune, "Erweiterte Suche", tint = if (extended) Green else Grey) }
+                // Einklappen blendet nur die Felder aus, die Filter gelten weiter
+                IconButton({ extended = !extended }) {
+                    val active = extended || from.isNotEmpty() || subject.isNotEmpty() || body.isNotEmpty()
+                    Icon(Icons.Outlined.Tune, "Erweiterte Suche", tint = if (active) Green else Grey)
+                }
             }
         }
         AnimatedVisibility(extended) {
@@ -138,6 +139,15 @@ fun SearchScreen(model: AppModel, start: String = "") {
             }
         }
         ActionRow {
+            // Eingeklappt bleibt sichtbar, wonach noch gefiltert wird; das Kreuz entfernt den Filter
+            if (!extended) listOf<Triple<String, String, () -> Unit>>(
+                Triple("Von", from) { from = "" }, Triple("Betreff", subject) { subject = "" }, Triple("Text", body) { body = "" },
+            ).filter { it.second.isNotEmpty() }.forEach { (name, value, clear) ->
+                FilterChip(
+                    true, clear, { Text("$name: ${value.take(24)}") }, shape = CircleShape,
+                    trailingIcon = { Icon(Icons.Outlined.Close, "Filter entfernen", Modifier.size(18.dp)) },
+                )
+            }
             FilterChip(unread, { unread = !unread }, { Text("Ungelesen") }, shape = CircleShape)
             FilterChip(attachment, { attachment = !attachment }, { Text("Mit Anhang") }, shape = CircleShape)
             // Zeitraum steht am Ende; der Pfeil öffnet die Auswahl

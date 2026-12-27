@@ -138,6 +138,7 @@ class Store(private val context: Context) {
                 it.optJSONArray("files")?.let { f -> List(f.length()) { i -> f.getString(i) } } ?: emptyList(),
                 it.getString("preview"),
                 dmarcFail = it.optBoolean("dmarc"), spfFail = it.optBoolean("spf"), serverSpam = it.optBoolean("spam"), size = it.optLong("size"),
+                unverified = it.optBoolean("unverified"), brokenSignature = it.optBoolean("broken"),
             )
         }
     }.getOrDefault(emptyList())
@@ -151,6 +152,7 @@ class Store(private val context: Context) {
                     .put("unread", it.unread).put("bulk", it.bulk).put("files", JSONArray(it.attachments))
                     .put("preview", it.preview)
                     .put("dmarc", it.dmarcFail).put("spf", it.spfFail).put("spam", it.serverSpam).put("size", it.size)
+                    .put("unverified", it.unverified).put("broken", it.brokenSignature)
             )
         }
         runCatching {

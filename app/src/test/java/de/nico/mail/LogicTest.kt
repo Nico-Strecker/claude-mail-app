@@ -294,6 +294,15 @@ class LogicTest {
         assertEquals(null, accountTag("c@example.org", all))
     }
 
+    @Test fun unprovenSenderWithBrokenSignatureIsSuspicious() {
+        val m = mail("info@example.org", "Umfrage").copy(unverified = true)
+        assertEquals(Risk.NONE, Spam.check(m, false, { false }).risk)
+        assertEquals(Risk.SUSPECT, Spam.check(m.copy(brokenSignature = true), false, { false }).risk)
+        assertEquals(Risk.SUSPECT, Spam.check(m, false, { false }, "<div style=\"background:url(http://192.0.2.7/t)\"></div>").risk)
+        assertEquals(Risk.NONE, Spam.check(m.copy(brokenSignature = true), true, { false }).risk)
+        assertTrue(!Spam.linksToBareIp("<a href=\"https://192.example.org/1.2.3.4\">x</a>"))
+    }
+
     @Test fun searchFilters() {
         val m = mail("lena@example.org", "Essen").copy(unread = true)
         assertTrue(SearchQuery().isEmpty)

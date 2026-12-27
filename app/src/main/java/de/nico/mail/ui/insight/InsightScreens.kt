@@ -316,7 +316,7 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
 
             val color = when (verdict.risk) { Risk.NONE -> Green; Risk.SUSPECT -> Yellow; Risk.DANGER -> Red }
             val label = when (verdict.risk) { Risk.NONE -> "Unauffällig"; Risk.SUSPECT -> "Verdächtig"; Risk.DANGER -> "Gefährlich" }
-            val signals = Spam.signals(mail)
+            val signals = model.signals(mail)
             Answer(
                 Icons.Outlined.Shield, "Ist sie verdächtig?", if (model.settings.spamCheck) label else "Prüfung ist ausgeschaltet",
                 verdict.reasons.ifEmpty { listOf(if (trusted) "Du vertraust dem Absender." else "Keine Auffälligkeiten.") }, color,
