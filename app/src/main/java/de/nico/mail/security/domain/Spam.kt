@@ -46,7 +46,7 @@ object Spam {
 
     const val LIMIT = 3
 
-    fun check(m: Mail, trusted: Boolean, listed: (String) -> Boolean, html: String? = null): Verdict {
+    fun check(m: Mail, trusted: Boolean, html: String? = null, listed: (String) -> Boolean): Verdict {
         val forged = "Der Absender ist vermutlich gefälscht (DMARC-Prüfung fehlgeschlagen)"
         if (m.dmarcFail) return Verdict(Risk.DANGER, listOf(forged))
         if (trusted) return Verdict(Risk.NONE)

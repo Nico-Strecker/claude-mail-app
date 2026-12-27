@@ -78,7 +78,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
         store.notifiedUntil = fresh.maxOf { it.date }
         // Nur für relevante Mails, nicht für Werbung
         val relevant = fresh.filter { it.relevant }
-            .filter { !settings.spamCheck || Spam.check(it, it.fromAddress.lowercase() in settings.trusted, Blocklist::contains).risk == Risk.NONE }.sortedByDescending { it.date }
+            .filter { !settings.spamCheck || Spam.check(it, it.fromAddress.lowercase() in settings.trusted, listed = Blocklist::contains).risk == Risk.NONE }.sortedByDescending { it.date }
         if (relevant.isEmpty()) return
         val first = relevant.first()
         val title = if (relevant.size == 1) first.from else "${relevant.size} neue Mails"
