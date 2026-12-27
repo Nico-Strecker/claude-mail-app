@@ -71,7 +71,9 @@ fun LetterBar(
     val density = LocalDensity.current
     val area = with(density) { maxHeight.toPx() }
     val row = with(density) { 26.dp.toPx() }
-    val start by remember(area) { derivedStateOf { from().coerceIn(0, maxOf(0, (area * 0.45f).roundToInt())) } }
+    // Nie höher als der weiche Verlauf am oberen Rand der Liste
+    val fade = with(density) { 72.dp.roundToPx() }
+    val start by remember(area) { derivedStateOf { from().coerceIn(fade, maxOf(fade, (area * 0.45f).roundToInt())) } }
     // Während des Ziehens bleibt die Leiste stehen, auch wenn der Kopf dabei wegrollt
     var held by remember { mutableStateOf<Int?>(null) }
     val barTop = (held ?: start) + with(density) { 6.dp.toPx() }

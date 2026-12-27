@@ -145,6 +145,7 @@ Umbau (Plan freigegeben)
 - [x] E2 Leiste breiter, nicht in der Samsung-Zurück-Geste
 - [x] E3 Gewählten Buchstaben groß neben dem Finger zeigen, aktuellen Anfangsbuchstaben hervorheben
 - [x] E4 Beim Scrollen den aktuellen Buchstaben als Überschrift zeigen (wie "Heute")
+- [x] E5 Buchstabenleiste tiefer, nicht in den oberen Verlauf (27.12. 14:59)
 - [x] F1 Auswahl: Papierkorb samt Text rot
 - [x] F2 Reihenfolge der Auswahl-Knöpfe in den Einstellungen änderbar
 - [x] F3 Kalender mit grünem Verlauf wie der Posteingang, schönerer Wechsel zwischen beiden
