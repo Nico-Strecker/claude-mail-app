@@ -171,3 +171,4 @@ Umbau (Plan freigegeben)
 - [x] G8 Anhang-Leiste: Inhalt läuft links neben dem Einklappen-Pfeil heraus
 - [x] G9 Suche springt beim Scrollen (Video)
 - [x] G10 Laufleiste ausgeklappt über den ganzen markierten Bereich, weiches Ausdehnen (21:50)
+- [x] G11 Anhang-Rahmen: runde Ecken bleiben, nichts läuft heraus (21:52)
