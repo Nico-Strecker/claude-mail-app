@@ -71,7 +71,7 @@ Neue Funktionen
 - [x] W3 In der Mail: Knopf "Weitere Mails vom Absender" öffnet die Suche mit der Adresse
 - [x] W4 Verbindungsfehler die ersten drei Male nur als Info ohne roten Punkt; "Meldungen" steht trotzdem im Menü
 - [x] W5 "Kalender" nicht mehr unter "Mehr" in der Kontenauswahl
-- [ ] W6 Gibt es zu einer Aktion mehrere Treffer (z. B. Adressen für "Route"): Pfeil daneben, bis zu 5 zur Auswahl, nie mehr
+- [x] W6 Gibt es zu einer Aktion mehrere Treffer (z. B. Adressen für "Route"): Pfeil daneben, bis zu 5 zur Auswahl, nie mehr
 - [x] W7 Empfängerfeld: Vorschläge nach Häufigkeit, ältere Nutzung zählt mit der Zeit weniger
 - [x] W8 Konten in der Reihenfolge ändern
 - [ ] W9 Konten desselben Anbieters unterscheiden: Profilbild als kleiner Kreis am Anbieter-Logo; je Konto wählbar (nur Logo, nur Bild, Logo groß mit Bild klein oder umgekehrt); auch für GMX
@@ -104,6 +104,13 @@ Umbau (Plan freigegeben)
 - [ ] Auch Laden/Sync und Verschieben als Dienste
 - [ ] "Warum ändert sich die Größe?" klären (Bild oder Video fehlt)
 - [ ] Lizenz entscheiden
+
+## Wünsche vom 27.12.
+- [x] Mehrere Adressen für "Route" (auch ohne Postleitzahl), siehe W6
+- [x] Absendername gleich Adresse: nur einmal zeigen, ohne Umbruch
+- [x] Anhänge: "Einklappen" ganz vorne, alle Anhänge gemeinsam umrandet
+- [x] "Mehr vom Absender" statt "Mehr davon", in der Mail nur im 3-Punkt-Menü
+- [x] Eine Mail ausgewählt: Knopf "Mehr vom Absender" oben
 
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)

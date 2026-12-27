@@ -10,6 +10,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
 import android.content.ClipData
@@ -212,6 +214,9 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         if (uri != null) model.setAccountImage(AccountImages.sender(address), uri)
     }
 
+    // Viele Versender tragen als Namen nur ihre Adresse ein; dann reicht sie einmal
+    val nameIsAddress = mail.from.trim().trim('"', '\'').let { it.isEmpty() || it.equals(mail.fromAddress.trim(), true) }
+
     // Darstellung-Knöpfe: je nach Einstellung neben dem Absender oder im Menü
     val view = buildList {
         if (rich && !showImages) add("images" to Action(Icons.Outlined.Image, "Bilder laden", Green) { images = true })
@@ -222,7 +227,6 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         })
         // Wir dunkeln trotzdem ab, sagen es aber, falls etwas schlecht lesbar ist
         val wish = if (rich && !light && de.nico.mail.shared.Layout.lightOnly(body?.html.orEmpty())) "Absender: nur hell" else null
-        add("more" to Action(Icons.Outlined.Search, "Mehr davon") { model.go(Screen.Search(address)) })
         add("dark" to Action(if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel" else "Hell", note = wish) { light = !light })
     }
     val (inMenu, beside) = view.partition { it.first in model.settings.inMenu }
@@ -285,6 +289,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         inMenu.forEach { (_, a) -> item(if (a.note == null) a else Action(a.icon, "${a.label} · ${a.note}", a.tint, run = a.run)) }
                         HorizontalDivider(color = Line)
                     }
+                    item(Action(Icons.Outlined.PersonSearch, "Mehr vom Absender") { model.go(Screen.Search(address)) })
                     item(Action(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) })
                     DropdownMenuItem(
                         { Text("Exportieren  ›") }, { exporting = true },
@@ -322,7 +327,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { sender = true }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, contact = !spam && verdict.risk == Risk.NONE)
                         Column(Modifier.padding(start = 10.dp, end = 6.dp)) {
-                            Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (!nameIsAddress) Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(mail.fromAddress, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
                         }
@@ -401,7 +406,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     if (sender) AlertDialog(
         onDismissRequest = { sender = false },
         title = { Text("Absender") },
-        text = { SelectionContainer { Text("${mail.from}\n${mail.fromAddress}") } },
+        text = { SelectionContainer { Text(if (nameIsAddress) mail.fromAddress else "${mail.from}\n${mail.fromAddress}") } },
         confirmButton = {
             TextButton({
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Adresse", mail.fromAddress))
@@ -445,10 +450,30 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     }
 }
 
+/** Route zur ersten Adresse; bei mehreren öffnet der Pfeil daneben die Auswahl. */
+@Composable
+private fun RouteButtons(addresses: List<String>, route: (String) -> Unit) {
+    ActionButton(Icons.Outlined.Directions, "Route · ${addresses.first().substringBefore(',').take(28)}") { route(addresses.first()) }
+    if (addresses.size > 1) Box {
+        var open by remember { mutableStateOf(false) }
+        ActionButton(Icons.Outlined.ArrowDropDown, "${addresses.size}") { open = true }
+        DropdownMenu(open, { open = false }) {
+            addresses.forEach { address ->
+                DropdownMenuItem(
+                    text = { Text(address) },
+                    onClick = { open = false; route(address) },
+                    leadingIcon = { Icon(Icons.Outlined.Directions, null, tint = Green) },
+                )
+            }
+        }
+    }
+}
+
 /**
  * Anhänge zuerst, danach weitere Aktionen in derselben Zeile. Solange rechts etwas außer Sicht ist,
  * läuft die Zeile weich aus; eine Büroklammer erinnert an die Anhänge.
  */
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String, unsubscribe: () -> Unit) {
     val context = LocalContext.current
@@ -478,25 +503,31 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
                     AnimatedVisibility(!open, enter = fadeIn() + scaleIn(), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
                         ActionButton(Icons.Outlined.FolderCopy, "${files.size} Anhänge") { open = true }
                     }
-                    files.forEachIndexed { i, a ->
-                        val wait = 60 + i * 70
-                        AnimatedVisibility(
-                            open,
-                            enter = slideInHorizontally(tween(380, wait, pop)) { -it } + scaleIn(tween(380, wait, pop), initialScale = 0.3f) + fadeIn(tween(150, wait)),
-                            exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200)),
-                        ) { pill(a) }
+                    AnimatedVisibility(open, enter = fadeIn(tween(200)), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
+                        ActionButton(Icons.Outlined.ChevronLeft, "Einklappen") { open = false }
                     }
-                    AnimatedVisibility(open, enter = fadeIn(tween(200, 60 + files.size * 70)), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, files) }
-                            ActionButton(Icons.Outlined.ChevronLeft, "Einklappen") { open = false }
+                    AnimatedVisibility(open, enter = fadeIn(tween(200)), exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200))) {
+                        Row(
+                            Modifier.border(1.dp, Green.copy(alpha = 0.55f), RoundedCornerShape(26.dp)).padding(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            files.forEachIndexed { i, a ->
+                                val wait = 60 + i * 70
+                                Box(
+                                    Modifier.animateEnterExit(
+                                        enter = slideInHorizontally(tween(380, wait, pop)) { -it } + scaleIn(tween(380, wait, pop), initialScale = 0.3f) + fadeIn(tween(150, wait)),
+                                        exit = fadeOut(tween(120)),
+                                    ),
+                                ) { pill(a) }
+                            }
                         }
                     }
-                }
-                addresses.forEach { address ->
-                    ActionButton(Icons.Outlined.Directions, "Route · ${address.substringBefore(',').take(28)}") {
-                        runCatching { showRoute(context, address) }.onFailure { model.fail("Keine Karten-App gefunden") }
+                    AnimatedVisibility(open, enter = fadeIn(tween(200, 60 + files.size * 70)), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
+                        ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, files) }
                     }
+                }
+                if (addresses.isNotEmpty()) RouteButtons(addresses) { address ->
+                    runCatching { showRoute(context, address) }.onFailure { model.fail("Keine Karten-App gefunden") }
                 }
                 if (body.unsubscribe != null) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden", onClick = unsubscribe)
                 if (event) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }

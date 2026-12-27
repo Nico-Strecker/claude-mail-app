@@ -56,7 +56,7 @@ class LogicTest {
     @org.junit.Test
     fun findsPostalAddresses() {
         fun only(text: String) = Places.find(text).singleOrNull()
-        org.junit.Assert.assertEquals("Hauptstraße 5, 91171 Greding", only("Besuchen Sie uns in der Hauptstraße 5, 91171 Greding und staunen."))
+        org.junit.Assert.assertEquals("Hauptstraße 5, 12345 Musterstadt", only("Besuchen Sie uns in der Hauptstraße 5, 12345 Musterstadt und staunen."))
         org.junit.Assert.assertEquals("Berliner Allee 12a, 40212 Düsseldorf", only("Büro:\n Berliner Allee 12a\n40212 D&uuml;sseldorf"))
         org.junit.Assert.assertEquals("Am Anger 3, 85072 Eichstätt", only("Treffpunkt Am Anger 3 · 85072 Eichstätt"))
         org.junit.Assert.assertEquals("Münchner Str. 7-9, 80331 München", only("Münchner Str. 7-9, D-80331 München"))
@@ -273,6 +273,16 @@ class LogicTest {
         assertEquals(listOf("ac@example.org", "ab@example.org"), Recipients.suggest(history, emptyList(), "a", 403 * day))
         assertEquals("x@example.org, ab@example.org, ", Recipients.complete("x@example.org, a", "ab@example.org"))
         assertTrue(Recipients.suggest(history, emptyList(), "x@example.org, ", 403 * day).isEmpty())
+    }
+
+    @Test fun addressesWithoutPostcode() {
+        val text = "Beispielweg 3, 12345 Musterstadt\nAm Anger 6A, Beispieldorf\nMuster Str. 1, Musterstadt"
+        assertEquals(
+            listOf("Beispielweg 3, 12345 Musterstadt", "Am Anger 6A, Beispieldorf", "Muster Str. 1, Musterstadt"),
+            Places.find(text),
+        )
+        assertTrue(Places.find("Am Montag 5, Dienstag geht auch").isEmpty())
+        assertEquals(5, Places.find((1..9).joinToString("\n") { "Hauptstraße $it, Beispieldorf" }).size)
     }
 
     @Test fun searchFilters() {

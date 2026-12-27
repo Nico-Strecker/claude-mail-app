@@ -1,5 +1,6 @@
 package de.nico.mail.ui.inbox
 
+import androidx.compose.material.icons.outlined.PersonSearch
 import de.nico.mail.ui.Line
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
@@ -159,6 +160,11 @@ fun SelectionBar(model: AppModel, list: List<Mail>, more: Boolean = false, load:
         if (collecting) LoadingBar()
         // Solange noch geladen wird, wäre "alle" nur ein Teil
         else ActionRow {
+            if (chosen.size == 1) ActionButton(Icons.Outlined.PersonSearch, "Mehr vom Absender") {
+                val address = chosen[0].fromAddress
+                model.selected = emptySet()
+                model.go(Screen.Search(address))
+            }
             ActionButton(Icons.Outlined.MarkEmailRead, "Gelesen") { model.markRead(chosen, true); model.selected = emptySet() }
             ActionButton(Icons.Outlined.FolderIcon, "Ordner") { model.assigning = chosen }
             ActionButton(Icons.Outlined.Archive, "Archiv") { model.move(chosen, Mailbox.ARCHIVE) }
