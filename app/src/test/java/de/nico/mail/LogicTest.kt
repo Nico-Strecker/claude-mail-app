@@ -2,6 +2,7 @@ package de.nico.mail
 
 
 import de.nico.mail.core.storage.Storage
+import de.nico.mail.core.model.SelectionAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -311,6 +312,18 @@ class LogicTest {
         assertEquals("Sonstiges", Storage.group("code_cache/x"))
     }
 
+    @Test fun unsubscribeLinkFromBody() {
+        assertEquals("https://example.org/a?x=1&y=2", Unsubscribe.link("<p>Eine Abmeldung ist jederzeit <a href=\"https://example.org/a?x=1&amp;y=2\">hier</a> möglich.</p>"))
+        assertEquals("https://example.org/u", Unsubscribe.link("<a href='https://example.org/u'>Newsletter abbestellen</a>"))
+        assertEquals(null, Unsubscribe.link("<p>Die Rechnung finden Sie <a href=\"https://example.org/r\">hier</a>.</p>"))
+        assertEquals(null, Unsubscribe.link("<a href=\"http://example.org/u\">abmelden</a>"))
+    }
+
+    @Test fun selectionOrderKeepsEveryButton() {
+        assertEquals(SelectionAction.DELETE, SelectionAction.ordered(listOf("DELETE", "WEG")).first())
+        assertEquals(SelectionAction.entries.size, SelectionAction.ordered(listOf("DELETE", "DELETE")).size)
+    }
+
     @Test fun searchFilters() {
         val m = mail("lena@example.org", "Essen").copy(unread = true)
         assertTrue(SearchQuery().isEmpty)
@@ -346,5 +359,32 @@ class LogicTest {
         val rule = Rule("alt", listOf(listOf(Condition(Field.AGE, "7"))), since = System.currentTimeMillis())
         assertTrue(rule.matches(old))
         assertFalse(rule.matches(old.copy(date = System.currentTimeMillis())))
+    }
+
+    @Test
+    fun decoyMailNeedsUnrelatedTextAndOnlyOneLinkedImage() {
+        val filler = "Gestern berichtete unsere Redaktion ausführlich über Gartenarbeit, Wetterlage, Fahrradwege, " +
+            "Büchereien, Sportvereine, Konzerte, Museen, Wanderrouten, Kochrezepte sowie Blumenzucht, Vogelkunde, Handwerk, Theaterproben, Flohmärkte und Stadtführungen."
+        val image = "<html><head><title>Ganz anderes</title></head><body><a href=\"https://ziel.example/x\"><img src=\"a.png\"></a>" +
+            "<p>Jetzt Guthaben abholen</p></body></html>"
+        assertTrue(Spam.decoy(filler, image))
+        val m = mail("service@unbekannt.example", "Auszahlung")
+        assertEquals(Risk.SUSPECT, Spam.check(m, false, image, filler) { false }.risk)
+        // Echte Bild-Newsletter haben Links im Textteil oder dieselben Wörter
+        assertTrue(!Spam.decoy("$filler https://laden.example/abmelden", image))
+        assertTrue(!Spam.decoy(filler, "<p>$filler</p><a href=\"https://a.example\"><img src=\"a.png\"></a>"))
+        assertTrue(!Spam.decoy(filler, "<p>Hallo</p><img src=\"a.png\">"))
+    }
+
+    @Test
+    fun searchEngineRedirectsAndEntities() {
+        val link = "<a href=\"https://www.bing.com/ck/a?!&amp;u=a1xyz\">Weiter</a>"
+        val m = mail("jemand@anbieter.example", "Konto")
+        assertEquals(Risk.SUSPECT, Spam.check(m, false, link) { false }.risk)
+        assertEquals(0, Spam.redirect(link, "news@e.microsoft.com"))
+        assertEquals(0, Spam.redirect("<a href=\"https://www.google.com/maps\">x</a>", "a@b.example"))
+        assertEquals("Amtsgericht München", de.nico.mail.core.domain.decodeEntities("Amt&#115;g&#x65;richt M&uuml;nchen"))
+        assertEquals("A &unbekannt; B", de.nico.mail.core.domain.decodeEntities("A &unbekannt; B"))
+        assertTrue(de.nico.mail.core.domain.friendly("[abcdef]").startsWith("Der Mail-Server"))
     }
 }

@@ -1,5 +1,6 @@
 package de.nico.mail.core.network
 
+import de.nico.mail.core.domain.decodeEntities
 import com.sun.mail.imap.IMAPFolder
 import com.sun.mail.imap.IMAPStore
 import java.io.ByteArrayOutputStream
@@ -169,7 +170,7 @@ object MailClient {
             bulk = m.getHeader("List-Unsubscribe") != null ||
                 m.getHeader("Precedence")?.any { it.equals("bulk", true) } == true,
             attachments = if (m.isMimeType("multipart/mixed")) attachmentNames(m) else emptyList(),
-            preview = preview,
+            preview = decodeEntities(preview),
             box = box,
             dmarcFail = "dmarc=fail" in auth,
             spfFail = "spf=fail" in auth && "dkim=pass" !in auth,
@@ -339,7 +340,7 @@ object MailClient {
         ByteArrayOutputStream().also { m.writeTo(it) }.toByteArray()
     }
 
-    fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true): Body = withBox(a, box) { _, folder ->
+    fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true, background: Boolean = false): Body = withBox(a, box, lane = background) { _, folder ->
         val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
         val parts = mutableListOf<Part>().also { leaves(m, it) }
         var text = ""

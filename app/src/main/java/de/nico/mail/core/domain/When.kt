@@ -2,6 +2,8 @@ package de.nico.mail.core.domain
 
 /** Kurze Zeitangaben und Gruppen wie in Outlook. */
 object When {
+    // Einmal gebaut: die Gruppierung läuft bei tausenden Mails
+    private val month = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.GERMANY)
     private fun day(time: Long, zone: java.time.ZoneId) = java.time.Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
 
     fun group(time: Long, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
@@ -12,7 +14,7 @@ object When {
             date == today.minusDays(1) -> "Gestern"
             date.isAfter(today.minusDays(7)) -> "Letzte 7 Tage"
             date.year == today.year && date.month == today.month -> "Diesen Monat"
-            else -> date.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.GERMANY))
+            else -> date.format(month)
         }
     }
 

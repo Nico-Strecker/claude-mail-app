@@ -79,7 +79,7 @@ Neue Funktionen
 
 Gestaltung
 - [x] G1 Anhänge: ein Anhang mit Namen, ohne Büroklammer am Rand. Ab zwei eine Pille "n Anhänge"; antippen lässt die einzelnen Pillen federnd nach rechts herausschießen, mit Einklappen und "Alle laden"
-- [ ] G2 Regeln und virtuelle Ordner anlegen: Bedienung von Grund auf überarbeiten
+- [x] G2 Regeln und virtuelle Ordner anlegen: Bedienung von Grund auf überarbeiten
 - [x] G3 Gesetzte Bedingungen antippen und ändern (z. B. Adresse auf "@xyz.de" kürzen)
 
 Umbau (Plan freigegeben)
@@ -117,10 +117,59 @@ Umbau (Plan freigegeben)
 - [x] Suchfilter einklappbar, bleiben dabei aktiv
 - [x] Debug: Speicherbedarf der App aufgeschlüsselt und je Mail
 - [x] Relevant/Sonstige wird beim Hochwischen schmaler
+- [x] Offline lesen: einstellbar, wie viele Tage Mailtexte auf dem Handy bleiben
+- [x] Debug: Platz auf dem Server in eigener Box
+- [x] Anhang-Leiste deutlicher abgegrenzt
 - [ ] Umbau auf die saubere Struktur und neuere Versionen fortsetzen, alle Features getestet
+
+## Wünsche vom 27.12. (zweite Runde)
+- [x] A1 Anhang-Leiste: "Alle speichern" mit in der Leiste, kleiner Download-Knopf je Datei
+- [x] A2 Antippen öffnet Anhänge nur vorübergehend (nichts landet in Downloads)
+- [x] A3 Einklappen-Pfeil wandert beim seitlichen Scrollen mit
+- [x] A4 Knöpfe in der Leiste gleich hoch
+- [x] B1 Relevant/Sonstige wird auch beim Tippen auf "E-Mail" unten wieder groß
+- [x] B2 Relevant/Sonstige wird erst ganz oben wieder größer
+- [x] B3 Weich schrumpfen, auch bei schnellem Scrollen
+- [x] B4 Rand im schmalen Zustand etwas dicker
+- [x] B5 Abstand zur Titelleiste kleiner, obere Abstände stimmig
+- [x] B6 Umschalter E-Mail/Kalender unten beim Runterscrollen ausblenden, beim Hochscrollen und ganz oben zeigen
+- [x] B7 Sortierung "größte zuerst": Abstand zu den Info-Boxen
+- [x] C1 Spam im 3-Punkt-Menü: roter Schild statt Warndreieck
+- [x] C2 "Abmelden" verschwindet nach Erfolg bis zur nächsten Mail des Absenders
+- [x] C3 "Abmelden" auch ohne Kopfzeile, wenn die Mail unten einen Abmelde-Link hat
+- [x] C4 Spam über missbrauchte Server/Formulare allgemein erkennen, nur wenn zuverlässig
+- [x] D1 "Mehr vom Absender" ausblenden, wenn die Suche schon auf diesen Absender gefiltert ist
+- [x] D2 Einstellung: neue Suche öffnen oder aktuelle ersetzen
+- [x] D3 Suche: offene Filterleiste schließt sich beim Scrollen weich
+- [x] E1 Buchstabenleiste überlappt Knöpfe
+- [x] E2 Leiste breiter, nicht in der Samsung-Zurück-Geste
+- [x] E3 Gewählten Buchstaben groß neben dem Finger zeigen, aktuellen Anfangsbuchstaben hervorheben
+- [x] E4 Beim Scrollen den aktuellen Buchstaben als Überschrift zeigen (wie "Heute")
+- [x] E5 Buchstabenleiste tiefer, nicht in den oberen Verlauf (27.12. 14:59)
+- [x] F1 Auswahl: Papierkorb samt Text rot
+- [x] F2 Reihenfolge der Auswahl-Knöpfe in den Einstellungen änderbar
+- [x] F3 Kalender mit grünem Verlauf wie der Posteingang, schönerer Wechsel zwischen beiden
+- [x] F4 Farbschemata (Blau, Hellgrün, Dunkelgrün, Rot ...) und eigener Farb-Designer
+- [x] F5 Verwendete Bibliotheken mit Lizenzen anzeigen
+- [x] F6 Info-Boxen je Art ein- und ausschaltbar
 
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)
 - [ ] Suche in Stufen (Betreff, Absender, Inhalt) mit zweifarbigem Ladebalken
 - [ ] Regeln: weitere Aktionen (Ordner, Archiv, Papierkorb)
 - [ ] Sync der Einstellungen über eine Datei in Google Drive ohne Cloud-Projekt
+
+## Wünsche vom 27.12. (dritte Runde, 15:01 bis 21:36)
+
+- [x] G1 Spam-Warnung als Aufzählungsliste, besser lesbar
+- [x] G2 Spam/virtuelle Ordner: Laufleiste unsortiert (S, L, A, H …)
+- [x] G3 Unverständliche Meldung "[…]" in den Meldungen erklären und lesbar machen
+- [x] G4 Gefälschte Bank-Mail über Weiterleitungs-Link wird nicht erkannt
+- [x] G5 Vorschau zeigt HTML-Codes (&#115;) statt Buchstaben
+- [x] G6 Schwarzer Balken rechts neben Ticker/Info-Boxen bei Sortierung nach Absender
+- [x] G7 Laufleiste noch zu hoch, Scrollen stottert
+- [x] G8 Anhang-Leiste: Inhalt läuft links neben dem Einklappen-Pfeil heraus
+- [x] G9 Suche springt beim Scrollen (Video)
+- [x] G10 Laufleiste ausgeklappt über den ganzen markierten Bereich, weiches Ausdehnen (21:50)
+- [x] G11 Anhang-Rahmen: runde Ecken bleiben, nichts läuft heraus (21:52)
+- [x] G12 Andere Knöpfe bleiben in derselben Zeile hinter den Anhängen (22:01)

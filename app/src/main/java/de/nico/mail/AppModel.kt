@@ -148,7 +148,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         blocklist // neu bewerten, sobald die Liste geladen ist
         if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
         val address = mail.fromAddress.lowercase()
-        val checked = Spam.check(mail, address in settings.trusted, bodies[mail.key]?.html, Blocklist::contains)
+        val checked = Spam.check(mail, address in settings.trusted, bodies[mail.key]?.html, bodies[mail.key]?.text, Blocklist::contains)
         return if (address in settings.suspects && checked.risk != Risk.DANGER) {
             Verdict(Risk.SUSPECT, listOf("Von dir als vermutlich Spam markiert") + checked.reasons)
         } else checked
@@ -160,7 +160,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Mailtexte, die gerade im Arbeitsspeicher liegen: Anzahl und Zeichen mal zwei. */
     fun loadedTexts() = bodies.size to bodies.values.sumOf { (it.text.length + (it.html?.length ?: 0)) * 2L }
 
-    fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html)
+    fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html, bodies[mail.key]?.text)
 
     private fun updateBlocklist() = viewModelScope.launch {
         if (!settings.spamCheck) return@launch
@@ -212,6 +212,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         updateBlocklist()
         viewModelScope.launch {
             // Cache im Hintergrund entschlüsseln, damit der Start nicht hängt
+            // Geöffnete Anhänge gelten nur vorübergehend
+            withContext(Dispatchers.IO) { java.io.File(getApplication<Application>().cacheDir, "attachments").deleteRecursively() }
             val cached = withContext(Dispatchers.IO) { store.cachedMails() }.filterNot { it.key in gone }
             if (mails.isEmpty()) mails = cached
             starting = false
@@ -353,6 +355,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             saveCache()
             mails.maxOfOrNull { it.date }?.let { store.notifiedUntil = maxOf(store.notifiedUntil, it) }
             prefetch()
+            keepOffline()
         }.also { job -> job.invokeOnCompletion { if (!job.isCancelled) viewModelScope.launch { loadOlder() } } }
     }
 
@@ -398,6 +401,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var offline: Job? = null
+
+    /** Holt die Texte der letzten Tage auf das Handy und wirft ältere weg. */
+    private fun keepOffline() {
+        offline?.cancel()
+        val days = settings.offlineDays
+        val cutoff = if (days == 0) Long.MAX_VALUE else System.currentTimeMillis() - days * 86_400_000L
+        val owners = accounts.map { it.email }
+        val wanted = mails.filter { it.date >= cutoff }.take(300)
+        offline = io(spinner = false) {
+            net { store.pruneBodies(cutoff, owners) }
+            for (m in wanted) {
+                if (net { store.hasBody(m) }) continue
+                // Ohne Netz hier aufhören; beim nächsten Laden geht es weiter
+                val body = runCatching { net { MailClient.body(acc(m.account), m.box, m.uid, markRead = false, background = true) } }.getOrNull() ?: break
+                net { store.saveBody(m, body) }
+            }
+        }
+    }
+
     private fun remember(key: String, body: Body) {
         bodies = (bodies - key + (key to body)).entries.toList().takeLast(30).associate { it.toPair() }
     }
@@ -430,7 +453,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         store.saveAccounts(accounts)
         mails = mails.filterNot { it.account == a.email }
         val snapshot = mails
-        io(spinner = false) { net { store.cacheMails(snapshot); MailClient.disconnect() } }
+        val owners = accounts.map { it.email }
+        offline?.cancel()
+        io(spinner = false) { net { store.cacheMails(snapshot); store.pruneBodies(0, owners); MailClient.disconnect() } }
         if (account == a.email) account = null
         if (accounts.isEmpty()) home()
     }
@@ -538,6 +563,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val moving = list.filter { it.box != to }
         if (moving.isEmpty()) return
         val keys = moving.map { it.key }.toSet()
+        io(spinner = false) { net { moving.forEach(store::forgetBody) } }
         val before = Triple(mails, boxMails, results)
         gone += keys
         held += keys
@@ -642,6 +668,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return
         }
         io {
+            // Offline gespeichert: sofort zeigen, "gelesen" wird wie gewohnt nachgezogen
+            val saved = net { store.savedBody(mail) }
+            if (saved != null) {
+                remember(mail.key, saved)
+                if (mail.unread) markRead(listOf(mail), true)
+                return@io
+            }
             val loaded = net { MailClient.body(acc(mail.account), mail.box, mail.uid) }
             remember(mail.key, loaded)
             update(setOf(mail.key)) { it.copy(unread = false) }
@@ -715,11 +748,36 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun unsubscribe(mail: Mail, header: String, oneClick: Boolean, openUrl: (String) -> Unit) = io {
         val account = acc(mail.account)
         when (val result = net { unsubscriber.run(account, header, oneClick) }) {
-            Unsubscribed.Done -> notice = "Abgemeldet"
-            Unsubscribed.MailSent -> notice = "Abmeldung per Mail geschickt"
+            Unsubscribed.Done -> { notice = "Abgemeldet"; rememberUnsubscribed(mail) }
+            Unsubscribed.MailSent -> { notice = "Abmeldung per Mail geschickt"; rememberUnsubscribed(mail) }
             is Unsubscribed.Browser -> openUrl(result.url)
             Unsubscribed.Unavailable -> fail("Diese Mail bietet keine sichere Abmeldung an")
         }
+    }
+
+    private fun rememberUnsubscribed(mail: Mail) = saveSettings(
+        settings.copy(unsubscribed = settings.unsubscribed + (mail.fromAddress.lowercase() to maxOf(mail.date, System.currentTimeMillis()))),
+    )
+
+    /** Schon abgemeldet und seither keine neue Mail von dort. */
+    fun unsubscribedFrom(mail: Mail) = mail.date <= (settings.unsubscribed[mail.fromAddress.lowercase()] ?: 0)
+
+    /** Worauf die oberste Suche gerade nach Absender filtert. */
+    /** Welche Seite unten zuletzt gewählt war, damit die Pille herübergleitet. */
+    var lastCalendar = false
+    var searchSender by mutableStateOf("")
+    /** Die offene Suche soll auf diesen Absender umschalten. */
+    var senderRequest by mutableStateOf<String?>(null)
+
+    fun filteredBy(address: String) = stack.any { it.screen is Screen.Search } && searchSender.equals(address, true)
+
+    fun moreFrom(address: String) {
+        selected = emptySet()
+        val at = stack.indexOfLast { it.screen is Screen.Search }
+        if (settings.replaceSearch && at >= 0) {
+            stack = stack.take(at + 1)
+            senderRequest = address
+        } else go(Screen.Search(address))
     }
 
     /** Absender mit nutzbarer Abmeldung; nur für diese erscheint der Knopf. */
@@ -779,7 +837,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val checkChanged = s.spamCheck != settings.spamCheck
         settings = s
         if (checkChanged) updateBlocklist()
+        val offlineChanged = s.offlineDays != store.settings().offlineDays
         store.saveSettings(s)
+        if (offlineChanged) keepOffline()
         store.configChanged = System.currentTimeMillis()
         if (notificationsChanged) NewMailWorker.schedule(getApplication(), s.notifications)
     }

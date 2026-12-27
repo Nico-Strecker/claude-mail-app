@@ -34,6 +34,21 @@ class DemoActivity : Activity() {
                     mail("casey@xvhuiuiqequyfe.site", "casey@xvhuiuiqequyfe.site", "Die Kapsel, über die alle reden", "Jetzt sichern.", 4, true),
                     mail("Modekontor", "angebote@mode.example", "Nur heute: 20 %", "Sichere dir den Rabatt.", 3, true, bulk = true),
                     mail("Netzwerk", "news@linkedin.com", "3 neue Profilbesuche", "Sieh nach, wer da war.", 30, true, bulk = true),
+                    // Genug Absender, damit die Laufleiste erscheint
+                    mail("Autohaus Demo", "info0@shop.example", "Angebot der Woche", "Schau rein.", 48, false, bulk = true),
+                    mail("Bäckerei Muster", "info1@shop.example", "Angebot der Woche", "Schau rein.", 53, false, bulk = true),
+                    mail("Cafe Beispiel", "info2@shop.example", "Angebot der Woche", "Schau rein.", 58, false, bulk = true),
+                    mail("Deko Welt", "info3@shop.example", "Angebot der Woche", "Schau rein.", 63, false, bulk = true),
+                    mail("Elektro Markt", "info4@shop.example", "Angebot der Woche", "Schau rein.", 68, false, bulk = true),
+                    mail("Fahrrad Shop", "info5@shop.example", "Angebot der Woche", "Schau rein.", 73, false, bulk = true),
+                    mail("Garten Center", "info6@shop.example", "Angebot der Woche", "Schau rein.", 78, false, bulk = true),
+                    mail("Hobby Kiste", "info7@shop.example", "Angebot der Woche", "Schau rein.", 83, false, bulk = true),
+                    mail("Immo Info", "info8@shop.example", "Angebot der Woche", "Schau rein.", 88, false, bulk = true),
+                    mail("Kino Club", "info9@shop.example", "Angebot der Woche", "Schau rein.", 93, false, bulk = true),
+                    mail("Obst Kurier", "info10@shop.example", "Angebot der Woche", "Schau rein.", 98, false, bulk = true),
+                    mail("Reise Zeit", "info11@shop.example", "Angebot der Woche", "Schau rein.", 103, false, bulk = true),
+                    mail("Sport Haus", "info12@shop.example", "Angebot der Woche", "Schau rein.", 108, false, bulk = true),
+                    mail("Zoo Verein", "info13@shop.example", "Angebot der Woche", "Schau rein.", 113, false, bulk = true),
                 ),
             )
             saveFolders(

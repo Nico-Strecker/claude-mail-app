@@ -2,6 +2,11 @@ package de.nico.mail.settings.ui
 
 import de.nico.mail.core.model.AccountLook
 import de.nico.mail.core.data.AccountImages
+import androidx.compose.material.icons.outlined.Info
+import de.nico.mail.core.model.SelectionAction
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.RadioButton
 import android.content.Intent
 import android.net.Uri
@@ -95,7 +100,7 @@ import de.nico.mail.core.storage.Store
 /** Unterseiten der Einstellungen. */
 enum class SettingsPage(val title: String) {
     FOLDERS("Virtuelle Ordner"), BLOCKED("Blockierte Absender"), LOOK("Aussehen"), MAIL("Mail-Ansicht"),
-    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Google-Sync")
+    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Google-Sync"), LICENSES("Verwendete Bibliotheken")
 }
 
 /** Eine Gruppe zusammengehöriger Zeilen mit Überschrift. */
@@ -241,11 +246,17 @@ fun SettingsScreen(model: AppModel) {
             }
             if (s.notifications) NotificationStatus()
             Divider()
+            Choice("Offline lesen (Texte, ohne Anhänge)", listOf(0, 3, 7, 14, 30), s.offlineDays, { if (it == 0) "Aus" else "$it Tage" }) {
+                model.saveSettings(s.copy(offlineDays = it))
+            }
+            Divider()
             Entry(Icons.Outlined.Draw, "Signatur", s.footer.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: "Keine", { open(SettingsPage.SIGNATURE) })
             Divider()
             Entry(Icons.Outlined.Lock, "Privatsphäre", "Spam-Prüfung und Absender-Logos", { open(SettingsPage.PRIVACY) })
             Divider()
             Entry(Icons.Outlined.Sync, "Google-Sync", if (model.syncEnabled) "An" else "Aus", { open(SettingsPage.SYNC) })
+            Divider()
+            Entry(Icons.Outlined.Info, "Verwendete Bibliotheken", "Lizenzen und Quellen", { open(SettingsPage.LICENSES) })
         }
     }
 
@@ -308,18 +319,42 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
                     Entry(null, address) { TextButton({ save(s.copy(blocked = s.blocked - address)) }) { Text("Freigeben") } }
                 }
             }
+            SettingsPage.LICENSES -> Licenses()
             SettingsPage.LOOK -> Group("") {
+                AccentPicker(s.accent) { save(s.copy(accent = it)) }
                 Toggle("Mails dunkel anzeigen", "Lässt sich in jeder Mail umschalten", s.darkMails) { save(s.copy(darkMails = it)) }
                 val contacts = rememberContactPhotos(model)
                 Toggle("Kontaktfotos", "Bild aus deinen Kontakten, bleibt auf dem Handy", s.contactPhotos, set = contacts)
                 Toggle("Punkt bei ungelesen", "Vor Uhrzeit oder Datum", s.unreadDot) { save(s.copy(unreadDot = it)) }
             }
             SettingsPage.MAIL -> {
+                Group("MEHR VOM ABSENDER") {
+                    Toggle("Aktuelle Suche ersetzen", "Sonst öffnet sich jedes Mal eine neue", s.replaceSearch) { save(s.copy(replaceSearch = it)) }
+                }
+                Group("KNÖPFE BEI AUSGEWÄHLTEN MAILS") {
+                    val order = SelectionAction.ordered(s.selectionOrder)
+                    order.forEachIndexed { i, action ->
+                        fun move(to: Int) = save(s.copy(selectionOrder = order.map { it.name }.toMutableList().apply { add(to, removeAt(i)) }))
+                        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(action.label, Modifier.weight(1f), fontSize = 15.sp)
+                            IconButton({ move(i - 1) }, enabled = i > 0) { Icon(Icons.Outlined.KeyboardArrowUp, "${action.label} nach vorne") }
+                            IconButton({ move(i + 1) }, enabled = i < order.lastIndex) { Icon(Icons.Outlined.KeyboardArrowDown, "${action.label} nach hinten") }
+                        }
+                    }
+                }
                 Group("NEBEN DEM ABSENDER") {
                     listOf("trust" to "Vertrauen", "dark" to "Hell / Dunkel", "images" to "Bilder laden").forEach { (key, label) ->
                         val beside = key !in s.inMenu
                         Toggle(label, if (beside) "Als Knopf sichtbar" else "Nur im ⋮-Menü", beside) { on ->
                             save(s.copy(inMenu = if (on) s.inMenu - key else s.inMenu + key))
+                        }
+                    }
+                }
+                Group("HINWEISBOXEN IM POSTEINGANG") {
+                    listOf("code" to "Codes", "paket" to "Pakete", "termin" to "Termine", "rechnung" to "Rechnungen").forEach { (kind, label) ->
+                        val on = kind !in s.offInfos
+                        Toggle(label, if (on) "Wird angezeigt" else "Ausgeblendet", on) { show ->
+                            save(s.copy(offInfos = if (show) s.offInfos - kind else s.offInfos + kind))
                         }
                     }
                 }

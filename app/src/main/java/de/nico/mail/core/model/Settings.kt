@@ -8,6 +8,16 @@ import de.nico.mail.core.domain.Spam
 enum class SwipeAction(val label: String) { READ("Gelesen"), TRASH("Papierkorb"), ARCHIVE("Archiv"), FOLDER("In Ordner") }
 
 /** Wie ein Konto mit eigenem Bild aussieht. */
+enum class SelectionAction(val label: String) {
+    MORE("Mehr vom Absender"), READ("Gelesen"), FOLDER("Ordner"), ARCHIVE("Archiv"), DELETE("Löschen");
+
+    companion object {
+        /** Gespeicherte Reihenfolge; Neues oder Unbekanntes darf keinen Knopf verschlucken. */
+        fun ordered(names: List<String>): List<SelectionAction> =
+            (names.mapNotNull { n -> entries.firstOrNull { it.name == n } } + entries).distinct()
+    }
+}
+
 enum class AccountLook(val label: String) {
     LOGO_BIG("Logo groß, mein Bild klein"), PICTURE_BIG("Mein Bild groß, Logo klein"),
     PICTURE("Nur mein Bild"), LOGO("Nur Logo des Anbieters")
@@ -21,6 +31,18 @@ data class Settings(
     val footer: String = "",
     val currentFirst: Boolean = true,
     val logos: Boolean = true,
+    /** "Mehr vom Absender" ersetzt eine offene Suche, statt eine weitere zu öffnen. */
+    val replaceSearch: Boolean = true,
+    /** Reihenfolge der Knöpfe bei ausgewählten Mails. */
+    val selectionOrder: List<String> = SelectionAction.entries.map { it.name },
+    /** Abgemeldet bei Absender -> wann; bis zur nächsten Mail fehlt der Knopf. */
+    val unsubscribed: Map<String, Long> = emptyMap(),
+    /** Akzentfarbe als ARGB. */
+    val accent: Long = 0xFF94B872L,
+    /** Ausgeschaltete Arten von Hinweisboxen (code, paket, termin, rechnung). */
+    val offInfos: Set<String> = emptySet(),
+    /** So viele Tage zurück liegen Mailtexte verschlüsselt auf dem Handy; 0 = aus. */
+    val offlineDays: Int = 7,
     /** Darstellung je Konto, wenn ein eigenes Bild gewählt ist (Adresse -> AccountLook). */
     val accountLooks: Map<String, String> = emptyMap(),
     val spamCheck: Boolean = true,

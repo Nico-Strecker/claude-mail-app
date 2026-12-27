@@ -31,6 +31,8 @@ object Letters {
         keys.filter { prefix.isEmpty() || bucket(it.getOrNull(0)) == prefix[0] }
             .map { bucket(it.getOrNull(prefix.length)) }.distinct()
 
+    fun initial(name: String): Char = bucket(key(name).getOrNull(0))
+
     /** Erste Stelle in der sortierten Liste mit diesen Anfangsbuchstaben. */
     fun find(keys: List<String>, first: Char, second: Char?): Int =
         keys.indexOfFirst { bucket(it.getOrNull(0)) == first && (second == null || bucket(it.getOrNull(1)) == second) }

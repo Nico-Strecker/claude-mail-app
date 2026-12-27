@@ -1,6 +1,8 @@
 package de.nico.mail.core.storage
 
 import de.nico.mail.core.domain.Recipients
+import de.nico.mail.core.model.Body
+import de.nico.mail.core.model.Attachment
 import android.content.Context
 import android.util.Base64
 import org.json.JSONArray
@@ -118,6 +120,59 @@ class Store(private val context: Context) {
         val raw = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
         prefs.edit().putString("cacheKey", Vault.encrypt(Base64.encodeToString(raw, Base64.NO_WRAP))).commit()
         return javax.crypto.spec.SecretKeySpec(raw, "AES")
+    }
+
+    // Mailtexte zum Offline-Lesen: je Mail eine Datei, verschlüsselt wie der Index. Der Name beginnt
+    // mit dem Datum, damit Abgelaufenes ohne Entschlüsseln gelöscht werden kann.
+    private val textDir get() = File(context.filesDir, "texte").apply { mkdirs() }
+
+    private fun short(text: String) = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+
+    private fun textFile(m: Mail) = File(textDir, "${m.date}_${short(m.account)}_${short(m.key)}")
+
+    fun hasBody(m: Mail) = textFile(m).exists()
+
+    fun saveBody(m: Mail, b: Body) {
+        // Riesige Mails (eingebettete Bilder) bleiben nur auf dem Server
+        if (b.text.length + (b.html?.length ?: 0) > 2_000_000) return
+        val json = JSONObject().put("text", b.text).put("html", b.html).put("unsubscribe", b.unsubscribe)
+            .put("oneClick", b.oneClick).put("to", b.to)
+            .put("files", JSONArray(b.attachments.map { JSONObject().put("i", it.index).put("name", it.name).put("type", it.type).put("size", it.size) }))
+        runCatching {
+            val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, dataKey()) }
+            val temp = File(textDir, "neu.tmp")
+            synchronized(Store::class.java) {
+                temp.outputStream().use { it.write(c.iv); it.write(c.doFinal(json.toString().toByteArray())) }
+                temp.renameTo(textFile(m))
+            }
+        }
+    }
+
+    fun savedBody(m: Mail): Body? = runCatching {
+        val raw = textFile(m).readBytes()
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, dataKey(), GCMParameterSpec(128, raw, 0, 12))
+        val o = JSONObject(String(c.doFinal(raw, 12, raw.size - 12)))
+        fun optional(name: String) = if (o.has(name)) o.getString(name) else null
+        Body(
+            o.getString("text"), optional("html"),
+            o.getJSONArray("files").objects().map { Attachment(it.getInt("i"), it.getString("name"), it.getString("type"), it.getInt("size")) },
+            optional("unsubscribe"), o.getBoolean("oneClick"), o.getString("to"),
+        )
+    }.getOrNull()
+
+    fun forgetBody(m: Mail) {
+        textFile(m).delete()
+    }
+
+    /** Löscht Texte, die älter als [cutoff] sind oder zu keinem Konto in [accounts] gehören. */
+    fun pruneBodies(cutoff: Long, accounts: List<String>) {
+        val own = accounts.map(::short).toSet()
+        textDir.listFiles()?.forEach { f ->
+            val parts = f.name.split('_')
+            if (parts.size != 3 || (parts[0].toLongOrNull() ?: 0) < cutoff || parts[1] !in own) f.delete()
+        }
     }
 
     private fun readCache(): String {

@@ -4,6 +4,9 @@ import androidx.compose.ui.unit.TextUnit
 import de.nico.mail.core.designsystem.Black
 import de.nico.mail.core.model.AccountLook
 import de.nico.mail.core.domain.accountTag
+import androidx.compose.ui.graphics.lerp
+import de.nico.mail.core.designsystem.tint
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.text.TextStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -99,9 +102,9 @@ fun Header(title: String, back: () -> Unit, actions: @Composable () -> Unit = {}
     }
 
 /** Verlauf für Rahmen und Flächen der hervorgehobenen Pillen. */
-val PillBorder = Brush.linearGradient(listOf(Color(0x6694B872), Color(0x223C4A2E), Color(0x446E9C8C)))
+val PillBorder: Brush get() = Brush.linearGradient(listOf(Green.copy(alpha = 0.4f), tint(0.4f).copy(alpha = 0.13f), Green.copy(alpha = 0.27f)))
 
-val PillFill = Brush.linearGradient(listOf(Color(0xFF1B2413), Color(0xFF0E120C)))
+val PillFill: Brush get() = Brush.linearGradient(listOf(tint(0.18f), tint(0.09f)))
 
 @Composable
 fun GradientPill(modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) =
@@ -133,7 +136,7 @@ fun rememberContactPhotos(model: AppModel): (Boolean) -> Unit {
 
 /** Dünner Balken mit wanderndem Licht; überall derselbe statt eines Kreises. */
 @Composable
-fun LoadingBar(modifier: Modifier = Modifier, color: Color = Color(0xFFB9DC9A), base: Color = GreenDark) {
+fun LoadingBar(modifier: Modifier = Modifier, color: Color = lerp(Green, White, 0.3f), base: Color = GreenDark) {
     val x by rememberInfiniteTransition(label = "laden").animateFloat(
         -0.4f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing)), label = "licht",
     )
@@ -194,8 +197,11 @@ fun AccountImage(model: AppModel, email: String, size: Int) {
 
 /** Knopf mit Icon und klarem Rand. */
 @Composable
-fun ActionButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
-    OutlinedButton(onClick, modifier.heightIn(min = 44.dp), enabled = enabled, shape = RoundedCornerShape(12.dp)) {
+fun ActionButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color? = null, onClick: () -> Unit) =
+    OutlinedButton(
+        onClick, modifier.heightIn(min = 44.dp), enabled = enabled, shape = RoundedCornerShape(12.dp),
+        colors = if (tint == null) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.outlinedButtonColors(contentColor = tint),
+    ) {
         Icon(icon, null, Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(label, maxLines = 1)
@@ -209,19 +215,21 @@ fun ActionRow(content: @Composable () -> Unit) = Row(
 
 /** Umschalter, dessen Markierung weich zur Auswahl gleitet. */
 @Composable
-fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, compact: Boolean = false, pick: (Int) -> Unit) =
-    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(if (compact) 2.dp else 4.dp)) {
-        val height by animateDpAsState(if (compact) 28.dp else 42.dp, label = "height")
+fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, shrink: () -> Float = { 0f }, pick: (Int) -> Unit) =
+    BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Panel).border(1.5.dp, tint(0.36f), CircleShape).padding(4.dp - 1.dp * shrink())) {
+        // Folgt dem Finger Stück für Stück, ohne eigene Animation
+        val small = shrink()
+        val height = 42.dp - 12.dp * small
         val width = maxWidth / options.size
         val x by animateDpAsState(width * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "pill")
-        Area(Modifier.offset(x = x).width(width).height(height).clip(RoundedCornerShape(21.dp)).background(GreenDark))
+        Area(Modifier.offset(x = x).width(width).height(height).clip(CircleShape).background(GreenDark))
         Row {
             options.forEachIndexed { i, label ->
                 val color by animateColorAsState(if (selected == i) Green else Grey, label = "text")
                 Area(
-                    Modifier.weight(1f).height(height).clip(RoundedCornerShape(21.dp)).clickable { pick(i) },
+                    Modifier.weight(1f).height(height).clip(CircleShape).clickable { pick(i) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = if (compact) 13.sp else TextUnit.Unspecified, maxLines = 1) }
+                ) { Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = (16f - 3f * small).sp, maxLines = 1) }
             }
         }
     }

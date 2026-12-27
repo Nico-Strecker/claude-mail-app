@@ -101,7 +101,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         NewMailWorker.appOpen = true
         NewMailWorker.schedule(this, model.settings.notifications)
-        setContent { MailTheme { App(model) } }
+        setContent {
+            val accent = model.settings.accent
+            androidx.compose.runtime.SideEffect { de.nico.mail.core.designsystem.Accent = androidx.compose.ui.graphics.Color(accent) }
+            MailTheme { App(model) }
+        }
     }
 
     override fun onStop() {
@@ -175,6 +179,13 @@ private fun Navigation(model: AppModel) {
     AnimatedContent(
         model.stack.last(),
         transitionSpec = {
+            // E-Mail und Kalender sind zwei Seiten nebeneinander: sanft überblenden statt schieben
+            val tabs = setOf(Screen.Inbox, Screen.Calendar)
+            if (initialState.screen in tabs && targetState.screen in tabs) {
+                val dir = if (targetState.screen == Screen.Calendar) 1 else -1
+                return@AnimatedContent (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { dir * it / 9 } + fadeIn(tween(240, delayMillis = 40))) togetherWith
+                    (slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { -dir * it / 9 } + fadeOut(tween(140)))
+            }
             val forward = targetState.id > initialState.id
             val dir = if (forward) 1 else -1
             ((slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { dir * it / if (forward) 1 else 4 } + fadeIn(tween(220))) togetherWith

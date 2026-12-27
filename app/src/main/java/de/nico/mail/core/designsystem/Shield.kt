@@ -59,7 +59,12 @@ fun VerdictBanner(verdict: Verdict, trust: () -> Unit, spam: () -> Unit) {
         Shield(verdict.risk, Modifier.size(28.dp))
         Column(Modifier.padding(start = 10.dp)) {
             Text(if (danger) "Achtung, gefährlich" else "Vermutlich Spam", color = color, fontWeight = FontWeight.Bold)
-            verdict.reasons.forEach { Text(it, fontSize = 13.sp) }
+            verdict.reasons.forEach {
+                Row(Modifier.padding(top = 6.dp)) {
+                    Text("•", Modifier.padding(end = 8.dp), color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(it, fontSize = 14.sp, lineHeight = 19.sp)
+                }
+            }
             if (danger) Text("Links und Bilder sind gesperrt.", fontSize = 13.sp, color = Grey)
             // Bündig mit dem Text darüber, beide Antworten nebeneinander
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

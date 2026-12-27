@@ -31,8 +31,43 @@ object Spam {
     /** Zeigt ein Link, Bild oder Zählpixel direkt auf eine IP-Adresse statt auf eine Domain? */
     fun linksToBareIp(html: String) = bareIp.containsMatchIn(html.take(300_000))
 
+    private val bingRedirect = Regex("(?i)href\\s*=\\s*[\"']https?://(www\\.)?bing\\.com/ck/a\\?")
+    private val googleRedirect = Regex("(?i)href\\s*=\\s*[\"']https?://(www\\.)?google\\.[a-z.]{2,6}/(url\\?|amp/s/)")
+
+    /** Punkte für Links, deren wahres Ziel hinter einer Suchmaschine versteckt ist; 0 = keiner. */
+    fun redirect(html: String, sender: String): Int {
+        val head = html.take(300_000)
+        val domain = sender.substringAfter('@').lowercase()
+        fun from(name: String) = domain.split('.').dropLast(1).lastOrNull() == name
+        return when {
+            !from("bing") && !from("microsoft") && bingRedirect.containsMatchIn(head) -> 3
+            !from("google") && googleRedirect.containsMatchIn(head) -> 2
+            else -> 0
+        }
+    }
+
+    private val hidden = Regex("(?is)<(style|script|head|title)\\b.*?</\\1>|<!--.*?-->")
+    private val tag = Regex("<[^>]+>")
+    private val word = Regex("\\p{L}{4,}")
+    private val linkedImage = Regex("(?i)<a\\b[^>]*>\\s*(?:<(?!a\\b|/)[^>]*>\\s*)*<img\\b")
+    private val image = Regex("(?i)<img\\b")
+
+    /**
+     * Tarnmail über einen missbrauchten, an sich echten Server: angezeigt wird praktisch nur ein verlinktes Bild,
+     * der unsichtbare Textteil ist beliebiger Fülltext. Absichtlich eng: kein Link im Textteil, keine gemeinsamen Wörter.
+     */
+    fun decoy(text: String, html: String): Boolean {
+        if (text.contains("http", ignoreCase = true) || html.length > 300_000) return false
+        fun words(s: String) = word.findAll(s).map { it.value.lowercase() }.toSet()
+        val plain = words(text)
+        if (plain.size < 20) return false
+        val shown = words(html.replace(hidden, " ").replace(tag, " ").replace(Regex("&[#a-zA-Z0-9]+;"), " "))
+        if (plain.count { it in shown } * 20 >= plain.size) return false
+        return shown.size <= 30 && image.findAll(html).count() <= 2 && linkedImage.containsMatchIn(html)
+    }
+
     /** Die Punkte-Prüfungen einzeln, damit man nachsehen kann, was angeschlagen hat. [html] erst nach dem Laden. */
-    fun signals(m: Mail, html: String? = null): List<Step> {
+    fun signals(m: Mail, html: String? = null, text: String? = null): List<Step> {
         val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
         return listOf(
             Step("Dein Anbieter hält die Mail für Spam", m.serverSpam, 3),
@@ -41,19 +76,23 @@ object Spam {
             Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2),
             Step("Absender nicht nachweisbar (kein SPF, kein DMARC, keine gültige Signatur)", m.unverified, 2),
             Step("Die digitale Signatur (DKIM) ist kaputt", m.brokenSignature, 1),
+            (html?.let { redirect(it, m.fromAddress) } ?: 0).let {
+                Step("Ein Link versteckt sein Ziel hinter der Weiterleitung einer Suchmaschine", it > 0, it)
+            },
+            Step("Nur ein verlinktes Bild, dazu ein unsichtbarer Fülltext ohne Bezug", html != null && text != null && decoy(text, html), 3),
             Step("Ein Link oder Zählpixel zeigt auf eine nackte IP-Adresse", html != null && linksToBareIp(html), 2),
         )
     }
 
     const val LIMIT = 3
 
-    fun check(m: Mail, trusted: Boolean, html: String? = null, listed: (String) -> Boolean): Verdict {
+    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, listed: (String) -> Boolean): Verdict {
         val forged = "Der Absender ist vermutlich gefälscht (DMARC-Prüfung fehlgeschlagen)"
         if (m.dmarcFail) return Verdict(Risk.DANGER, listOf(forged))
         if (trusted) return Verdict(Risk.NONE)
         if (candidates(m.fromAddress).any(listed)) return Verdict(Risk.DANGER, listOf("Die Absender-Domain steht auf einer Phishing-Liste"))
 
-        val hits = signals(m, html).filter { it.hit }
+        val hits = signals(m, html, text).filter { it.hit }
         var score = hits.sumOf { it.points }
         val reasons = hits.map { it.title }.toMutableList()
         if (m.from.equals(m.fromAddress, true) && score > 0) {
