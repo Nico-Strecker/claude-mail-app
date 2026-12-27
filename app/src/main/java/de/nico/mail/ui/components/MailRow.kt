@@ -1,5 +1,7 @@
 package de.nico.mail.ui.components
 
+import de.nico.mail.email.domain.Letters
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -312,13 +314,9 @@ private fun AttachmentPills(names: List<String>, open: (String) -> Unit) =
  * Zeichnen, dadurch hinkt nichts hinterher und nichts wird neu zusammengesetzt.
  */
 @Composable
-private fun Modifier.dateFade(state: LazyListState, mails: List<Mail>, dated: Boolean): Modifier {
+private fun Modifier.dateFade(state: LazyListState, labels: Map<String, String>, grouped: Boolean): Modifier {
     val measurer = rememberTextMeasurer()
     val style = LocalTextStyle.current.merge(TextStyle(color = Grey, fontSize = 13.sp, fontWeight = FontWeight.Bold))
-    val labels = remember(mails, dated) {
-        val now = System.currentTimeMillis()
-        if (dated) mails.associate { it.key to When.group(it.date, now) } else emptyMap()
-    }
     return clipToBounds().drawWithContent {
         drawContent()
         val height = 56.dp.toPx()
@@ -330,16 +328,16 @@ private fun Modifier.dateFade(state: LazyListState, mails: List<Mail>, dated: Bo
                 size = androidx.compose.ui.geometry.Size(size.width, height), alpha = strength,
             )
         }
-        if (!dated) return@drawWithContent
+        if (!grouped) return@drawWithContent
         val items = state.layoutInfo.visibleItemsInfo
         val headings = items.filter { (it.key as? String)?.startsWith("group-") == true }
         val rest = 12.dp.toPx()
         fun label(text: String, y: Float, alpha: Float) =
             drawText(measurer.measure(text, style), topLeft = Offset(24.dp.toPx(), y), alpha = alpha)
-        headings.filter { it.offset > 0 }.forEach { label((it.key as String).removePrefix("group-"), it.offset + rest, 1f) }
+        headings.filter { it.offset > 0 }.forEach { label((it.key as String).removePrefix("group-").substringBefore('\u0000'), it.offset + rest, 1f) }
         // Stehendes Datum: die zuletzt oben angekommene Überschrift, sonst die der obersten Mail
         val arrived = headings.lastOrNull { it.offset <= 0 }
-        val pinned = if (arrived != null) (arrived.key as String).removePrefix("group-")
+        val pinned = if (arrived != null) (arrived.key as String).removePrefix("group-").substringBefore('\u0000')
             else labels[items.firstOrNull { it.offset + it.size > 0 }?.key]
         if (pinned != null) {
             val next = headings.firstOrNull { it.offset > 0 }
@@ -369,8 +367,20 @@ fun MailList(
     pin: String? = null,
     /** Karten lösen sich oben weich auf, statt an einer Kante abzuschneiden. */
     topFade: Boolean = false,
+    /** Meldet, ob die Liste von ganz oben weggerollt ist. */
+    collapsed: ((Boolean) -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
+    if (collapsed != null) {
+        val report by rememberUpdatedState(collapsed)
+        val limit = with(LocalDensity.current) { 24.dp.roundToPx() }
+        LaunchedEffect(state) {
+            // Der Abstand dazwischen verhindert Hin- und Herspringen bei kurzen Listen
+            snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }.collect { (index, offset) ->
+                if (index == 0 && offset == 0) report(false) else if (index > 0 || offset > limit) report(true)
+            }
+        }
+    }
     var lastTop by rememberSaveable { mutableIntStateOf(top) }
     LaunchedEffect(top) {
         if (top != lastTop) {
@@ -462,23 +472,33 @@ fun MailList(
     }
     val indexed = model.sort == SortMode.SENDER && mails.size > 12
     val scope = rememberCoroutineScope()
+    val bySender = model.sort == SortMode.SENDER
+    val dated = model.sort == SortMode.NEWEST || model.sort == SortMode.OLDEST
+    val now = System.currentTimeMillis()
+    // Überschrift je Mail: Datum oder Anfangsbuchstabe; bei "Größte zuerst" keine
+    val groups = remember(mails, model.sort) {
+        mails.map { if (dated) When.group(it.date, now) else if (bySender) Letters.initial(it.from).toString() else "" }
+    }
     Box {
     // Liegt hinter der Liste: auch in Ruhe keine Kante unter dem Kopf
     if (topFade) Box(Modifier.fillMaxWidth().height(48.dp).background(Brush.verticalGradient(listOf(HeaderEnd, Color.Transparent))))
-    val dated = model.sort == SortMode.NEWEST || model.sort == SortMode.OLDEST
-    val fade = if (topFade) Modifier.dateFade(state, mails, dated) else Modifier
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(fade).then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = if (indexed) 18.dp else 0.dp, bottom = 90.dp)) {
+    val labels = remember(mails, groups) { mails.indices.associate { mails[it].key to groups[it] } }
+    // Die Suche nach Absender bekommt den stehenden Buchstaben auch ohne weichen Rand
+    val heading = topFade || bySender
+    val fade = if (heading) Modifier.dateFade(state, labels, dated || bySender) else Modifier
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(fade).then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = if (indexed) 34.dp else 0.dp, bottom = 90.dp)) {
         // Mindesthöhe: ein leeres erstes Element bringt die Scrollposition durcheinander
-        if (header != null) item(key = "header", contentType = "header") { Box(Modifier.heightIn(min = 1.dp)) { header() } }
-        val now = System.currentTimeMillis()
+        // Ohne Überschriften braucht die erste Mail selbst Abstand zu den Hinweisen
+        if (header != null) item(key = "header", contentType = "header") {
+            Box(Modifier.padding(bottom = if (dated || bySender) 0.dp else 10.dp).heightIn(min = 1.dp)) { header() }
+        }
         var last = ""
-        mails.forEach { mail ->
-            val group = When.group(mail.date, now)
-            // Datums-Überschriften nur, wenn auch nach Datum sortiert ist
-            if (group != last && (model.sort == SortMode.NEWEST || model.sort == SortMode.OLDEST)) {
-                last = group
-                val label = group
-                item(key = "group-$label", contentType = "group") { GroupHeading(label, drawn = topFade) }
+        mails.forEachIndexed { i, mail ->
+            val label = groups[i]
+            if (label != last) {
+                last = label
+                // Mit Stelle im Schlüssel: "#" kann vor und hinter den Buchstaben vorkommen
+                item(key = "group-$label\u0000$i", contentType = "group") { GroupHeading(label, drawn = heading) }
             }
             item(key = mail.key, contentType = "mail") { MailRow(model, mail, swipeable, scrolling = { state.isScrollInProgress }) }
         }
@@ -488,8 +508,18 @@ fun MailList(
             Text("Lade ältere Mails …", Modifier.padding(24.dp), color = Grey)
         }
     }
-    if (indexed) LetterBar(mails, Modifier.matchParentSize()) { position ->
-        scope.launch { state.scrollToItem(position + if (header != null) 1 else 0) }
+    if (indexed) LetterBar(
+        mails, Modifier.matchParentSize(),
+        // Die Leiste beginnt unter Ticker und Hinweisen, damit sie dort keine Knöpfe verdeckt
+        from = { state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "header" }?.let { it.offset + it.size } ?: 0 },
+        here = { state.layoutInfo.visibleItemsInfo.firstOrNull { it.contentType == "mail" && it.offset + it.size > 0 }?.let { labels[it.key]?.firstOrNull() } },
+    ) { position ->
+        // Vor der Mail liegen der Kopf und die Überschriften; steht sie ganz vorne, springt die Überschrift mit
+        var headings = 0
+        for (i in 0..position) if (i == 0 || groups[i] != groups[i - 1]) headings++
+        val first = position == 0 || groups[position] != groups[position - 1]
+        val index = (if (header != null) 1 else 0) + position + headings - if (first) 1 else 0
+        scope.launch { state.scrollToItem(index) }
     }
     }
 }

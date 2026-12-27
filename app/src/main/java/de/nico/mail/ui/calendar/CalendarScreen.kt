@@ -1,5 +1,10 @@
 package de.nico.mail.ui.calendar
 
+import de.nico.mail.ui.HeaderEnd
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import android.Manifest
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,7 +66,11 @@ fun CalendarScreen(model: AppModel) {
             events = withContext(Dispatchers.IO) { runCatching { Calendars.upcoming(context) }.getOrDefault(emptyList()) }
         }
     }
-    Column(Modifier.fillMaxSize()) {
+    // Derselbe grüne Verlauf wie im Posteingang
+    Column(Modifier.fillMaxSize().drawBehind {
+        val end = 190.dp.toPx()
+        drawRect(Brush.verticalGradient(0f to Color(0xFF17200F), 0.55f to HeaderEnd, 1f to Color.Transparent, endY = end), size = Size(size.width, end))
+    }) {
         Header("Kalender", { model.home() })
         if (!allowed) {
             Column(Modifier.weight(1f).padding(16.dp)) {

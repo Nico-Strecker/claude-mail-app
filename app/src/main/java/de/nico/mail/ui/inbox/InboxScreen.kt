@@ -1,9 +1,9 @@
 package de.nico.mail.ui.inbox
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import de.nico.mail.settings.domain.SelectionAction
-import androidx.compose.animation.core.animate
-import kotlinx.coroutines.Job
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.material.icons.outlined.PersonSearch
@@ -199,8 +199,10 @@ fun SelectionBar(model: AppModel, list: List<Mail>, more: Boolean = false, load:
 private fun InfoBar(model: AppModel, mails: List<Mail>) {
     val context = LocalContext.current
     val hidden = model.settings.hiddenInfos
-    val infos = remember(mails, hidden) {
+    val off = model.settings.offInfos
+    val infos = remember(mails, hidden, off) {
         Detect.infos(mails.filter { (it.relevant || it.category == "Updates") && model.verdict(it).risk == Risk.NONE }, System.currentTimeMillis(), hidden)
+            .filter { it.kind !in off }
     }
     var explain by remember { mutableStateOf<Info?>(null) }
     explain?.let { info ->
@@ -240,15 +242,22 @@ private fun InfoBar(model: AppModel, mails: List<Mail>) {
 }
 
 @Composable
-fun BottomBar(model: AppModel, calendar: Boolean, again: () -> Unit = {}) =
-    Segmented(listOf("✉  E-Mail", "▦  Kalender"), if (calendar) 1 else 0, Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+fun BottomBar(model: AppModel, calendar: Boolean, again: () -> Unit = {}) {
+    // Die Pille startet auf der Seite, von der man kommt, und gleitet herüber
+    var shown by remember { mutableStateOf(model.lastCalendar) }
+    LaunchedEffect(calendar) {
+        shown = calendar
+        model.lastCalendar = calendar
+    }
+    Segmented(listOf("✉  E-Mail", "▦  Kalender"), if (shown) 1 else 0, Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
         if (it == 1 && !calendar) model.go(Screen.Calendar)
         if (it == 0) if (calendar) model.home() else again()
     }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) -> Unit, ticker: @Composable () -> Unit) {
+private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) -> Unit, collapsed: (Boolean) -> Unit, ticker: @Composable () -> Unit) {
     val tab = model.tab(other)
     val sort = model.sort
     val visible = remember(tab, model.folders, model.category, model.onlyFiles, model.onlyUnread, sort) {
@@ -257,7 +266,7 @@ private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) 
     Column(Modifier.fillMaxSize()) {
         PullBar(model.busy, { model.refresh() }, onPull = onPull) {
             // Ticker und Hinweise gehören zur Liste und rollen mit weg
-            MailList(model, visible, onEnd = model::loadOlder, top = top, topFade = true, header = {
+            MailList(model, visible, onEnd = model::loadOlder, top = top, topFade = true, collapsed = collapsed, header = {
                 Column(Modifier.padding(top = 8.dp)) {
                     ticker()
                     // Die Filter stehen unter der Ordner-Leiste
@@ -300,7 +309,7 @@ private fun PullLine(fraction: Float) {
 /** Fester Platz unter der Überschrift für Laden und Herunterziehen. */
 @Composable
 private fun StatusLine(loading: Boolean, pull: () -> Float) =
-    Box(Modifier.fillMaxWidth().height(7.dp)) { if (loading) LoadingBar() else PullLine(pull()) }
+    Box(Modifier.fillMaxWidth().height(5.dp)) { if (loading) LoadingBar() else PullLine(pull()) }
 
 @Composable
 fun InboxScreen(model: AppModel) {
@@ -319,30 +328,20 @@ fun InboxScreen(model: AppModel) {
     var stripBottom by remember { mutableFloatStateOf(0f) }
     var screenTop by remember { mutableFloatStateOf(0f) }
     var listTop by remember { mutableFloatStateOf(0f) }
-    // Beim Hochwischen wird Relevant/Sonstige schmaler, beim Zurückwischen wieder groß
-    var shrink by remember { mutableFloatStateOf(0f) }
-    val range = with(LocalDensity.current) { 80.dp.toPx() }
+    // Relevant/Sonstige ist nur ganz oben groß; der Wechsel läuft immer in Ruhe, egal wie schnell gewischt wird
+    var small by remember { mutableStateOf(false) }
+    val shrink = animateFloatAsState(if (small) 1f else 0f, tween(280, easing = FastOutSlowInEasing), label = "shrink")
+    // Der Umschalter unten geht beim Runterlesen weg und kommt beim Zurückwischen wieder
+    var down by remember { mutableStateOf(false) }
+    val hideBar = down && small
+    val fabBottom by animateDpAsState(if (hideBar) 20.dp else 80.dp, label = "fab")
     val scope = rememberCoroutineScope()
-    var settling by remember { mutableStateOf<Job?>(null) }
-    fun settle(to: Float) {
-        settling?.cancel()
-        settling = scope.launch { animate(shrink, to) { value, _ -> shrink = value } }
-    }
     val closeOnScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 tickerOpen = false
-                if (available.y != 0f) {
-                    settling?.cancel()
-                    shrink = (shrink - available.y / range).coerceIn(0f, 1f)
-                }
+                if (available.y < -4f) down = true else if (available.y > 4f) down = false
                 return Offset.Zero
-            }
-
-            // Nie auf halber Strecke stehen bleiben
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (shrink > 0f && shrink < 1f) settle(if (shrink > 0.5f) 1f else 0f)
-                return Velocity.Zero
             }
         }
     }
@@ -374,7 +373,7 @@ fun InboxScreen(model: AppModel) {
                         SelectionBar(model, model.inbox(other), model.hasOlder, model::loadOlder)
                     } else {
                         // Knöpfe bündig mit den Mail-Karten
-                        Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             val chosen = model.account
                             RoundButton({ scope.launch { drawer.open() } }) {
                                 if (chosen == null) Icon(Icons.Outlined.Home, "Konten öffnen", tint = Green)
@@ -416,8 +415,7 @@ fun InboxScreen(model: AppModel) {
                 StatusLine(model.busy || model.loadingOlder) { pull }
                 Box(Modifier.weight(1f).onGloballyPositioned { areaTop = it.boundsInRoot().top }) {
                     Column(Modifier.fillMaxSize().nestedScroll(closeOnScroll)) {
-                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 1.dp), { shrink }) {
-                            settle(0f)
+                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp), { shrink.value }) {
                             if (other == (it == 1)) { if (other) topOther++ else topRelevant++ }
                             other = it == 1
                             tickerOpen = false
@@ -434,7 +432,7 @@ fun InboxScreen(model: AppModel) {
                             label = "tab",
                         ) { shown ->
                             tabs.SaveableStateProvider(shown) {
-                                InboxTab(model, shown, if (shown) topOther else topRelevant, { if (shown == other) pull = it }) {
+                                InboxTab(model, shown, if (shown) topOther else topRelevant, { if (shown == other) pull = it }, { if (shown == other) small = it }) {
                                     Box(Modifier.onGloballyPositioned { if (shown == other) stripBottom = it.boundsInRoot().bottom }) {
                                         TickerStrip(model, counts, today, tickerOpen, { tickerOpen = !tickerOpen }) { folder, event -> currentTick = folder; currentEvent = event }
                                     }
@@ -451,11 +449,20 @@ fun InboxScreen(model: AppModel) {
                         Modifier.offset { IntOffset(0, (stripBottom - areaTop + 4.dp.toPx()).roundToInt()) }.zIndex(2f),
                     ) { TickerList(model, counts, today, currentTick, currentEvent) }
                 }
-                BottomBar(model, false) { if (other) topOther++ else topRelevant++ }
+                AnimatedVisibility(
+                    !hideBar,
+                    enter = expandVertically(tween(240), Alignment.Top) + fadeIn(tween(240)),
+                    exit = shrinkVertically(tween(240), Alignment.Top) + fadeOut(tween(180)),
+                ) {
+                    BottomBar(model, false) {
+                        down = false
+                        if (other) topOther++ else topRelevant++
+                    }
+                }
             }
             FloatingActionButton(
                 { model.go(Screen.Compose()) },
-                Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 80.dp),
+                Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = fabBottom),
                 containerColor = Green, contentColor = Black,
             ) { Icon(Icons.Outlined.Edit, "Neue Mail") }
         }

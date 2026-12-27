@@ -219,18 +219,18 @@ fun ActionRow(content: @Composable () -> Unit) = Row(
 /** Umschalter, dessen Markierung weich zur Auswahl gleitet. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, shrink: () -> Float = { 0f }, pick: (Int) -> Unit) =
-    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(4.dp - 2.dp * shrink())) {
+    BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Panel).border(1.5.dp, Color(0xFF34402C), CircleShape).padding(4.dp - 1.dp * shrink())) {
         // Folgt dem Finger Stück für Stück, ohne eigene Animation
         val small = shrink()
-        val height = 42.dp - 14.dp * small
+        val height = 42.dp - 12.dp * small
         val width = maxWidth / options.size
         val x by animateDpAsState(width * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "pill")
-        Area(Modifier.offset(x = x).width(width).height(height).clip(RoundedCornerShape(21.dp)).background(GreenDark))
+        Area(Modifier.offset(x = x).width(width).height(height).clip(CircleShape).background(GreenDark))
         Row {
             options.forEachIndexed { i, label ->
                 val color by animateColorAsState(if (selected == i) Green else Grey, label = "text")
                 Area(
-                    Modifier.weight(1f).height(height).clip(RoundedCornerShape(21.dp)).clickable { pick(i) },
+                    Modifier.weight(1f).height(height).clip(CircleShape).clickable { pick(i) },
                     contentAlignment = Alignment.Center,
                 ) { Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = (16f - 3f * small).sp, maxLines = 1) }
             }

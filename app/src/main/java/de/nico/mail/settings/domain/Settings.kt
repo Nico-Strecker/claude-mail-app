@@ -37,6 +37,8 @@ data class Settings(
     val selectionOrder: List<String> = SelectionAction.entries.map { it.name },
     /** Abgemeldet bei Absender -> wann; bis zur nächsten Mail fehlt der Knopf. */
     val unsubscribed: Map<String, Long> = emptyMap(),
+    /** Ausgeschaltete Arten von Hinweisboxen (code, paket, termin, rechnung). */
+    val offInfos: Set<String> = emptySet(),
     /** So viele Tage zurück liegen Mailtexte verschlüsselt auf dem Handy; 0 = aus. */
     val offlineDays: Int = 7,
     /** Darstellung je Konto, wenn ein eigenes Bild gewählt ist (Adresse -> AccountLook). */

@@ -345,6 +345,14 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
                         }
                     }
                 }
+                Group("HINWEISBOXEN IM POSTEINGANG") {
+                    listOf("code" to "Codes", "paket" to "Pakete", "termin" to "Termine", "rechnung" to "Rechnungen").forEach { (kind, label) ->
+                        val on = kind !in s.offInfos
+                        Toggle(label, if (on) "Wird angezeigt" else "Ausgeblendet", on) { show ->
+                            save(s.copy(offInfos = if (show) s.offInfos - kind else s.offInfos + kind))
+                        }
+                    }
+                }
                 Group("EINGEKLAPPTER KOPF") {
                     Toggle("Laufender Betreff", "Lange Betreffzeilen laufen langsam durch", s.marquee) { save(s.copy(marquee = it)) }
                 }

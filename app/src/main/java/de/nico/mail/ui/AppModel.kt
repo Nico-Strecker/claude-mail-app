@@ -765,6 +765,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun unsubscribedFrom(mail: Mail) = mail.date <= (settings.unsubscribed[mail.fromAddress.lowercase()] ?: 0)
 
     /** Worauf die oberste Suche gerade nach Absender filtert. */
+    /** Welche Seite unten zuletzt gewählt war, damit die Pille herübergleitet. */
+    var lastCalendar = false
     var searchSender by mutableStateOf("")
     /** Die offene Suche soll auf diesen Absender umschalten. */
     var senderRequest by mutableStateOf<String?>(null)
