@@ -525,7 +525,7 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
                         val outline = MaterialTheme.colorScheme.outline
                         val color = MaterialTheme.colorScheme.primary
                         Row(
-                            Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(Panel).border(1.dp, outline, RoundedCornerShape(12.dp)),
+                            Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(Panel).border(1.5.dp, Green.copy(alpha = 0.8f), RoundedCornerShape(12.dp)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.fillMaxHeight().width(44.dp).background(GreenDark).clickable { open = false }, contentAlignment = Alignment.Center) {
@@ -540,7 +540,7 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
                                     ).fillMaxHeight(),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    if (i > 0) Box(Modifier.width(1.dp).height(24.dp).background(outline))
+                                    if (i > 0) Box(Modifier.width(1.5.dp).fillMaxHeight().background(Green.copy(alpha = 0.8f)))
                                     Row(Modifier.fillMaxHeight().clickable { show(a) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp), tint = color)
                                         Text(label(a), Modifier.padding(start = 6.dp), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)

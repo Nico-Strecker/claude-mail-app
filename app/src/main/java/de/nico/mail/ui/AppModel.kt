@@ -355,6 +355,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             saveCache()
             mails.maxOfOrNull { it.date }?.let { store.notifiedUntil = maxOf(store.notifiedUntil, it) }
             prefetch()
+            keepOffline()
         }.also { job -> job.invokeOnCompletion { if (!job.isCancelled) viewModelScope.launch { loadOlder() } } }
     }
 
@@ -400,6 +401,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var offline: Job? = null
+
+    /** Holt die Texte der letzten Tage auf das Handy und wirft ältere weg. */
+    private fun keepOffline() {
+        offline?.cancel()
+        val days = settings.offlineDays
+        val cutoff = if (days == 0) Long.MAX_VALUE else System.currentTimeMillis() - days * 86_400_000L
+        val owners = accounts.map { it.email }
+        val wanted = mails.filter { it.date >= cutoff }.take(300)
+        offline = io(spinner = false) {
+            net { store.pruneBodies(cutoff, owners) }
+            for (m in wanted) {
+                if (net { store.hasBody(m) }) continue
+                // Ohne Netz hier aufhören; beim nächsten Laden geht es weiter
+                val body = runCatching { net { MailClient.body(acc(m.account), m.box, m.uid, markRead = false, background = true) } }.getOrNull() ?: break
+                net { store.saveBody(m, body) }
+            }
+        }
+    }
+
     private fun remember(key: String, body: Body) {
         bodies = (bodies - key + (key to body)).entries.toList().takeLast(30).associate { it.toPair() }
     }
@@ -432,7 +453,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         store.saveAccounts(accounts)
         mails = mails.filterNot { it.account == a.email }
         val snapshot = mails
-        io(spinner = false) { net { store.cacheMails(snapshot); MailClient.disconnect() } }
+        val owners = accounts.map { it.email }
+        offline?.cancel()
+        io(spinner = false) { net { store.cacheMails(snapshot); store.pruneBodies(0, owners); MailClient.disconnect() } }
         if (account == a.email) account = null
         if (accounts.isEmpty()) home()
     }
@@ -540,6 +563,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val moving = list.filter { it.box != to }
         if (moving.isEmpty()) return
         val keys = moving.map { it.key }.toSet()
+        io(spinner = false) { net { moving.forEach(store::forgetBody) } }
         val before = Triple(mails, boxMails, results)
         gone += keys
         held += keys
@@ -644,6 +668,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return
         }
         io {
+            // Offline gespeichert: sofort zeigen, "gelesen" wird wie gewohnt nachgezogen
+            val saved = net { store.savedBody(mail) }
+            if (saved != null) {
+                remember(mail.key, saved)
+                if (mail.unread) markRead(listOf(mail), true)
+                return@io
+            }
             val loaded = net { MailClient.body(acc(mail.account), mail.box, mail.uid) }
             remember(mail.key, loaded)
             update(setOf(mail.key)) { it.copy(unread = false) }
@@ -781,7 +812,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val checkChanged = s.spamCheck != settings.spamCheck
         settings = s
         if (checkChanged) updateBlocklist()
+        val offlineChanged = s.offlineDays != store.settings().offlineDays
         store.saveSettings(s)
+        if (offlineChanged) keepOffline()
         store.configChanged = System.currentTimeMillis()
         if (notificationsChanged) NewMailWorker.schedule(getApplication(), s.notifications)
     }

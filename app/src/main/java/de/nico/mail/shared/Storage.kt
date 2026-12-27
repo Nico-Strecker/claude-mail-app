@@ -8,6 +8,7 @@ object Storage {
     /** Ordnet eine Datei nach ihrem Pfad unterhalb des App-Ordners ein. */
     fun group(path: String): String = when {
         path.startsWith("files/mails") -> "Mail-Index (Zwischenspeicher)"
+        path.startsWith("files/texte") -> "Offline gespeicherte Mails"
         path.startsWith("files/blocklist") -> "Spam- und Phishing-Listen"
         path.startsWith("cache/logos") -> "Absender-Logos"
         path.startsWith("files/konten") -> "Eigene Bilder"

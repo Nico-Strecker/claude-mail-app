@@ -164,7 +164,9 @@ private fun StorageBlock(model: AppModel) {
         }
         val (count, bytes) = model.loadedTexts()
         SizeRow("Zusätzlich im Arbeitsspeicher: $count Mailtexte", bytes)
-        SizeRow("Auf dem Server: ${model.visibleMails.size} geladene Mails", model.visibleMails.sumOf { it.size })
+    }
+    Block("AUF DEM MAILSERVER (nicht auf dem Handy)") {
+        SizeRow("${model.visibleMails.size} geladene Mails", model.visibleMails.sumOf { it.size })
     }
 }
 

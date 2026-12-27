@@ -21,6 +21,8 @@ data class Settings(
     val footer: String = "",
     val currentFirst: Boolean = true,
     val logos: Boolean = true,
+    /** So viele Tage zurück liegen Mailtexte verschlüsselt auf dem Handy; 0 = aus. */
+    val offlineDays: Int = 7,
     /** Darstellung je Konto, wenn ein eigenes Bild gewählt ist (Adresse -> AccountLook). */
     val accountLooks: Map<String, String> = emptyMap(),
     val spamCheck: Boolean = true,

@@ -339,7 +339,7 @@ object MailClient {
         ByteArrayOutputStream().also { m.writeTo(it) }.toByteArray()
     }
 
-    fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true): Body = withBox(a, box) { _, folder ->
+    fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true, background: Boolean = false): Body = withBox(a, box, lane = background) { _, folder ->
         val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
         val parts = mutableListOf<Part>().also { leaves(m, it) }
         var text = ""

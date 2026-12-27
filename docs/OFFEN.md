@@ -117,6 +117,9 @@ Umbau (Plan freigegeben)
 - [x] Suchfilter einklappbar, bleiben dabei aktiv
 - [x] Debug: Speicherbedarf der App aufgeschlüsselt und je Mail
 - [x] Relevant/Sonstige wird beim Hochwischen schmaler
+- [x] Offline lesen: einstellbar, wie viele Tage Mailtexte auf dem Handy bleiben
+- [x] Debug: Platz auf dem Server in eigener Box
+- [x] Anhang-Leiste deutlicher abgegrenzt
 - [ ] Umbau auf die saubere Struktur und neuere Versionen fortsetzen, alle Features getestet
 
 ## Später

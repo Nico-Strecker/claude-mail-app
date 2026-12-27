@@ -241,6 +241,10 @@ fun SettingsScreen(model: AppModel) {
             }
             if (s.notifications) NotificationStatus()
             Divider()
+            Choice("Offline lesen (Texte, ohne Anhänge)", listOf(0, 3, 7, 14, 30), s.offlineDays, { if (it == 0) "Aus" else "$it Tage" }) {
+                model.saveSettings(s.copy(offlineDays = it))
+            }
+            Divider()
             Entry(Icons.Outlined.Draw, "Signatur", s.footer.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: "Keine", { open(SettingsPage.SIGNATURE) })
             Divider()
             Entry(Icons.Outlined.Lock, "Privatsphäre", "Spam-Prüfung und Absender-Logos", { open(SettingsPage.PRIVACY) })

@@ -8,6 +8,7 @@ fun safeName(name: String): String =
 fun formatSize(bytes: Long): String = when {
     bytes >= 1L shl 30 -> String.format(java.util.Locale.GERMANY, "%.1f GB", bytes / (1L shl 30).toDouble())
     bytes >= 1L shl 20 -> String.format(java.util.Locale.GERMANY, "%.1f MB", bytes / (1L shl 20).toDouble())
+    bytes in 1 until 1024 -> "< 1 KB"
     else -> "${bytes / 1024} KB"
 }
 
