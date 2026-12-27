@@ -1,5 +1,6 @@
 package de.nico.mail.ui.components
 
+import de.nico.mail.ui.Black
 import de.nico.mail.settings.domain.AccountLook
 import de.nico.mail.sender.domain.accountTag
 import androidx.compose.ui.text.TextStyle

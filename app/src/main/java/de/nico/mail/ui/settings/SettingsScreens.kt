@@ -259,7 +259,7 @@ fun SettingsScreen(model: AppModel) {
                 else Column {
                     TextButton({ target = a.email; account = null; pick.launch("image/*") }) { Text("Eigenes Bild wählen") }
                     val context = LocalContext.current
-                    val own = remember(a.email, model.imageVersion) { AccountImages.load(context, a.email) != null }
+                    val own = remember(a.email, model.iconVersion) { AccountImages.load(context, a.email) != null }
                     if (own) {
                         val look = s.accountLooks[a.email] ?: AccountLook.LOGO_BIG.name
                         AccountLook.entries.forEach { option ->
