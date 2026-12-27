@@ -1,5 +1,10 @@
 package de.nico.mail.ui.inbox
 
+import androidx.compose.animation.core.animate
+import kotlinx.coroutines.Job
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.material.icons.outlined.PersonSearch
 import de.nico.mail.ui.Line
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -312,18 +317,33 @@ fun InboxScreen(model: AppModel) {
     var screenTop by remember { mutableFloatStateOf(0f) }
     var listTop by remember { mutableFloatStateOf(0f) }
     // Beim Hochwischen wird Relevant/Sonstige schmaler, beim Zurückwischen wieder groß
-    var compact by remember { mutableStateOf(false) }
+    var shrink by remember { mutableFloatStateOf(0f) }
+    val range = with(LocalDensity.current) { 80.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    var settling by remember { mutableStateOf<Job?>(null) }
+    fun settle(to: Float) {
+        settling?.cancel()
+        settling = scope.launch { animate(shrink, to) { value, _ -> shrink = value } }
+    }
     val closeOnScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 tickerOpen = false
-                if (available.y < -4f) compact = true else if (available.y > 4f) compact = false
+                if (available.y != 0f) {
+                    settling?.cancel()
+                    shrink = (shrink - available.y / range).coerceIn(0f, 1f)
+                }
                 return Offset.Zero
+            }
+
+            // Nie auf halber Strecke stehen bleiben
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (shrink > 0f && shrink < 1f) settle(if (shrink > 0.5f) 1f else 0f)
+                return Velocity.Zero
             }
         }
     }
     val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
     val tabs = rememberSaveableStateHolder()
     val density = LocalDensity.current
     val counts = rememberCounts(model, model.tab(other))
@@ -340,8 +360,10 @@ fun InboxScreen(model: AppModel) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { screenTop = it.boundsInRoot().top }) {
             Box(
                 // Endet genau in der Farbe, mit der die Liste darunter beginnt
-                Modifier.fillMaxWidth().height(if (listTop > screenTop) with(density) { (listTop - screenTop).toDp() } else 160.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF17200F), HeaderEnd))),
+                Modifier.fillMaxSize().drawBehind {
+                    val end = if (listTop > screenTop) listTop - screenTop else 160.dp.toPx()
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF17200F), HeaderEnd), 0f, end), size = Size(size.width, end))
+                },
             )
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.animateContentSize()) {
@@ -391,8 +413,8 @@ fun InboxScreen(model: AppModel) {
                 StatusLine(model.busy || model.loadingOlder) { pull }
                 Box(Modifier.weight(1f).onGloballyPositioned { areaTop = it.boundsInRoot().top }) {
                     Column(Modifier.fillMaxSize().nestedScroll(closeOnScroll)) {
-                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 1.dp), compact) {
-                            compact = false
+                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 1.dp), { shrink }) {
+                            settle(0f)
                             if (other == (it == 1)) { if (other) topOther++ else topRelevant++ }
                             other = it == 1
                             tickerOpen = false
