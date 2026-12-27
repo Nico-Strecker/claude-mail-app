@@ -55,7 +55,8 @@ object Config {
         .put("currentFirst", s.currentFirst).put("logos", s.logos).put("spamCheck", s.spamCheck).put("notifications", s.notifications)
         .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
         .put("suspects", JSONArray(s.suspects.toList())).put("inMenu", JSONArray(s.inMenu.toList()))
-        .put("accountLooks", JSONObject(s.accountLooks)).put("offlineDays", s.offlineDays).put("marquee", s.marquee).put("dot", s.unreadDot).put("hiddenInfos", JSONArray(s.hiddenInfos.toList().takeLast(100))).put("contactPhotos", s.contactPhotos)
+        .put("accountLooks", JSONObject(s.accountLooks)).put("offlineDays", s.offlineDays).put("replaceSearch", s.replaceSearch).put("selectionOrder", JSONArray(s.selectionOrder))
+        .put("unsubscribed", JSONObject(s.unsubscribed)).put("marquee", s.marquee).put("dot", s.unreadDot).put("hiddenInfos", JSONArray(s.hiddenInfos.toList().takeLast(100))).put("contactPhotos", s.contactPhotos)
         .put("rules", JSONArray().also { a ->
             s.rules.forEach { r ->
                 a.put(JSONObject().put("name", r.name).put("since", r.since).put("groups", JSONArray(r.groups.map { conditions(it) })))
@@ -73,6 +74,9 @@ object Config {
             marquee = o.optBoolean("marquee", true), unreadDot = o.optBoolean("dot", true),
             accountLooks = o.optJSONObject("accountLooks")?.let { j -> j.keys().asSequence().associateWith { j.getString(it) } } ?: emptyMap(),
             offlineDays = o.optInt("offlineDays", 7),
+            replaceSearch = o.optBoolean("replaceSearch", true),
+            selectionOrder = o.optJSONArray("selectionOrder")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: Settings().selectionOrder,
+            unsubscribed = o.optJSONObject("unsubscribed")?.let { j -> j.keys().asSequence().associateWith { j.getLong(it) } } ?: emptyMap(),
             hiddenInfos = o.optJSONArray("hiddenInfos")?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: emptySet(), contactPhotos = o.optBoolean("contactPhotos"),
             rules = List(rules.length()) { i ->
                 val r = rules.getJSONObject(i)

@@ -95,6 +95,13 @@ fun SearchScreen(model: AppModel, start: String = "") {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
+    LaunchedEffect(from) { model.searchSender = from }
+    LaunchedEffect(model.senderRequest) {
+        model.senderRequest?.let {
+            text = ""; subject = ""; body = ""; from = it; extended = true
+            model.senderRequest = null
+        }
+    }
     val since = remember(range, ranged) { if (ranged) range.start() else 0L }
     val query = SearchQuery(text, from, subject, body, unread, attachment, since)
     LaunchedEffect(query, model.sort) { model.search(query) }

@@ -214,6 +214,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         updateBlocklist()
         viewModelScope.launch {
             // Cache im Hintergrund entschlüsseln, damit der Start nicht hängt
+            // Geöffnete Anhänge gelten nur vorübergehend
+            withContext(Dispatchers.IO) { java.io.File(getApplication<Application>().cacheDir, "attachments").deleteRecursively() }
             val cached = withContext(Dispatchers.IO) { store.cachedMails() }.filterNot { it.key in gone }
             if (mails.isEmpty()) mails = cached
             starting = false
@@ -748,11 +750,34 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun unsubscribe(mail: Mail, header: String, oneClick: Boolean, openUrl: (String) -> Unit) = io {
         val account = acc(mail.account)
         when (val result = net { unsubscriber.run(account, header, oneClick) }) {
-            Unsubscribed.Done -> notice = "Abgemeldet"
-            Unsubscribed.MailSent -> notice = "Abmeldung per Mail geschickt"
+            Unsubscribed.Done -> { notice = "Abgemeldet"; rememberUnsubscribed(mail) }
+            Unsubscribed.MailSent -> { notice = "Abmeldung per Mail geschickt"; rememberUnsubscribed(mail) }
             is Unsubscribed.Browser -> openUrl(result.url)
             Unsubscribed.Unavailable -> fail("Diese Mail bietet keine sichere Abmeldung an")
         }
+    }
+
+    private fun rememberUnsubscribed(mail: Mail) = saveSettings(
+        settings.copy(unsubscribed = settings.unsubscribed + (mail.fromAddress.lowercase() to maxOf(mail.date, System.currentTimeMillis()))),
+    )
+
+    /** Schon abgemeldet und seither keine neue Mail von dort. */
+    fun unsubscribedFrom(mail: Mail) = mail.date <= (settings.unsubscribed[mail.fromAddress.lowercase()] ?: 0)
+
+    /** Worauf die oberste Suche gerade nach Absender filtert. */
+    var searchSender by mutableStateOf("")
+    /** Die offene Suche soll auf diesen Absender umschalten. */
+    var senderRequest by mutableStateOf<String?>(null)
+
+    fun filteredBy(address: String) = stack.any { it.screen is Screen.Search } && searchSender.equals(address, true)
+
+    fun moreFrom(address: String) {
+        selected = emptySet()
+        val at = stack.indexOfLast { it.screen is Screen.Search }
+        if (settings.replaceSearch && at >= 0) {
+            stack = stack.take(at + 1)
+            senderRequest = address
+        } else go(Screen.Search(address))
     }
 
     /** Absender mit nutzbarer Abmeldung; nur für diese erscheint der Knopf. */

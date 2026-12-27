@@ -1,6 +1,7 @@
 package de.nico.mail
 
 
+import de.nico.mail.settings.domain.SelectionAction
 import de.nico.mail.shared.Storage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -309,6 +310,18 @@ class LogicTest {
         assertEquals("Absender-Logos", Storage.group("cache/logos4/example.org"))
         assertEquals("Mail-Anzeige (WebView)", Storage.group("cache/WebView/Default/x"))
         assertEquals("Sonstiges", Storage.group("code_cache/x"))
+    }
+
+    @Test fun unsubscribeLinkFromBody() {
+        assertEquals("https://example.org/a?x=1&y=2", Unsubscribe.link("<p>Eine Abmeldung ist jederzeit <a href=\"https://example.org/a?x=1&amp;y=2\">hier</a> möglich.</p>"))
+        assertEquals("https://example.org/u", Unsubscribe.link("<a href='https://example.org/u'>Newsletter abbestellen</a>"))
+        assertEquals(null, Unsubscribe.link("<p>Die Rechnung finden Sie <a href=\"https://example.org/r\">hier</a>.</p>"))
+        assertEquals(null, Unsubscribe.link("<a href=\"http://example.org/u\">abmelden</a>"))
+    }
+
+    @Test fun selectionOrderKeepsEveryButton() {
+        assertEquals(SelectionAction.DELETE, SelectionAction.ordered(listOf("DELETE", "WEG")).first())
+        assertEquals(SelectionAction.entries.size, SelectionAction.ordered(listOf("DELETE", "DELETE")).size)
     }
 
     @Test fun searchFilters() {

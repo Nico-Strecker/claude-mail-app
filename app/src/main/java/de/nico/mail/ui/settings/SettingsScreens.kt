@@ -1,5 +1,9 @@
 package de.nico.mail.ui.settings
 
+import de.nico.mail.settings.domain.SelectionAction
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material3.IconButton
 import de.nico.mail.settings.domain.AccountLook
 import de.nico.mail.sender.infrastructure.AccountImages
 import androidx.compose.material3.RadioButton
@@ -319,6 +323,20 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
                 Toggle("Punkt bei ungelesen", "Vor Uhrzeit oder Datum", s.unreadDot) { save(s.copy(unreadDot = it)) }
             }
             SettingsPage.MAIL -> {
+                Group("MEHR VOM ABSENDER") {
+                    Toggle("Aktuelle Suche ersetzen", "Sonst öffnet sich jedes Mal eine neue", s.replaceSearch) { save(s.copy(replaceSearch = it)) }
+                }
+                Group("KNÖPFE BEI AUSGEWÄHLTEN MAILS") {
+                    val order = SelectionAction.ordered(s.selectionOrder)
+                    order.forEachIndexed { i, action ->
+                        fun move(to: Int) = save(s.copy(selectionOrder = order.map { it.name }.toMutableList().apply { add(to, removeAt(i)) }))
+                        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(action.label, Modifier.weight(1f), fontSize = 15.sp)
+                            IconButton({ move(i - 1) }, enabled = i > 0) { Icon(Icons.Outlined.KeyboardArrowUp, "${action.label} nach vorne") }
+                            IconButton({ move(i + 1) }, enabled = i < order.lastIndex) { Icon(Icons.Outlined.KeyboardArrowDown, "${action.label} nach hinten") }
+                        }
+                    }
+                }
                 Group("NEBEN DEM ABSENDER") {
                     listOf("trust" to "Vertrauen", "dark" to "Hell / Dunkel", "images" to "Bilder laden").forEach { (key, label) ->
                         val beside = key !in s.inMenu

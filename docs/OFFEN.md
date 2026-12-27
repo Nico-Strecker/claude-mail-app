@@ -123,10 +123,10 @@ Umbau (Plan freigegeben)
 - [ ] Umbau auf die saubere Struktur und neuere Versionen fortsetzen, alle Features getestet
 
 ## Wünsche vom 27.12. (zweite Runde)
-- [ ] A1 Anhang-Leiste: "Alle speichern" mit in der Leiste, kleiner Download-Knopf je Datei
-- [ ] A2 Antippen öffnet Anhänge nur vorübergehend (nichts landet in Downloads)
-- [ ] A3 Einklappen-Pfeil wandert beim seitlichen Scrollen mit
-- [ ] A4 Knöpfe in der Leiste gleich hoch
+- [x] A1 Anhang-Leiste: "Alle speichern" mit in der Leiste, kleiner Download-Knopf je Datei
+- [x] A2 Antippen öffnet Anhänge nur vorübergehend (nichts landet in Downloads)
+- [x] A3 Einklappen-Pfeil wandert beim seitlichen Scrollen mit
+- [x] A4 Knöpfe in der Leiste gleich hoch
 - [ ] B1 Relevant/Sonstige wird auch beim Tippen auf "E-Mail" unten wieder groß
 - [ ] B2 Relevant/Sonstige wird erst ganz oben wieder größer
 - [ ] B3 Weich schrumpfen, auch bei schnellem Scrollen
@@ -134,19 +134,19 @@ Umbau (Plan freigegeben)
 - [ ] B5 Abstand zur Titelleiste kleiner, obere Abstände stimmig
 - [ ] B6 Umschalter E-Mail/Kalender unten beim Runterscrollen ausblenden, beim Hochscrollen und ganz oben zeigen
 - [ ] B7 Sortierung "größte zuerst": Abstand zu den Info-Boxen
-- [ ] C1 Spam im 3-Punkt-Menü: roter Schild statt Warndreieck
-- [ ] C2 "Abmelden" verschwindet nach Erfolg bis zur nächsten Mail des Absenders
-- [ ] C3 "Abmelden" auch ohne Kopfzeile, wenn die Mail unten einen Abmelde-Link hat
+- [x] C1 Spam im 3-Punkt-Menü: roter Schild statt Warndreieck
+- [x] C2 "Abmelden" verschwindet nach Erfolg bis zur nächsten Mail des Absenders
+- [x] C3 "Abmelden" auch ohne Kopfzeile, wenn die Mail unten einen Abmelde-Link hat
 - [ ] C4 Spam über missbrauchte Server/Formulare allgemein erkennen, nur wenn zuverlässig
-- [ ] D1 "Mehr vom Absender" ausblenden, wenn die Suche schon auf diesen Absender gefiltert ist
-- [ ] D2 Einstellung: neue Suche öffnen oder aktuelle ersetzen
+- [x] D1 "Mehr vom Absender" ausblenden, wenn die Suche schon auf diesen Absender gefiltert ist
+- [x] D2 Einstellung: neue Suche öffnen oder aktuelle ersetzen
 - [ ] D3 Suche: offene Filterleiste schließt sich beim Scrollen weich
 - [ ] E1 Buchstabenleiste überlappt Knöpfe
 - [ ] E2 Leiste breiter, nicht in der Samsung-Zurück-Geste
 - [ ] E3 Gewählten Buchstaben groß neben dem Finger zeigen, aktuellen Anfangsbuchstaben hervorheben
 - [ ] E4 Beim Scrollen den aktuellen Buchstaben als Überschrift zeigen (wie "Heute")
-- [ ] F1 Auswahl: Papierkorb samt Text rot
-- [ ] F2 Reihenfolge der Auswahl-Knöpfe in den Einstellungen änderbar
+- [x] F1 Auswahl: Papierkorb samt Text rot
+- [x] F2 Reihenfolge der Auswahl-Knöpfe in den Einstellungen änderbar
 - [ ] F3 Kalender mit grünem Verlauf wie der Posteingang, schönerer Wechsel zwischen beiden
 - [ ] F4 Farbschemata (Blau, Hellgrün, Dunkelgrün, Rot ...) und eigener Farb-Designer
 - [ ] F5 Verwendete Bibliotheken mit Lizenzen anzeigen

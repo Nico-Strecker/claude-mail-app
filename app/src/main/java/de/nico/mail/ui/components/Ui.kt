@@ -1,5 +1,6 @@
 package de.nico.mail.ui.components
 
+import androidx.compose.material3.ButtonDefaults
 import de.nico.mail.ui.Black
 import de.nico.mail.settings.domain.AccountLook
 import de.nico.mail.sender.domain.accountTag
@@ -199,8 +200,11 @@ fun AccountImage(model: AppModel, email: String, size: Int) {
 
 /** Knopf mit Icon und klarem Rand. */
 @Composable
-fun ActionButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
-    OutlinedButton(onClick, modifier.heightIn(min = 44.dp), enabled = enabled, shape = RoundedCornerShape(12.dp)) {
+fun ActionButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color? = null, onClick: () -> Unit) =
+    OutlinedButton(
+        onClick, modifier.heightIn(min = 44.dp), enabled = enabled, shape = RoundedCornerShape(12.dp),
+        colors = if (tint == null) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.outlinedButtonColors(contentColor = tint),
+    ) {
         Icon(icon, null, Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(label, maxLines = 1)

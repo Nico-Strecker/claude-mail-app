@@ -1,5 +1,11 @@
 package de.nico.mail.ui.mail
 
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import de.nico.mail.email.domain.Unsubscribe
+import androidx.compose.material.icons.outlined.GppBad
 import de.nico.mail.ui.GreenDark
 import androidx.compose.material3.MaterialTheme
 import de.nico.mail.email.domain.Attachment
@@ -70,7 +76,6 @@ import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Unsubscribe as UnsubscribeIcon
 import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
@@ -291,7 +296,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         inMenu.forEach { (_, a) -> item(if (a.note == null) a else Action(a.icon, "${a.label} · ${a.note}", a.tint, run = a.run)) }
                         HorizontalDivider(color = Line)
                     }
-                    item(Action(Icons.Outlined.PersonSearch, "Mehr vom Absender") { model.go(Screen.Search(address)) })
+                    if (!model.filteredBy(address)) item(Action(Icons.Outlined.PersonSearch, "Mehr vom Absender") { model.moreFrom(address) })
                     item(Action(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) })
                     DropdownMenuItem(
                         { Text("Exportieren  ›") }, { exporting = true },
@@ -308,7 +313,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     }) else {
                         val marked = address in model.settings.suspects
                         item(Action(Icons.Outlined.GppMaybe, if (marked) "Markierung entfernen" else "Vermutlich Spam", Yellow) { model.suspect(address, !marked) })
-                        item(Action(Icons.Outlined.Warning, "Spam", Orange) { leave { model.move(listOf(mail), Mailbox.SPAM) } })
+                        item(Action(Icons.Outlined.GppBad, "Spam", Red) { leave { model.move(listOf(mail), Mailbox.SPAM) } })
                         item(Action(Icons.Outlined.Block, "Blockieren", Red) { leave { model.block(mail) } })
                     }
                     HorizontalDivider(color = Line)
@@ -502,7 +507,20 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
     }
     val files = body.attachments
     val addresses = remember(plain) { Places.find(plain) }
-    if (files.isEmpty() && body.unsubscribe == null && !event && addresses.isEmpty()) return
+    // Ohne Kopfzeile: Abmelde-Link aus dem Text, aber nie bei verdächtigen Mails
+    val link = remember(body) { if (body.unsubscribe == null && model.verdict(mail).risk == Risk.NONE) Unsubscribe.link(body.html) else null }
+    var leaving by remember { mutableStateOf(false) }
+    val canLeave = !model.unsubscribedFrom(mail) && (body.unsubscribe != null || link != null)
+    if (leaving && link != null) AlertDialog(
+        onDismissRequest = { leaving = false },
+        title = { Text("Abmelde-Seite öffnen?") },
+        text = { Text("Der Link aus der Mail führt zu ${Uri.parse(link).host}. Er wird im Browser geöffnet.") },
+        confirmButton = {
+            TextButton({ leaving = false; runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } }) { Text("Öffnen") }
+        },
+        dismissButton = { TextButton({ leaving = false }) { Text("Abbrechen") } },
+    )
+    if (files.isEmpty() && !canLeave && !event && addresses.isEmpty()) return
     val scroll = rememberScrollState()
     val more by remember { derivedStateOf { scroll.value < scroll.maxValue } }
     var open by remember(mail.key) { mutableStateOf(false) }
@@ -514,49 +532,74 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
     val pop = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            Row(Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (files.size == 1) ActionButton(Icons.Outlined.AttachFile, label(files[0])) { show(files[0]) }
-                if (files.size > 1) {
-                    AnimatedVisibility(!open, enter = fadeIn() + scaleIn(), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
-                        ActionButton(Icons.Outlined.FolderCopy, "${files.size} Anhänge") { open = true }
-                    }
-                    // Ein Block mit Trennstrichen: vorne einklappen, dahinter die Anhänge
-                    AnimatedVisibility(open, enter = fadeIn(tween(200)), exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200))) {
-                        val outline = MaterialTheme.colorScheme.outline
-                        val color = MaterialTheme.colorScheme.primary
-                        Row(
-                            Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(Panel).border(1.5.dp, Green.copy(alpha = 0.8f), RoundedCornerShape(12.dp)),
-                            verticalAlignment = Alignment.CenterVertically,
+            Row(
+                Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Alle Knöpfe auf einer Höhe, auch die selbst gebauten
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (files.size > 1) AnimatedVisibility(!open, enter = fadeIn() + scaleIn(), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
+                    ActionButton(Icons.Outlined.FolderCopy, "${files.size} Anhänge") { open = true }
+                }
+                // Ein Block mit Trennstrichen: einklappen, die Anhänge je mit Download, alle speichern
+                if (files.isNotEmpty()) AnimatedVisibility(
+                    open || files.size == 1,
+                    enter = fadeIn(tween(200)), exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200)),
+                ) {
+                    val color = MaterialTheme.colorScheme.primary
+                    val frame = Green.copy(alpha = 0.8f)
+                    var width by remember { mutableStateOf(0) }
+                    val arrow = with(LocalDensity.current) { 44.dp.roundToPx() }
+                    @Composable
+                    fun Line() = Box(Modifier.width(1.5.dp).fillMaxHeight().background(frame))
+                    Row(
+                        Modifier.height(44.dp).onSizeChanged { width = it.width }.clip(RoundedCornerShape(12.dp)).background(Panel)
+                            .border(1.5.dp, frame, RoundedCornerShape(12.dp)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Der Pfeil wandert beim seitlichen Scrollen mit und bleibt so erreichbar
+                        if (files.size > 1) Row(
+                            Modifier.zIndex(1f).offset { IntOffset(scroll.value.coerceAtMost(maxOf(0, width - arrow)), 0) }.fillMaxHeight().background(Panel),
                         ) {
                             Box(Modifier.fillMaxHeight().width(44.dp).background(GreenDark).clickable { open = false }, contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.ChevronLeft, "Einklappen", tint = Green)
                             }
-                            files.forEachIndexed { i, a ->
-                                val wait = 60 + i * 70
-                                Row(
-                                    Modifier.animateEnterExit(
-                                        enter = slideInHorizontally(tween(380, wait, pop)) { -it / 2 } + fadeIn(tween(150, wait)),
-                                        exit = fadeOut(tween(120)),
-                                    ).fillMaxHeight(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    if (i > 0) Box(Modifier.width(1.5.dp).fillMaxHeight().background(Green.copy(alpha = 0.8f)))
-                                    Row(Modifier.fillMaxHeight().clickable { show(a) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp), tint = color)
-                                        Text(label(a), Modifier.padding(start = 6.dp), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                                    }
+                            Line()
+                        }
+                        files.forEachIndexed { i, a ->
+                            val wait = 60 + i * 70
+                            Row(
+                                Modifier.animateEnterExit(
+                                    enter = slideInHorizontally(tween(380, wait, pop)) { -it / 2 } + fadeIn(tween(150, wait)),
+                                    exit = fadeOut(tween(120)),
+                                ).fillMaxHeight(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (i > 0) Line()
+                                Row(Modifier.fillMaxHeight().clickable { show(a) }.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp), tint = color)
+                                    Text(label(a), Modifier.padding(start = 6.dp), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                }
+                                Box(Modifier.fillMaxHeight().width(40.dp).clickable { model.saveAll(mail, listOf(a)) }, contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Outlined.Download, "${a.name} speichern", Modifier.size(20.dp), tint = Green)
                                 }
                             }
                         }
-                    }
-                    AnimatedVisibility(open, enter = fadeIn(tween(200, 60 + files.size * 70)), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
-                        ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, files) }
+                        if (files.size > 1) {
+                            Line()
+                            Row(
+                                Modifier.fillMaxHeight().background(GreenDark).clickable { model.saveAll(mail, files) }.padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Outlined.Download, null, Modifier.size(18.dp), tint = Green)
+                                Text("Alle speichern", Modifier.padding(start = 6.dp), color = Green, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            }
+                        }
                     }
                 }
                 if (addresses.isNotEmpty()) RouteButtons(addresses) { address ->
                     runCatching { showRoute(context, address) }.onFailure { model.fail("Keine Karten-App gefunden") }
                 }
-                if (body.unsubscribe != null) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden", onClick = unsubscribe)
+                if (canLeave) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { if (link != null) leaving = true else unsubscribe() }
                 if (event) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }
             }
             if (more) Box(
