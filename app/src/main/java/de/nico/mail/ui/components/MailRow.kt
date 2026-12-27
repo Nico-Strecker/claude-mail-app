@@ -257,7 +257,7 @@ fun MailRow(
                 .padding(horizontal = 14.dp, vertical = 13.dp),
         ) {
             Box {
-                Avatar(mail.from, mail.fromAddress, model.settings.logos, 42, contact = verdict.risk == Risk.NONE)
+                Avatar(mail.from, mail.fromAddress, model.settings.logos && verdict.risk == Risk.NONE, 42, contact = verdict.risk == Risk.NONE)
                 // Auswahl: Logo bleibt, bekommt Ring und kleines Zeichen
                 androidx.compose.animation.AnimatedVisibility(selected, Modifier.matchParentSize(), scaleIn() + fadeIn(), scaleOut() + fadeOut()) {
                     Box(Modifier.border(2.dp, Green, CircleShape)) {
@@ -367,10 +367,19 @@ fun MailList(
     pin: String? = null,
     /** Karten lösen sich oben weich auf, statt an einer Kante abzuschneiden. */
     topFade: Boolean = false,
+    /** Meldet die unterste sichtbare Mail, damit sie beim Nachladen in der Liste bleibt. */
+    onSeen: ((String) -> Unit)? = null,
     /** Meldet, ob die Liste von ganz oben weggerollt ist. */
     collapsed: ((Boolean) -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
+    if (onSeen != null) {
+        val tell by rememberUpdatedState(onSeen)
+        LaunchedEffect(state) {
+            snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull { it.contentType == "mail" }?.key as? String }
+                .collect { it?.let(tell) }
+        }
+    }
     if (collapsed != null) {
         val report by rememberUpdatedState(collapsed)
         val limit = with(LocalDensity.current) { 24.dp.roundToPx() }
@@ -486,21 +495,28 @@ fun MailList(
     // Die Suche nach Absender bekommt den stehenden Buchstaben auch ohne weichen Rand
     val heading = topFade || bySender
     val fade = if (heading) Modifier.dateFade(state, labels, dated || bySender) else Modifier
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(fade).then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = if (indexed) 34.dp else 0.dp, bottom = 90.dp)) {
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(fade).then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
         // Mindesthöhe: ein leeres erstes Element bringt die Scrollposition durcheinander
         // Ohne Überschriften braucht die erste Mail selbst Abstand zu den Hinweisen
         if (header != null) item(key = "header", contentType = "header") {
             Box(Modifier.padding(bottom = if (dated || bySender) 0.dp else 10.dp).heightIn(min = 1.dp)) { header() }
         }
         var last = ""
+        val seenLabels = HashMap<String, Int>()
         mails.forEachIndexed { i, mail ->
             val label = groups[i]
             if (label != last) {
                 last = label
-                // Mit Stelle im Schlüssel: "#" kann vor und hinter den Buchstaben vorkommen
-                item(key = "group-$label\u0000$i", contentType = "group") { GroupHeading(label, drawn = heading) }
+                // Der Schlüssel bleibt gleich, wenn oben Mails dazukommen; "#" kann zweimal vorkommen
+                val nth = seenLabels.merge(label, 1, Int::plus)
+                item(key = "group-$label\u0000$nth", contentType = "group") { GroupHeading(label, drawn = heading) }
             }
-            item(key = mail.key, contentType = "mail") { MailRow(model, mail, swipeable, scrolling = { state.isScrollInProgress }) }
+            // Nur die Mails weichen der Laufleiste aus; Ticker und Hinweise behalten die volle Breite
+            item(key = mail.key, contentType = "mail") {
+                Box(Modifier.padding(end = if (indexed) 34.dp else 0.dp)) {
+                    MailRow(model, mail, swipeable, scrolling = { state.isScrollInProgress })
+                }
+            }
         }
         if (mails.isEmpty() && !model.busy && !model.loadingOlder && !loading && !model.starting) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
         if (loading) item(key = "searching") { Text("Suche läuft …", Modifier.padding(24.dp), color = Grey) }

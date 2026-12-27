@@ -375,4 +375,16 @@ class LogicTest {
         assertTrue(!Spam.decoy(filler, "<p>$filler</p><a href=\"https://a.example\"><img src=\"a.png\"></a>"))
         assertTrue(!Spam.decoy(filler, "<p>Hallo</p><img src=\"a.png\">"))
     }
+
+    @Test
+    fun searchEngineRedirectsAndEntities() {
+        val link = "<a href=\"https://www.bing.com/ck/a?!&amp;u=a1xyz\">Weiter</a>"
+        val m = mail("jemand@anbieter.example", "Konto")
+        assertEquals(Risk.SUSPECT, Spam.check(m, false, link) { false }.risk)
+        assertEquals(0, Spam.redirect(link, "news@e.microsoft.com"))
+        assertEquals(0, Spam.redirect("<a href=\"https://www.google.com/maps\">x</a>", "a@b.example"))
+        assertEquals("Amtsgericht München", de.nico.mail.shared.decodeEntities("Amt&#115;g&#x65;richt M&uuml;nchen"))
+        assertEquals("A &unbekannt; B", de.nico.mail.shared.decodeEntities("A &unbekannt; B"))
+        assertTrue(de.nico.mail.shared.friendly("[abcdef]").startsWith("Der Mail-Server"))
+    }
 }

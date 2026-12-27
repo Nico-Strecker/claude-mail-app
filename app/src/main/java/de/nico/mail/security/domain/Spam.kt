@@ -30,6 +30,21 @@ object Spam {
     /** Zeigt ein Link, Bild oder Zählpixel direkt auf eine IP-Adresse statt auf eine Domain? */
     fun linksToBareIp(html: String) = bareIp.containsMatchIn(html.take(300_000))
 
+    private val bingRedirect = Regex("(?i)href\\s*=\\s*[\"']https?://(www\\.)?bing\\.com/ck/a\\?")
+    private val googleRedirect = Regex("(?i)href\\s*=\\s*[\"']https?://(www\\.)?google\\.[a-z.]{2,6}/(url\\?|amp/s/)")
+
+    /** Punkte für Links, deren wahres Ziel hinter einer Suchmaschine versteckt ist; 0 = keiner. */
+    fun redirect(html: String, sender: String): Int {
+        val head = html.take(300_000)
+        val domain = sender.substringAfter('@').lowercase()
+        fun from(name: String) = domain.split('.').dropLast(1).lastOrNull() == name
+        return when {
+            !from("bing") && !from("microsoft") && bingRedirect.containsMatchIn(head) -> 3
+            !from("google") && googleRedirect.containsMatchIn(head) -> 2
+            else -> 0
+        }
+    }
+
     private val hidden = Regex("(?is)<(style|script|head|title)\\b.*?</\\1>|<!--.*?-->")
     private val tag = Regex("<[^>]+>")
     private val word = Regex("\\p{L}{4,}")
@@ -60,6 +75,9 @@ object Spam {
             Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2),
             Step("Absender nicht nachweisbar (kein SPF, kein DMARC, keine gültige Signatur)", m.unverified, 2),
             Step("Die digitale Signatur (DKIM) ist kaputt", m.brokenSignature, 1),
+            (html?.let { redirect(it, m.fromAddress) } ?: 0).let {
+                Step("Ein Link versteckt sein Ziel hinter der Weiterleitung einer Suchmaschine", it > 0, it)
+            },
             Step("Nur ein verlinktes Bild, dazu ein unsichtbarer Fülltext ohne Bezug", html != null && text != null && decoy(text, html), 3),
             Step("Ein Link oder Zählpixel zeigt auf eine nackte IP-Adresse", html != null && linksToBareIp(html), 2),
         )

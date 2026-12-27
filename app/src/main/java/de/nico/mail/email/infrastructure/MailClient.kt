@@ -1,5 +1,6 @@
 package de.nico.mail.email.infrastructure
 
+import de.nico.mail.shared.decodeEntities
 import com.sun.mail.imap.IMAPFolder
 import com.sun.mail.imap.IMAPStore
 import java.io.ByteArrayOutputStream
@@ -169,7 +170,7 @@ object MailClient {
             bulk = m.getHeader("List-Unsubscribe") != null ||
                 m.getHeader("Precedence")?.any { it.equals("bulk", true) } == true,
             attachments = if (m.isMimeType("multipart/mixed")) attachmentNames(m) else emptyList(),
-            preview = preview,
+            preview = decodeEntities(preview),
             box = box,
             dmarcFail = "dmarc=fail" in auth,
             spfFail = "spf=fail" in auth && "dkim=pass" !in auth,

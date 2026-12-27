@@ -190,7 +190,12 @@ fun SearchScreen(model: AppModel, start: String = "") {
         if (model.searching) LoadingBar()
         val sort = model.sort
         val all = remember(model.results, sort) { sort.apply(model.results) }
-        val list = remember(all, model.shown) { all.take(model.shown) }
+        // Kommen während der Suche Treffer dazu, darf die gerade gelesene Stelle nicht hinten herausfallen
+        val seen = remember(query, sort) { arrayOfNulls<String>(1) }
+        val list = remember(all, model.shown) {
+            val at = seen[0]?.let { key -> all.indexOfFirst { it.key == key } } ?: -1
+            all.take(maxOf(model.shown, at + 200))
+        }
         // "Alle" meint alle Treffer, nicht nur die gerade angezeigten
         if (model.selected.isNotEmpty()) SelectionBar(model, all, model.hasMoreResults, model::searchMore)
         else Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +205,7 @@ fun SearchScreen(model: AppModel, start: String = "") {
                 SortMenu(model, sorting) { sorting = false }
             }
         }
-        Box(Modifier.weight(1f).nestedScroll(collapse)) { MailList(model, list, swipeable = false, onEnd = model::searchMore, loading = model.searching, pin = "$query ${model.sort}") }
+        Box(Modifier.weight(1f).nestedScroll(collapse)) { MailList(model, list, swipeable = false, onEnd = model::searchMore, loading = model.searching, pin = "$query ${model.sort}", onSeen = { seen[0] = it }) }
         if (all.size > list.size) TextButton({ model.shown += 1000 }, Modifier.fillMaxWidth()) {
             Text("Mehr anzeigen (${all.size - list.size} weitere)")
         }

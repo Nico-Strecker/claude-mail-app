@@ -1,5 +1,7 @@
 package de.nico.mail.ui.inbox
 
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -449,11 +451,15 @@ fun InboxScreen(model: AppModel) {
                         Modifier.offset { IntOffset(0, (stripBottom - areaTop + 4.dp.toPx()).roundToInt()) }.zIndex(2f),
                     ) { TickerList(model, counts, today, currentTick, currentEvent) }
                 }
-                AnimatedVisibility(
-                    !hideBar,
-                    enter = expandVertically(tween(240), Alignment.Top) + fadeIn(tween(240)),
-                    exit = shrinkVertically(tween(240), Alignment.Top) + fadeOut(tween(180)),
-                ) {
+            }
+            // Liegt über der Liste und gleitet nur: so ruckelt beim Scrollen nichts
+            AnimatedVisibility(
+                !hideBar,
+                Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(tween(240)) { it } + fadeIn(tween(240)),
+                exit = slideOutVertically(tween(240)) { it } + fadeOut(tween(180)),
+            ) {
+                Box(Modifier.background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Black))) {
                     BottomBar(model, false) {
                         down = false
                         if (other) topOther++ else topRelevant++
@@ -498,7 +504,8 @@ private fun Overlay(visible: Boolean, modifier: Modifier, content: @Composable (
 fun FolderScreen(model: AppModel, name: String) {
     val folder = model.folders.firstOrNull { it.name == name }
     val all = model.visibleMails
-    val list = remember(all, folder) { if (folder == null) emptyList() else all.filter(folder::matches) }
+    val sort = model.sort
+    val list = remember(all, folder, sort) { if (folder == null) emptyList() else sort.apply(all.filter(folder::matches)) }
     Column(Modifier.fillMaxSize()) {
         if (model.selected.isNotEmpty()) SelectionBar(model, list, model.hasOlder, model::loadOlder)
         else Header(name, { model.back() }) {
@@ -515,7 +522,9 @@ fun BoxScreen(model: AppModel, box: Mailbox) {
         if (model.selected.isNotEmpty()) SelectionBar(model, model.boxMails)
         else Header(box.label, { model.back() })
         PullBar(model.busy, { model.loadBox(box) }) {
-            MailList(model, model.boxMails, swipeable = false)
+            val sort = model.sort
+            val mails = model.boxMails
+            MailList(model, remember(mails, sort) { sort.apply(mails) }, swipeable = false)
         }
     }
 }

@@ -71,18 +71,19 @@ fun LetterBar(
     val density = LocalDensity.current
     val area = with(density) { maxHeight.toPx() }
     val row = with(density) { 26.dp.toPx() }
-    // Nie höher als der weiche Verlauf am oberen Rand der Liste
-    val fade = with(density) { 72.dp.roundToPx() }
-    val start by remember(area) { derivedStateOf { from().coerceIn(fade, maxOf(fade, (area * 0.45f).roundToInt())) } }
+    // Nie höher als der weiche Verlauf am oberen Rand und nie tiefer als Ticker samt Hinweisen
+    val lowest = with(density) { 100.dp.roundToPx() }
+    val highest = with(density) { 200.dp.roundToPx() }
+    val start = remember { derivedStateOf { from().coerceIn(lowest, highest) } }
     // Während des Ziehens bleibt die Leiste stehen, auch wenn der Kopf dabei wegrollt
     var held by remember { mutableStateOf<Int?>(null) }
-    val barTop = (held ?: start) + with(density) { 6.dp.toPx() }
-    val top by rememberUpdatedState(barTop)
+    val gap = with(density) { 6.dp.toPx() }
+    // Wird erst beim Platzieren gelesen: beim Scrollen wandert die Leiste nur, nichts wird neu aufgebaut
+    fun barTop() = (held ?: start.value) + gap
     var finger by remember { mutableStateOf(0f) }
     val shown by remember { derivedStateOf { here() } }
-    // Unten bleibt Platz für den Schreiben-Knopf
-    val free = maxHeight - with(density) { barTop.toDp() } - 96.dp
-    val letterHeight = minOf(19.dp, free / firsts.size.coerceAtLeast(1))
+    // Feste Höhe je Buchstabe, unten bleibt Platz für den Schreiben-Knopf
+    val letterHeight = minOf(19.dp, (maxHeight - 284.dp).coerceAtLeast(200.dp) / firsts.size.coerceAtLeast(1))
 
     fun choose(next: Pick) {
         val old = pick
@@ -95,7 +96,7 @@ fun LetterBar(
 
     Column(
         // Breit und mit Abstand zum Rand, damit die Zurück-Geste des Handys nicht dazwischenfunkt
-        Modifier.align(Alignment.TopEnd).offset { IntOffset(0, barTop.roundToInt()) }.padding(end = 12.dp).width(28.dp)
+        Modifier.align(Alignment.TopEnd).offset { IntOffset(0, barTop().roundToInt()) }.padding(end = 12.dp).width(28.dp)
             .systemGestureExclusion()
             .clip(CircleShape).background(Panel.copy(alpha = 0.85f))
             .onSizeChanged { barHeight = it.height.coerceAtLeast(1) }
@@ -104,7 +105,7 @@ fun LetterBar(
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()
-                    held = start
+                    held = start.value
                     var change = down
                     while (change.pressed) {
                         val letters = current.first
@@ -119,8 +120,8 @@ fun LetterBar(
                             val seconds = Letters.at(current.second, old.first.toString())
                             // Die zweite Spalte erscheint auf Höhe des Fingers und bleibt dann stehen
                             val columnTop = if (old.second != null) old.secondTop
-                            else (top + y - seconds.size * row / 2).coerceIn(0f, maxOf(0f, area - seconds.size * row))
-                            val i = ((top + y - columnTop) / row).toInt().coerceIn(0, maxOf(0, seconds.size - 1))
+                            else (barTop() + y - seconds.size * row / 2).coerceIn(0f, maxOf(0f, area - seconds.size * row))
+                            val i = ((barTop() + y - columnTop) / row).toInt().coerceIn(0, maxOf(0, seconds.size - 1))
                             seconds.getOrNull(i)?.let { choose(Pick(old.first, it, columnTop)) }
                         }
                         change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
@@ -149,7 +150,7 @@ fun LetterBar(
     pick?.let { p ->
         Box(
             Modifier.align(Alignment.TopEnd)
-                .offset { IntOffset(-112.dp.toPx().roundToInt(), (barTop + finger - 100.dp.toPx()).coerceAtLeast(0f).roundToInt()) }
+                .offset { IntOffset(-112.dp.toPx().roundToInt(), (barTop() + finger - 100.dp.toPx()).coerceAtLeast(0f).roundToInt()) }
                 .size(84.dp).clip(CircleShape).background(GreenDark).border(2.dp, Green, CircleShape),
             contentAlignment = Alignment.Center,
         ) {

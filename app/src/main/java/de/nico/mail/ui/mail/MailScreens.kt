@@ -533,7 +533,8 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             Row(
-                Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Rand außerhalb des Scrollens: links neben dem Pfeil läuft so nichts durch
+                Modifier.padding(horizontal = 16.dp).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 // Alle Knöpfe auf einer Höhe, auch die selbst gebauten
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -560,6 +561,7 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
                         if (files.size > 1) Row(
                             Modifier.zIndex(1f).offset { IntOffset(scroll.value.coerceAtMost(maxOf(0, width - arrow)), 0) }.fillMaxHeight().background(Panel),
                         ) {
+                            Line()
                             Box(Modifier.fillMaxHeight().width(44.dp).background(GreenDark).clickable { open = false }, contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.ChevronLeft, "Einklappen", tint = Green)
                             }

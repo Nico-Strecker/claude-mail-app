@@ -79,7 +79,7 @@ Neue Funktionen
 
 Gestaltung
 - [x] G1 Anhänge: ein Anhang mit Namen, ohne Büroklammer am Rand. Ab zwei eine Pille "n Anhänge"; antippen lässt die einzelnen Pillen federnd nach rechts herausschießen, mit Einklappen und "Alle laden"
-- [ ] G2 Regeln und virtuelle Ordner anlegen: Bedienung von Grund auf überarbeiten
+- [x] G2 Regeln und virtuelle Ordner anlegen: Bedienung von Grund auf überarbeiten
 - [x] G3 Gesetzte Bedingungen antippen und ändern (z. B. Adresse auf "@xyz.de" kürzen)
 
 Umbau (Plan freigegeben)
@@ -158,3 +158,15 @@ Umbau (Plan freigegeben)
 - [ ] Suche in Stufen (Betreff, Absender, Inhalt) mit zweifarbigem Ladebalken
 - [ ] Regeln: weitere Aktionen (Ordner, Archiv, Papierkorb)
 - [ ] Sync der Einstellungen über eine Datei in Google Drive ohne Cloud-Projekt
+
+## Wünsche vom 27.12. (dritte Runde, 15:01 bis 21:36)
+
+- [x] G1 Spam-Warnung als Aufzählungsliste, besser lesbar
+- [x] G2 Spam/virtuelle Ordner: Laufleiste unsortiert (S, L, A, H …)
+- [x] G3 Unverständliche Meldung "[…]" in den Meldungen erklären und lesbar machen
+- [x] G4 Gefälschte Bank-Mail über Weiterleitungs-Link wird nicht erkannt
+- [x] G5 Vorschau zeigt HTML-Codes (&#115;) statt Buchstaben
+- [x] G6 Schwarzer Balken rechts neben Ticker/Info-Boxen bei Sortierung nach Absender
+- [x] G7 Laufleiste noch zu hoch, Scrollen stottert
+- [x] G8 Anhang-Leiste: Inhalt läuft links neben dem Einklappen-Pfeil heraus
+- [x] G9 Suche springt beim Scrollen (Video)
