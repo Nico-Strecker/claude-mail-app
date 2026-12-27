@@ -1,12 +1,9 @@
 package de.nico.mail.ui.components
 
-import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.layout
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -83,15 +80,11 @@ fun LetterBar(
     // Oben unter Ticker und Hinweisen; rollen die weg, dehnt sich die Leiste bis unter den weichen Verlauf aus
     val lowest = with(density) { 62.dp.roundToPx() }
     val start = remember(area) { derivedStateOf { from().coerceIn(lowest, maxOf(lowest, (area * 0.45f).roundToInt())) } }
-    // Die Leiste gleitet ihrem Ziel nach, auch wenn der Kopf beim schnellen Wischen auf einmal verschwindet
-    val glide = remember { Animatable(start.value.toFloat()) }
-    LaunchedEffect(start) {
-        snapshotFlow { start.value }.collectLatest { glide.animateTo(it.toFloat(), spring(stiffness = 220f)) }
-    }
     // Während des Ziehens bleibt die Leiste stehen
     var held by remember { mutableStateOf<Float?>(null) }
     val gap = with(density) { 6.dp.toPx() }
-    fun barTop() = (held ?: glide.value) + gap
+    // Ohne eigene Animation: die Leiste hängt direkt am Kopf der Liste, hin wie zurück ohne Nachlaufen
+    fun barTop() = (held ?: start.value.toFloat()) + gap
     var finger by remember { mutableStateOf(0f) }
     val shown by remember { derivedStateOf { here() } }
 
@@ -104,7 +97,21 @@ fun LetterBar(
         if (position >= 0) go(position)
     }
 
-    Column(
+    Layout(
+        content = {
+            firsts.forEach { letter ->
+                val active = if (pick != null) pick?.first == letter else shown == letter
+                Box(
+                    Modifier.size(22.dp, 20.dp).clip(CircleShape).background(if (active) GreenDark else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        letter.toString(), fontSize = 12.sp, lineHeight = 13.sp,
+                        color = if (active) Green else Grey, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                    )
+                }
+            }
+        },
         // Breit und mit Abstand zum Rand, damit die Zurück-Geste des Handys nicht dazwischenfunkt
         Modifier.align(Alignment.TopEnd)
             // Höhe und Lage erst beim Vermessen bestimmen: nichts wird neu zusammengesetzt
@@ -124,7 +131,7 @@ fun LetterBar(
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()
-                    held = glide.value
+                    held = start.value.toFloat()
                     var change = down
                     while (change.pressed) {
                         val letters = current.first
@@ -150,18 +157,13 @@ fun LetterBar(
                     held = null
                 }
             },
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        firsts.forEach { letter ->
-            val active = if (pick != null) pick?.first == letter else shown == letter
-            Box(
-                Modifier.weight(1f).width(22.dp).clip(CircleShape).background(if (active) GreenDark else Color.Transparent),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    letter.toString(), fontSize = 12.sp, lineHeight = 13.sp,
-                    color = if (active) Green else Grey, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
-                )
+    ) { measurables, constraints ->
+        val items = measurables.map { it.measure(Constraints()) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val slot = constraints.maxHeight.toFloat() / items.size.coerceAtLeast(1)
+            // Auf Bruchteile von Pixeln verschoben: beim Wachsen zittern die Buchstaben nicht einzeln
+            items.forEachIndexed { i, item ->
+                item.placeWithLayer((constraints.maxWidth - item.width) / 2, 0) { translationY = slot * i + (slot - item.height) / 2 }
             }
         }
     }

@@ -339,6 +339,8 @@ fun InboxScreen(model: AppModel) {
     var down by remember { mutableStateOf(false) }
     val hideBar = down && small
     val fabBottom by animateDpAsState(if (hideBar) 20.dp else 80.dp, label = "fab")
+    // Mit Laufleiste rückt der Schreiben-Knopf nach links; so kann die Leiste immer gleich lang bleiben
+    val fabEnd by animateDpAsState(if (model.sort == SortMode.SENDER) 52.dp else 20.dp, label = "fabEnd")
     val scope = rememberCoroutineScope()
     val closeOnScroll = remember {
         object : NestedScrollConnection {
@@ -436,7 +438,7 @@ fun InboxScreen(model: AppModel) {
                             label = "tab",
                         ) { shown ->
                             tabs.SaveableStateProvider(shown) {
-                                InboxTab(model, shown, if (shown) topOther else topRelevant, { if (shown == other) pull = it }, { if (shown == other) small = it }, { fabBottom + 68.dp }) {
+                                InboxTab(model, shown, if (shown) topOther else topRelevant, { if (shown == other) pull = it }, { if (shown == other) small = it }, { 68.dp }) {
                                     Box(Modifier.onGloballyPositioned { if (shown == other) stripBottom = it.boundsInRoot().bottom }) {
                                         TickerStrip(model, counts, today, tickerOpen, { tickerOpen = !tickerOpen }) { folder, event -> currentTick = folder; currentEvent = event }
                                     }
@@ -470,7 +472,7 @@ fun InboxScreen(model: AppModel) {
             }
             FloatingActionButton(
                 { model.go(Screen.Compose()) },
-                Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = fabBottom),
+                Modifier.align(Alignment.BottomEnd).padding(end = fabEnd, bottom = fabBottom),
                 containerColor = Green, contentColor = Black,
             ) { Icon(Icons.Outlined.Edit, "Neue Mail") }
         }
