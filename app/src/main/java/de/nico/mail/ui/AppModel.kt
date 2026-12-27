@@ -150,7 +150,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         blocklist // neu bewerten, sobald die Liste geladen ist
         if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
         val address = mail.fromAddress.lowercase()
-        val checked = Spam.check(mail, address in settings.trusted, bodies[mail.key]?.html, Blocklist::contains)
+        val checked = Spam.check(mail, address in settings.trusted, bodies[mail.key]?.html, bodies[mail.key]?.text, Blocklist::contains)
         return if (address in settings.suspects && checked.risk != Risk.DANGER) {
             Verdict(Risk.SUSPECT, listOf("Von dir als vermutlich Spam markiert") + checked.reasons)
         } else checked
@@ -162,7 +162,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Mailtexte, die gerade im Arbeitsspeicher liegen: Anzahl und Zeichen mal zwei. */
     fun loadedTexts() = bodies.size to bodies.values.sumOf { (it.text.length + (it.html?.length ?: 0)) * 2L }
 
-    fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html)
+    fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html, bodies[mail.key]?.text)
 
     private fun updateBlocklist() = viewModelScope.launch {
         if (!settings.spamCheck) return@launch

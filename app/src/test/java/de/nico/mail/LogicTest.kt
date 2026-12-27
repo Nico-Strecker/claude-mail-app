@@ -360,4 +360,19 @@ class LogicTest {
         assertTrue(rule.matches(old))
         assertFalse(rule.matches(old.copy(date = System.currentTimeMillis())))
     }
+
+    @Test
+    fun decoyMailNeedsUnrelatedTextAndOnlyOneLinkedImage() {
+        val filler = "Gestern berichtete unsere Redaktion ausführlich über Gartenarbeit, Wetterlage, Fahrradwege, " +
+            "Büchereien, Sportvereine, Konzerte, Museen, Wanderrouten, Kochrezepte sowie Blumenzucht und Vogelkunde."
+        val image = "<html><head><title>Ganz anderes</title></head><body><a href=\"https://ziel.example/x\"><img src=\"a.png\"></a>" +
+            "<p>Jetzt Guthaben abholen</p></body></html>"
+        assertTrue(Spam.decoy(filler, image))
+        val m = mail("service@unbekannt.example", "Auszahlung")
+        assertEquals(Risk.SUSPECT, Spam.check(m, false, image, filler) { false }.risk)
+        // Echte Bild-Newsletter haben Links im Textteil oder dieselben Wörter
+        assertTrue(!Spam.decoy("$filler https://laden.example/abmelden", image))
+        assertTrue(!Spam.decoy(filler, "<p>$filler</p><a href=\"https://a.example\"><img src=\"a.png\"></a>"))
+        assertTrue(!Spam.decoy(filler, "<p>Hallo</p><img src=\"a.png\">"))
+    }
 }

@@ -137,7 +137,7 @@ Umbau (Plan freigegeben)
 - [x] C1 Spam im 3-Punkt-Menü: roter Schild statt Warndreieck
 - [x] C2 "Abmelden" verschwindet nach Erfolg bis zur nächsten Mail des Absenders
 - [x] C3 "Abmelden" auch ohne Kopfzeile, wenn die Mail unten einen Abmelde-Link hat
-- [ ] C4 Spam über missbrauchte Server/Formulare allgemein erkennen, nur wenn zuverlässig
+- [x] C4 Spam über missbrauchte Server/Formulare allgemein erkennen, nur wenn zuverlässig
 - [x] D1 "Mehr vom Absender" ausblenden, wenn die Suche schon auf diesen Absender gefiltert ist
 - [x] D2 Einstellung: neue Suche öffnen oder aktuelle ersetzen
 - [x] D3 Suche: offene Filterleiste schließt sich beim Scrollen weich
