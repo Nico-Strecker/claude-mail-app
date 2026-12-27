@@ -143,16 +143,22 @@ class Store(private val context: Context) {
         }
     }.getOrDefault(emptyList())
 
+    private fun entry(m: Mail): JSONObject =
+        JSONObject().put("account", m.account).put("uid", m.uid).put("from", m.from)
+            .put("address", m.fromAddress).put("subject", m.subject).put("date", m.date)
+            .put("unread", m.unread).put("bulk", m.bulk).put("files", JSONArray(m.attachments))
+            .put("preview", m.preview)
+            .put("dmarc", m.dmarcFail).put("spf", m.spfFail).put("spam", m.serverSpam).put("size", m.size)
+            .put("unverified", m.unverified).put("broken", m.brokenSignature)
+
+    /** So viele Bytes belegt diese Mail im Index. */
+    fun indexBytes(m: Mail): Int = entry(m).toString().toByteArray().size
+
     fun cacheMails(mails: List<Mail>) {
         val a = JSONArray()
         mails.forEach {
             a.put(
-                JSONObject().put("account", it.account).put("uid", it.uid).put("from", it.from)
-                    .put("address", it.fromAddress).put("subject", it.subject).put("date", it.date)
-                    .put("unread", it.unread).put("bulk", it.bulk).put("files", JSONArray(it.attachments))
-                    .put("preview", it.preview)
-                    .put("dmarc", it.dmarcFail).put("spf", it.spfFail).put("spam", it.serverSpam).put("size", it.size)
-                    .put("unverified", it.unverified).put("broken", it.brokenSignature)
+                entry(it)
             )
         }
         runCatching {

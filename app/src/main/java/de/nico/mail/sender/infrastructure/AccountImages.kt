@@ -24,6 +24,9 @@ object AccountImages {
         java.util.Optional.ofNullable(file(context, email).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) })
     }.orElse(null)
 
+    /** Größe des eigenen Bildes in Bytes, 0 ohne Bild. */
+    fun bytes(context: Context, email: String): Long = file(context, email).length()
+
     fun remove(context: Context, email: String) {
         file(context, email).delete()
         cache.remove(email.lowercase())

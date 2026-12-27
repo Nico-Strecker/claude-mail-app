@@ -1,5 +1,6 @@
 package de.nico.mail.ui.components
 
+import androidx.compose.ui.unit.TextUnit
 import de.nico.mail.ui.Black
 import de.nico.mail.settings.domain.AccountLook
 import de.nico.mail.sender.domain.accountTag
@@ -214,18 +215,19 @@ fun ActionRow(content: @Composable () -> Unit) = Row(
 
 /** Umschalter, dessen Markierung weich zur Auswahl gleitet. */
 @Composable
-fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, pick: (Int) -> Unit) =
-    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(4.dp)) {
+fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, compact: Boolean = false, pick: (Int) -> Unit) =
+    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(if (compact) 2.dp else 4.dp)) {
+        val height by animateDpAsState(if (compact) 28.dp else 42.dp, label = "height")
         val width = maxWidth / options.size
         val x by animateDpAsState(width * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "pill")
-        Area(Modifier.offset(x = x).width(width).height(42.dp).clip(RoundedCornerShape(21.dp)).background(GreenDark))
+        Area(Modifier.offset(x = x).width(width).height(height).clip(RoundedCornerShape(21.dp)).background(GreenDark))
         Row {
             options.forEachIndexed { i, label ->
                 val color by animateColorAsState(if (selected == i) Green else Grey, label = "text")
                 Area(
-                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(21.dp)).clickable { pick(i) },
+                    Modifier.weight(1f).height(height).clip(RoundedCornerShape(21.dp)).clickable { pick(i) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, color = color, fontWeight = FontWeight.Bold, maxLines = 1) }
+                ) { Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = if (compact) 13.sp else TextUnit.Unspecified, maxLines = 1) }
             }
         }
     }

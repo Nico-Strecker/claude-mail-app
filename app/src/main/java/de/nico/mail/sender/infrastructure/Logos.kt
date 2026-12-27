@@ -122,6 +122,10 @@ object Logos {
     }.getOrNull()
 
     /** Woher das angezeigte Logo stammt (für den Debug-Einblick). */
+    /** Größe des gespeicherten Logos in Bytes, 0 ohne Logo. */
+    fun bytes(context: Context, domains: List<String>): Long =
+        domains.map { File(File(context.cacheDir, FOLDER), it) }.firstOrNull { it.exists() }?.length() ?: 0
+
     fun source(context: Context, domains: List<String>): String? {
         val dir = File(context.cacheDir, FOLDER)
         val domain = domains.firstOrNull { File(dir, it).exists() } ?: return null

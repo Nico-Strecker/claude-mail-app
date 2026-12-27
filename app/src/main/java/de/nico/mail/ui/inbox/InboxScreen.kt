@@ -311,10 +311,13 @@ fun InboxScreen(model: AppModel) {
     var stripBottom by remember { mutableFloatStateOf(0f) }
     var screenTop by remember { mutableFloatStateOf(0f) }
     var listTop by remember { mutableFloatStateOf(0f) }
+    // Beim Hochwischen wird Relevant/Sonstige schmaler, beim Zurückwischen wieder groß
+    var compact by remember { mutableStateOf(false) }
     val closeOnScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 tickerOpen = false
+                if (available.y < -4f) compact = true else if (available.y > 4f) compact = false
                 return Offset.Zero
             }
         }
@@ -388,7 +391,8 @@ fun InboxScreen(model: AppModel) {
                 StatusLine(model.busy || model.loadingOlder) { pull }
                 Box(Modifier.weight(1f).onGloballyPositioned { areaTop = it.boundsInRoot().top }) {
                     Column(Modifier.fillMaxSize().nestedScroll(closeOnScroll)) {
-                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 1.dp)) {
+                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 1.dp), compact) {
+                            compact = false
                             if (other == (it == 1)) { if (other) topOther++ else topRelevant++ }
                             other = it == 1
                             tickerOpen = false

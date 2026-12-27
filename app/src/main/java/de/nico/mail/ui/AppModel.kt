@@ -158,6 +158,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun listed(domain: String) = Blocklist.contains(domain)
 
+    fun indexBytes(mail: Mail) = store.indexBytes(mail)
+    /** Mailtexte, die gerade im Arbeitsspeicher liegen: Anzahl und Zeichen mal zwei. */
+    fun loadedTexts() = bodies.size to bodies.values.sumOf { (it.text.length + (it.html?.length ?: 0)) * 2L }
+
     fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html)
 
     private fun updateBlocklist() = viewModelScope.launch {

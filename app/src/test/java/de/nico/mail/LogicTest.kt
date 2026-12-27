@@ -1,6 +1,7 @@
 package de.nico.mail
 
 
+import de.nico.mail.shared.Storage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -295,12 +296,19 @@ class LogicTest {
     }
 
     @Test fun unprovenSenderWithBrokenSignatureIsSuspicious() {
-        val m = mail("info@example.org", "Umfrage").copy(unverified = true)
+        val m = mail("info@example.org", "Umfrage").copy(from = "Umfrage-Team", unverified = true)
         assertEquals(Risk.NONE, Spam.check(m, false) { false }.risk)
         assertEquals(Risk.SUSPECT, Spam.check(m.copy(brokenSignature = true), false) { false }.risk)
         assertEquals(Risk.SUSPECT, Spam.check(m, false, "<div style=\"background:url(http://192.0.2.7/t)\"></div>") { false }.risk)
         assertEquals(Risk.NONE, Spam.check(m.copy(brokenSignature = true), true) { false }.risk)
         assertTrue(!Spam.linksToBareIp("<a href=\"https://192.example.org/1.2.3.4\">x</a>"))
+    }
+
+    @Test fun storageIsGroupedByPath() {
+        assertEquals("Mail-Index (Zwischenspeicher)", Storage.group("files/mails2.bin"))
+        assertEquals("Absender-Logos", Storage.group("cache/logos4/example.org"))
+        assertEquals("Mail-Anzeige (WebView)", Storage.group("cache/WebView/Default/x"))
+        assertEquals("Sonstiges", Storage.group("code_cache/x"))
     }
 
     @Test fun searchFilters() {

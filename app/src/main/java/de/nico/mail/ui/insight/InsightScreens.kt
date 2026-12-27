@@ -1,5 +1,9 @@
 package de.nico.mail.ui.insight
 
+import de.nico.mail.shared.Storage
+import de.nico.mail.shared.formatSize
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
@@ -140,6 +144,31 @@ private fun Block(heading: String, content: @Composable () -> Unit) =
     }
 
 @Composable
+private fun SizeRow(label: String, bytes: Long) = Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Text(label, Modifier.weight(1f), fontSize = 14.sp)
+    Text(formatSize(bytes), color = Grey, fontSize = 14.sp)
+}
+
+/** Was die App auf dem Handy belegt, was nur im Arbeitsspeicher liegt und was auf dem Server. */
+@Composable
+private fun StorageBlock(model: AppModel) {
+    val context = LocalContext.current
+    val usage by produceState<List<Pair<String, Long>>?>(null) { value = withContext(Dispatchers.IO) { Storage.usage(context) } }
+    Block("SPEICHER AUF DEM HANDY") {
+        val list = usage
+        if (list == null) Text("Wird gemessen …", color = Grey)
+        else {
+            list.forEach { (name, bytes) -> SizeRow(name, bytes) }
+            HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
+            SizeRow("Zusammen", list.sumOf { it.second })
+        }
+        val (count, bytes) = model.loadedTexts()
+        SizeRow("Zusätzlich im Arbeitsspeicher: $count Mailtexte", bytes)
+        SizeRow("Auf dem Server: ${model.visibleMails.size} geladene Mails", model.visibleMails.sumOf { it.size })
+    }
+}
+
+@Composable
 fun InsightScreen(model: AppModel) {
     // Die Rechnung läuft im Hintergrund; animiert wird nur beim ersten Öffnen
     var played by rememberSaveable { mutableStateOf(false) }
@@ -213,6 +242,7 @@ fun InsightScreen(model: AppModel) {
                 }
                 if (data.blocked > 0) Bar("Von blockierten Absendern", data.blocked, data.blocked, Red, progress) { model.go(Screen.InsightList("blocked:")) }
             }
+            StorageBlock(model)
         }
     }
 }
@@ -326,6 +356,20 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
                     "Von dir als vermutlich Spam markiert" to (address in model.settings.suspects),
                     "Du vertraust dem Absender" to trusted,
                 ) + signals.map { it.title to it.hit },
+            )
+
+            val storage = LocalContext.current
+            val content = model.body(mail)
+            val domains = LogoSources.domains(mail.fromAddress)
+            Answer(
+                Icons.Outlined.Storage, "Wie viel Platz braucht sie?", "${formatSize(mail.size)} auf dem Server",
+                listOfNotNull(
+                    "Im Index auf dem Handy: ${formatSize(model.indexBytes(mail).toLong())}",
+                    content?.let { "Text im Arbeitsspeicher: ${formatSize(it.text.length * 2L)}, HTML: ${formatSize((it.html?.length ?: 0) * 2L)}" },
+                    content?.attachments?.takeIf { it.isNotEmpty() }?.let { a -> "Anhänge (erst beim Öffnen geladen): " + a.joinToString { "${it.name} ${formatSize(it.size.toLong())}" } },
+                    Logos.bytes(storage, domains).takeIf { it > 0 }?.let { "Logo des Absenders: ${formatSize(it)}" },
+                    AccountImages.bytes(storage, AccountImages.sender(address)).takeIf { it > 0 }?.let { "Dein Bild für den Absender: ${formatSize(it)}" },
+                ),
             )
 
             Answer(

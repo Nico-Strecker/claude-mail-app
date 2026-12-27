@@ -115,6 +115,9 @@ Umbau (Plan freigegeben)
 - [x] Pfeil für weitere Adressen steckt im "Route"-Knopf
 - [x] Spam: nicht nachweisbarer Absender, kaputte Signatur, Link auf IP-Adresse -> "verdächtig"; im Debug sichtbar
 - [x] Suchfilter einklappbar, bleiben dabei aktiv
+- [x] Debug: Speicherbedarf der App aufgeschlüsselt und je Mail
+- [x] Relevant/Sonstige wird beim Hochwischen schmaler
+- [ ] Umbau auf die saubere Struktur und neuere Versionen fortsetzen, alle Features getestet
 
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)
