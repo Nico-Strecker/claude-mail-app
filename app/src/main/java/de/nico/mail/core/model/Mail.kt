@@ -30,6 +30,10 @@ data class Mail(
     val dmarcFail: Boolean = false,
     val spfFail: Boolean = false,
     val serverSpam: Boolean = false,
+    /** Weder SPF noch DMARC eingerichtet und keine gültige DKIM-Signatur: der Absender ist nicht nachweisbar. */
+    val unverified: Boolean = false,
+    /** Die Mail trägt eine DKIM-Signatur, die nicht aufgeht. */
+    val brokenSignature: Boolean = false,
     /** Größe auf dem Server in Bytes. */
     val size: Long = 0,
 ) {

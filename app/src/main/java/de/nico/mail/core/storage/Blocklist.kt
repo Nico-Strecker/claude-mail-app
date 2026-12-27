@@ -8,16 +8,22 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * Phishing-Domains von github.com/phishdestroy/destroylist (MIT). Die Liste wird geladen und
- * lokal abgeglichen; Absender verlassen das Gerät nie. Gespeichert werden nur sortierte Prüfsummen.
+ * Phishing-Domains von github.com/phishdestroy/destroylist (MIT) und Bedrohungs-Domains von
+ * github.com/hagezi/dns-blocklists (TIF mini, GPL-3.0). Die Listen werden geladen und lokal abgeglichen; Absender verlassen das Gerät nie. Gespeichert werden nur sortierte Prüfsummen.
  */
 object Blocklist {
-    private const val URL_LIST = "https://raw.githubusercontent.com/phishdestroy/destroylist/main/list.txt"
+    private val lists = listOf(
+        "https://raw.githubusercontent.com/phishdestroy/destroylist/main/list.txt",
+        "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt",
+    )
     private const val MAX_BYTES = 30_000_000L
 
     @Volatile private var hashes = LongArray(0)
 
-    private fun file(context: Context) = File(context.filesDir, "blocklist.bin")
+    private fun file(context: Context) = File(context.filesDir, "blocklist2.bin")
+
+    /** Stand mit nur einer Liste; gilt, bis die neue geladen ist. */
+    private fun old(context: Context) = File(context.filesDir, "blocklist.bin")
 
     fun hash(domain: String): Long = domain.fold(-3750763034362895579L) { h, c -> (h xor c.code.toLong()) * 1099511628211L }
 
@@ -25,7 +31,7 @@ object Blocklist {
 
     fun load(context: Context) {
         runCatching {
-            DataInputStream(file(context).inputStream().buffered()).use { input ->
+            DataInputStream((file(context).takeIf { it.exists() } ?: old(context)).inputStream().buffered()).use { input ->
                 hashes = LongArray(input.readInt()) { input.readLong() }
             }
         }
@@ -36,7 +42,23 @@ object Blocklist {
     fun update(context: Context): Boolean {
         val target = file(context)
         if (System.currentTimeMillis() - target.lastModified() < 86_400_000L) return false
-        val c = URL(URL_LIST).openConnection() as HttpsURLConnection
+        // Fällt eine Liste aus, bleibt der bisherige Stand
+        val result = lists.flatMap { download(it) ?: return false }.toLongArray()
+        result.sort()
+        val temp = File(target.path + ".tmp")
+        DataOutputStream(temp.outputStream().buffered()).use { out ->
+            out.writeInt(result.size)
+            result.forEach { out.writeLong(it) }
+        }
+        temp.renameTo(target)
+        old(context).delete()
+        hashes = result
+        return true
+    }
+
+    /** Null bei leerer oder abgeschnittener Antwort. */
+    private fun download(url: String): List<Long>? {
+        val c = URL(url).openConnection() as HttpsURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 30000
         try {
@@ -46,18 +68,8 @@ object Blocklist {
                 lines.onEach { read += it.length; require(read < MAX_BYTES) }
                     .map { it.trim().lowercase() }.filter { it.isNotEmpty() && !it.startsWith("#") }
                     .map { hash(it) }.toList()
-            }.toLongArray()
-            // Eine leere oder abgeschnittene Antwort ersetzt die alte Liste nicht
-            if (result.size < 1000) return false
-            result.sort()
-            val temp = File(target.path + ".tmp")
-            DataOutputStream(temp.outputStream().buffered()).use { out ->
-                out.writeInt(result.size)
-                result.forEach { out.writeLong(it) }
             }
-            temp.renameTo(target)
-            hashes = result
-            return true
+            return result.takeIf { it.size >= 1000 }
         } finally {
             c.disconnect()
         }

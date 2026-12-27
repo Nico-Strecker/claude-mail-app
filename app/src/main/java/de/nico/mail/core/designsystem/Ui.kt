@@ -1,5 +1,10 @@
 package de.nico.mail.core.designsystem
 
+import androidx.compose.ui.unit.TextUnit
+import de.nico.mail.core.designsystem.Black
+import de.nico.mail.core.model.AccountLook
+import de.nico.mail.core.domain.accountTag
+import androidx.compose.ui.text.TextStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -141,23 +146,49 @@ fun LoadingBar(modifier: Modifier = Modifier, color: Color = Color(0xFFB9DC9A), 
     }
 }
 
-/** Konto: eigenes Bild, sonst Logo des Anbieters, sonst Anfangsbuchstabe. */
+/**
+ * Konto: Logo des Anbieters und eigenes Bild, je nach Wahl eines groß und das andere klein unten rechts.
+ * Ohne eigenes Bild unterscheidet ein Kürzel die Konten desselben Anbieters.
+ */
 @Composable
 fun AccountImage(model: AppModel, email: String, size: Int) {
     val context = LocalContext.current
     val logos = model.settings.logos
-    val image by produceState<ImageBitmap?>(null, email, logos, model.iconVersion) {
+    val images by produceState<Pair<ImageBitmap?, ImageBitmap?>>(null to null, email, logos, model.iconVersion) {
         value = withContext(Dispatchers.IO) {
-            runCatching {
-                AccountImages.load(context, email)?.asImageBitmap()
-                    ?: if (logos) Logos.fetch(context, listOf(providerDomain(email)), true) else null
-            }.getOrNull()
+            val own = runCatching { AccountImages.load(context, email)?.asImageBitmap() }.getOrNull()
+            val logo = runCatching { if (logos) Logos.fetch(context, listOf(providerDomain(email)), true) else null }.getOrNull()
+            own to logo
         }
     }
-    val shown = image
-    Box(Modifier.size(size.dp).clip(CircleShape).background(if (shown != null) White else GreenDark), contentAlignment = Alignment.Center) {
-        if (shown != null) Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        else Text(email.take(1).uppercase(), color = Green, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp)
+    val (own, logo) = images
+    val look = AccountLook.entries.firstOrNull { it.name == model.settings.accountLooks[email] } ?: AccountLook.LOGO_BIG
+    val (main, badge) = when {
+        own == null -> logo to null
+        logo == null || look == AccountLook.PICTURE -> own to null
+        look == AccountLook.LOGO -> logo to null
+        look == AccountLook.PICTURE_BIG -> own to logo
+        else -> logo to own
+    }
+    // Nur ohne eigenes Bild braucht es das Kürzel
+    val tag = if (own == null) accountTag(email, model.accounts.map { it.email }) else null
+    val small = (size * 0.5f).dp
+    Box(Modifier.size(size.dp)) {
+        Box(Modifier.fillMaxSize().clip(CircleShape).background(if (main != null) White else GreenDark), contentAlignment = Alignment.Center) {
+            if (main != null) Image(main, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            else Text(email.take(1).uppercase(), color = Green, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp)
+        }
+        if (badge != null || tag != null) Box(
+            Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(small).clip(CircleShape)
+                .background(Black).padding(1.5.dp).clip(CircleShape).background(if (badge != null) White else Green),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (badge != null) Image(badge, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            else Text(
+                tag.orEmpty(), color = Black, fontWeight = FontWeight.Bold, maxLines = 1,
+                style = TextStyle(fontSize = (size * 0.24f).sp, lineHeight = (size * 0.24f).sp),
+            )
+        }
     }
 }
 
@@ -178,18 +209,19 @@ fun ActionRow(content: @Composable () -> Unit) = Row(
 
 /** Umschalter, dessen Markierung weich zur Auswahl gleitet. */
 @Composable
-fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, pick: (Int) -> Unit) =
-    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(4.dp)) {
+fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, compact: Boolean = false, pick: (Int) -> Unit) =
+    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(if (compact) 2.dp else 4.dp)) {
+        val height by animateDpAsState(if (compact) 28.dp else 42.dp, label = "height")
         val width = maxWidth / options.size
         val x by animateDpAsState(width * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "pill")
-        Area(Modifier.offset(x = x).width(width).height(42.dp).clip(RoundedCornerShape(21.dp)).background(GreenDark))
+        Area(Modifier.offset(x = x).width(width).height(height).clip(RoundedCornerShape(21.dp)).background(GreenDark))
         Row {
             options.forEachIndexed { i, label ->
                 val color by animateColorAsState(if (selected == i) Green else Grey, label = "text")
                 Area(
-                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(21.dp)).clickable { pick(i) },
+                    Modifier.weight(1f).height(height).clip(RoundedCornerShape(21.dp)).clickable { pick(i) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, color = color, fontWeight = FontWeight.Bold, maxLines = 1) }
+                ) { Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = if (compact) 13.sp else TextUnit.Unspecified, maxLines = 1) }
             }
         }
     }

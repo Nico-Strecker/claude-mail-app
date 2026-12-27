@@ -29,7 +29,7 @@ class DemoMailActivity : ComponentActivity() {
         val text = (1..60).joinToString("") { "<p>Absatz $it: Dies ist eine lange Beispielmail zum Scrollen.</p>" }
         model.preload(
             mail,
-            Body("", "<div style='background:#fff;color:#222'><p>Besuch uns: Hauptstraße 5, 91171 Greding</p>$text</div>", listOf(Attachment(0, "rechnung.pdf", "application/pdf", 120_000), Attachment(1, "bedingungen.pdf", "application/pdf", 80_000)), "<https://example.org/ab>", false, ""),
+            Body("", "<div style='background:#fff;color:#222'><p>Besuch uns: Hauptstraße 5, 12345 Musterstadt</p><p>Zweiter Ort: Beispielweg 3, 12345 Musterstadt</p>$text</div>", listOf(Attachment(0, "rechnung.pdf", "application/pdf", 120_000), Attachment(1, "bedingungen.pdf", "application/pdf", 80_000)), "<https://example.org/ab>", false, ""),
         )
         setContent { MailTheme { Surface(Modifier.fillMaxSize(), color = Black) { Box(Modifier.safeDrawingPadding()) { ReadScreen(model, mail) } } } }
     }
@@ -37,7 +37,7 @@ class DemoMailActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent.getBooleanExtra("read", false)) return read()
-        val html = "<div style='background:#ffffff;color:#222;font-family:sans-serif;padding:16px'>" +
+        val html = "<meta name='color-scheme' content='light only'><div style='background:#ffffff;color:#222;font-family:sans-serif;padding:16px'>" +
             "<h2 style='color:#0a3d91'>Deine Rechnung ist da</h2><p>Hallo Nico,<br>deine Abrechnung für Dezember liegt bereit.</p>" +
             "<table style='width:100%;background:#f2f2f2'><tr><td>Betrag</td><td align='right'><b>42,10 EUR</b></td></tr></table>" +
             "<p><a href='https://example.org'>Zum Kundenportal</a></p></div>"

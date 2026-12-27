@@ -45,3 +45,17 @@ fun providerDomain(email: String): String {
         else -> domain
     }
 }
+
+/**
+ * Kürzel für Konten beim selben Anbieter: ein Buchstabe, bei gleichem Anfang zusätzlich der erste, der abweicht.
+ * null, wenn es beim Anbieter nur dieses eine Konto gibt.
+ */
+fun accountTag(email: String, all: List<String>): String? {
+    val others = all.filter { !it.equals(email, true) && providerDomain(it) == providerDomain(email) }
+    if (others.isEmpty()) return null
+    val own = email.substringBefore('@').lowercase()
+    val close = others.map { it.substringBefore('@').lowercase() }.filter { it.firstOrNull() == own.firstOrNull() }
+    if (close.isEmpty()) return own.take(1).uppercase()
+    val differs = own.indices.firstOrNull { i -> close.all { it.getOrNull(i) != own[i] } }
+    return (own.take(1) + (differs?.let { own[it].toString() } ?: "")).uppercase()
+}

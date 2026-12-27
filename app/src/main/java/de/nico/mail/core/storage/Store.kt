@@ -1,5 +1,6 @@
 package de.nico.mail.core.storage
 
+import de.nico.mail.core.domain.Recipients
 import android.content.Context
 import android.util.Base64
 import org.json.JSONArray
@@ -42,6 +43,18 @@ class Store(private val context: Context) {
             )
         }
         prefs.edit().putString("accounts", a.toString()).apply()
+    }
+
+    /** Verlauf der Empfänger, verschlüsselt: Wem man schreibt, ist privat. */
+    fun recipients(): Map<String, Recipients.Use> = runCatching {
+        val o = JSONObject(Vault.decrypt(prefs.getString("recipients", null) ?: return emptyMap()))
+        o.keys().asSequence().associateWith { o.getJSONArray(it).let { v -> Recipients.Use(v.getDouble(0), v.getLong(1)) } }
+    }.getOrDefault(emptyMap())
+
+    fun saveRecipients(history: Map<String, Recipients.Use>) {
+        val o = JSONObject()
+        history.forEach { (address, use) -> o.put(address, JSONArray().put(use.score).put(use.last)) }
+        prefs.edit().putString("recipients", Vault.encrypt(o.toString())).apply()
     }
 
     fun folders(): List<Folder> = prefs.getString("folders", null)?.let { Config.folders(JSONArray(it)) } ?: emptyList()
@@ -124,19 +137,27 @@ class Store(private val context: Context) {
                 it.optJSONArray("files")?.let { f -> List(f.length()) { i -> f.getString(i) } } ?: emptyList(),
                 it.getString("preview"),
                 dmarcFail = it.optBoolean("dmarc"), spfFail = it.optBoolean("spf"), serverSpam = it.optBoolean("spam"), size = it.optLong("size"),
+                unverified = it.optBoolean("unverified"), brokenSignature = it.optBoolean("broken"),
             )
         }
     }.getOrDefault(emptyList())
+
+    private fun entry(m: Mail): JSONObject =
+        JSONObject().put("account", m.account).put("uid", m.uid).put("from", m.from)
+            .put("address", m.fromAddress).put("subject", m.subject).put("date", m.date)
+            .put("unread", m.unread).put("bulk", m.bulk).put("files", JSONArray(m.attachments))
+            .put("preview", m.preview)
+            .put("dmarc", m.dmarcFail).put("spf", m.spfFail).put("spam", m.serverSpam).put("size", m.size)
+            .put("unverified", m.unverified).put("broken", m.brokenSignature)
+
+    /** So viele Bytes belegt diese Mail im Index. */
+    fun indexBytes(m: Mail): Int = entry(m).toString().toByteArray().size
 
     fun cacheMails(mails: List<Mail>) {
         val a = JSONArray()
         mails.forEach {
             a.put(
-                JSONObject().put("account", it.account).put("uid", it.uid).put("from", it.from)
-                    .put("address", it.fromAddress).put("subject", it.subject).put("date", it.date)
-                    .put("unread", it.unread).put("bulk", it.bulk).put("files", JSONArray(it.attachments))
-                    .put("preview", it.preview)
-                    .put("dmarc", it.dmarcFail).put("spf", it.spfFail).put("spam", it.serverSpam).put("size", it.size)
+                entry(it)
             )
         }
         runCatching {

@@ -174,6 +174,8 @@ object MailClient {
             dmarcFail = "dmarc=fail" in auth,
             spfFail = "spf=fail" in auth && "dkim=pass" !in auth,
             serverSpam = yes("X-Spam-Flag") || yes("X-Spam-Status"),
+            unverified = "spf=none" in auth && "dmarc=none" in auth && "dkim=pass" !in auth,
+            brokenSignature = ("dkim=permerror" in auth || "dkim=fail" in auth) && "dkim=pass" !in auth,
             size = runCatching { m.size.toLong() }.getOrDefault(0).coerceAtLeast(0),
         )
     }

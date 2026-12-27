@@ -1,5 +1,13 @@
 package de.nico.mail.inbox.ui
 
+import androidx.compose.material.icons.outlined.PersonSearch
+import de.nico.mail.core.designsystem.Line
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.AlertDialog
@@ -152,6 +160,11 @@ fun SelectionBar(model: AppModel, list: List<Mail>, more: Boolean = false, load:
         if (collecting) LoadingBar()
         // Solange noch geladen wird, wäre "alle" nur ein Teil
         else ActionRow {
+            if (chosen.size == 1) ActionButton(Icons.Outlined.PersonSearch, "Mehr vom Absender") {
+                val address = chosen[0].fromAddress
+                model.selected = emptySet()
+                model.go(Screen.Search(address))
+            }
             ActionButton(Icons.Outlined.MarkEmailRead, "Gelesen") { model.markRead(chosen, true); model.selected = emptySet() }
             ActionButton(Icons.Outlined.FolderIcon, "Ordner") { model.assigning = chosen }
             ActionButton(Icons.Outlined.Archive, "Archiv") { model.move(chosen, Mailbox.ARCHIVE) }
@@ -228,15 +241,10 @@ fun BottomBar(model: AppModel, calendar: Boolean, again: () -> Unit = {}) =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) -> Unit, ticker: @Composable () -> Unit) {
-    var category by rememberSaveable { mutableStateOf("Alle") }
     val tab = model.tab(other)
     val sort = model.sort
-    val visible = remember(tab, model.folders, category, sort) {
-        sort.apply(
-            tab.filter { m ->
-                model.folders.none { it.hide && it.matches(m) } && (!other || category == "Alle" || m.category == category)
-            },
-        )
+    val visible = remember(tab, model.folders, model.category, model.onlyFiles, model.onlyUnread, sort) {
+        sort.apply(model.inbox(other))
     }
     Column(Modifier.fillMaxSize()) {
         PullBar(model.busy, { model.refresh() }, onPull = onPull) {
@@ -247,7 +255,7 @@ private fun InboxTab(model: AppModel, other: Boolean, top: Int, onPull: (Float) 
                     // Die Filter stehen unter der Ordner-Leiste
                     if (other) ActionRow {
                         listOf("Alle", "Social", "Werbung", "Updates", "Newsletter").forEach {
-                            FilterChip(category == it, { category = it }, { Text(it) })
+                            FilterChip(model.category == it, { model.category = it }, { Text(it) })
                         }
                     }
                     if (!other) InfoBar(model, model.tab(false))
@@ -303,10 +311,13 @@ fun InboxScreen(model: AppModel) {
     var stripBottom by remember { mutableFloatStateOf(0f) }
     var screenTop by remember { mutableFloatStateOf(0f) }
     var listTop by remember { mutableFloatStateOf(0f) }
+    // Beim Hochwischen wird Relevant/Sonstige schmaler, beim Zurückwischen wieder groß
+    var compact by remember { mutableStateOf(false) }
     val closeOnScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 tickerOpen = false
+                if (available.y < -4f) compact = true else if (available.y > 4f) compact = false
                 return Offset.Zero
             }
         }
@@ -317,6 +328,8 @@ fun InboxScreen(model: AppModel) {
     val density = LocalDensity.current
     val counts = rememberCounts(model, model.tab(other))
     val today = rememberToday()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { tickerOpen = false }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -333,7 +346,7 @@ fun InboxScreen(model: AppModel) {
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.animateContentSize()) {
                     if (model.selected.isNotEmpty()) {
-                        SelectionBar(model, model.tab(other), model.hasOlder, model::loadOlder)
+                        SelectionBar(model, model.inbox(other), model.hasOlder, model::loadOlder)
                     } else {
                         // Knöpfe bündig mit den Mail-Karten
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -353,7 +366,7 @@ fun InboxScreen(model: AppModel) {
                                 DropdownMenu(menu, { menu = false }) {
                                     if (model.problems.isNotEmpty()) DropdownMenuItem(
                                         { Text("Meldungen (${model.problems.size})") }, { menu = false; model.go(Screen.Messages) },
-                                        leadingIcon = { Icon(Icons.Outlined.ErrorOutline, null, tint = Red) },
+                                        leadingIcon = { Icon(Icons.Outlined.ErrorOutline, null, tint = if (model.unseen) Red else Grey) },
                                     )
                                     DropdownMenuItem(
                                         { Text("Statistik") }, { menu = false; model.go(Screen.Stats) },
@@ -367,18 +380,19 @@ fun InboxScreen(model: AppModel) {
                             }
                             Box {
                                 IconButton({ sorting = true }) {
-                                    Icon(Icons.AutoMirrored.Outlined.Sort, "Sortieren", tint = if (model.sort == SortMode.NEWEST) White else Green)
+                                    Icon(Icons.AutoMirrored.Outlined.Sort, "Sortieren", tint = if (model.sort == SortMode.NEWEST && !model.onlyFiles && !model.onlyUnread) White else Green)
                                 }
-                                SortMenu(model, sorting) { sorting = false }
+                                SortMenu(model, sorting, filters = true) { sorting = false }
                             }
-                            RoundButton({ model.go(Screen.Search) }) { Icon(Icons.Outlined.Search, "Suchen", tint = Green) }
+                            RoundButton({ model.go(Screen.Search()) }) { Icon(Icons.Outlined.Search, "Suchen", tint = Green) }
                         }
                     }
                 }
                 StatusLine(model.busy || model.loadingOlder) { pull }
                 Box(Modifier.weight(1f).onGloballyPositioned { areaTop = it.boundsInRoot().top }) {
                     Column(Modifier.fillMaxSize().nestedScroll(closeOnScroll)) {
-                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 1.dp)) {
+                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 1.dp), compact) {
+                            compact = false
                             if (other == (it == 1)) { if (other) topOther++ else topRelevant++ }
                             other = it == 1
                             tickerOpen = false
@@ -403,6 +417,10 @@ fun InboxScreen(model: AppModel) {
                             }
                         }
                     }
+                    // Ein Tippen oder Wischen daneben schließt nur den Ticker
+                    if (tickerOpen) Box(
+                        Modifier.matchParentSize().zIndex(1f).pointerInput(Unit) { detectTapGestures(onPress = { tickerOpen = false }) },
+                    )
                     Overlay(
                         tickerOpen,
                         Modifier.offset { IntOffset(0, (stripBottom - areaTop + 4.dp.toPx()).roundToInt()) }.zIndex(2f),
@@ -424,9 +442,19 @@ private fun RoundButton(onClick: () -> Unit, content: @Composable () -> Unit) =
     Box(Modifier.size(42.dp).clip(CircleShape).background(Panel).clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
 
 @Composable
-fun SortMenu(model: AppModel, open: Boolean, close: () -> Unit) = DropdownMenu(open, close) {
+fun SortMenu(model: AppModel, open: Boolean, filters: Boolean = false, close: () -> Unit) = DropdownMenu(open, close) {
     SortMode.entries.forEach { mode ->
         DropdownMenuItem({ Text(mode.label, color = if (model.sort == mode) Green else White) }, { model.sort = mode; close() })
+    }
+    if (filters) {
+        HorizontalDivider(color = Line)
+        @Composable
+        fun toggle(label: String, on: Boolean, set: (Boolean) -> Unit) = DropdownMenuItem(
+            { Text(label, color = if (on) Green else White) }, { set(!on); close() },
+            trailingIcon = { if (on) Icon(Icons.Outlined.Check, null, tint = Green) },
+        )
+        toggle("Nur mit Anhang", model.onlyFiles) { model.onlyFiles = it }
+        toggle("Nur ungelesene", model.onlyUnread) { model.onlyUnread = it }
     }
 }
 

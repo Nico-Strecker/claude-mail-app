@@ -1,5 +1,6 @@
 package de.nico.mail.folders.ui
 
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.animation.animateContentSize
@@ -102,26 +103,44 @@ private fun NameCard(symbol: ImageVector, label: String, name: String, change: (
 private fun Conditions(conditions: List<Condition>, joiner: String, senders: List<String>, change: (List<Condition>) -> Unit) {
     var field by remember { mutableStateOf(Field.FROM) }
     var value by remember { mutableStateOf("") }
-    fun add(v: String) {
-        change((conditions + Condition(field, v)).distinct())
+    // Angetippte Bedingung; Änderungen gelten sofort, damit beim Speichern nichts verloren geht
+    var editing by remember { mutableStateOf<Int?>(null) }
+    fun update(v: String) {
+        value = v
+        val i = editing ?: return
+        if (v.isNotBlank() && i in conditions.indices) change(conditions.mapIndexed { j, c -> if (j == i) Condition(field, v.trim()) else c })
+    }
+    fun finish() {
+        editing = null
         value = ""
+    }
+    fun add(v: String) {
+        val i = editing
+        if (i != null && i in conditions.indices) change(conditions.mapIndexed { j, c -> if (j == i) Condition(field, v) else c }.distinct())
+        else change((conditions + Condition(field, v)).distinct())
+        finish()
     }
     conditions.forEachIndexed { i, c ->
         if (i > 0) Text(joiner, color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
-        Row(Modifier.fillMaxWidth().clip(CircleShape).background(GreenDark).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().clip(CircleShape).background(GreenDark)
+                .border(1.5.dp, if (editing == i) Green else GreenDark, CircleShape)
+                .clickable { editing = i; field = c.field; value = c.value }.padding(start = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(icon(c.field), null, Modifier.size(18.dp), tint = Green)
             Text(describe(c), Modifier.weight(1f).padding(horizontal = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton({ change(conditions - c) }) { Icon(Icons.Outlined.Close, "Entfernen", Modifier.size(18.dp)) }
+            IconButton({ finish(); change(conditions - c) }) { Icon(Icons.Outlined.Close, "Entfernen", Modifier.size(18.dp)) }
         }
     }
-    Segmented(Field.entries.map { it.label }, field.ordinal) { field = Field.entries[it]; value = "" }
+    Segmented(Field.entries.map { it.label }, field.ordinal) { field = Field.entries[it]; finish() }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (field == Field.ATTACHMENT) Text("Mail hat einen Anhang", Modifier.weight(1f), color = Grey)
-        else if (field == Field.AGE) Input("Tage", value, Modifier.weight(1f), KeyboardType.Number) { value = it.filter(Char::isDigit).take(5) }
-        else Input("enthält …", value, Modifier.weight(1f)) { value = it }
+        else if (field == Field.AGE) Input("Tage", value, Modifier.weight(1f), KeyboardType.Number) { update(it.filter(Char::isDigit).take(5)) }
+        else Input("enthält …", value, Modifier.weight(1f)) { update(it) }
         GradientPill(Modifier.padding(start = 10.dp).size(48.dp), {
             if (field == Field.ATTACHMENT) add("") else if (value.isNotBlank()) add(value.trim())
-        }) { Icon(Icons.Outlined.Add, "Bedingung hinzufügen", tint = Green) }
+        }) { Icon(if (editing == null) Icons.Outlined.Add else Icons.Outlined.Check, if (editing == null) "Bedingung hinzufügen" else "Änderung fertig", tint = Green) }
     }
     // Vorschläge aus den eigenen Mails: "datev" findet benachrichtigungen@datev.de
     if (field == Field.FROM && value.length >= 2) {

@@ -1,5 +1,8 @@
 package de.nico.mail.settings.ui
 
+import de.nico.mail.core.model.AccountLook
+import de.nico.mail.core.data.AccountImages
+import androidx.compose.material3.RadioButton
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
@@ -233,7 +236,7 @@ fun SettingsScreen(model: AppModel) {
             Entry(Icons.Outlined.ViewDay, "Ordner-Ticker", "„Neu“ gilt ${days(s.days)}", { open(SettingsPage.TICKER) })
         }
         Group("SONSTIGES") {
-            Toggle("Benachrichtigungen", "Neue relevante Mails, etwa alle 15 Minuten", s.notifications, Icons.Outlined.Notifications) {
+            Toggle("Benachrichtigungen", "Neue relevante Mails: offen alle 5, sonst alle 10 Min.", s.notifications, Icons.Outlined.Notifications) {
                 model.saveSettings(s.copy(notifications = it))
             }
             if (s.notifications) NotificationStatus()
@@ -255,7 +258,24 @@ fun SettingsScreen(model: AppModel) {
                 if (remove) Text("${a.email} wird aus der App entfernt. Auf dem Server bleibt alles erhalten.")
                 else Column {
                     TextButton({ target = a.email; account = null; pick.launch("image/*") }) { Text("Eigenes Bild wählen") }
-                    TextButton({ model.setAccountImage(a.email, null); account = null }) { Text("Logo des Anbieters zeigen") }
+                    val context = LocalContext.current
+                    val own = remember(a.email, model.iconVersion) { AccountImages.load(context, a.email) != null }
+                    if (own) {
+                        val look = s.accountLooks[a.email] ?: AccountLook.LOGO_BIG.name
+                        AccountLook.entries.forEach { option ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { model.saveSettings(s.copy(accountLooks = s.accountLooks + (a.email to option.name))) },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(look == option.name, null, Modifier.padding(12.dp))
+                                Text(option.label)
+                            }
+                        }
+                        TextButton({ model.setAccountImage(a.email, null); account = null }) { Text("Eigenes Bild entfernen") }
+                    }
+                    val place = model.accounts.indexOfFirst { it.email == a.email }
+                    if (place > 0) TextButton({ model.moveAccount(a, -1) }) { Text("Nach oben schieben") }
+                    if (place < model.accounts.lastIndex) TextButton({ model.moveAccount(a, 1) }) { Text("Nach unten schieben") }
                     TextButton({ remove = true }) { Text("Konto entfernen", color = Red) }
                 }
             },

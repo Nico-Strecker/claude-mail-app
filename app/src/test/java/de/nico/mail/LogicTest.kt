@@ -1,6 +1,7 @@
 package de.nico.mail
 
 
+import de.nico.mail.core.storage.Storage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -36,6 +37,8 @@ import de.nico.mail.core.model.Settings
 import de.nico.mail.core.model.TickerMode
 import de.nico.mail.core.storage.Config
 import de.nico.mail.thread.data.Export
+import de.nico.mail.core.domain.Recipients
+import de.nico.mail.core.domain.accountTag
 
 class LogicTest {
     @org.junit.Test
@@ -55,7 +58,7 @@ class LogicTest {
     @org.junit.Test
     fun findsPostalAddresses() {
         fun only(text: String) = Places.find(text).singleOrNull()
-        org.junit.Assert.assertEquals("Hauptstraße 5, 91171 Greding", only("Besuchen Sie uns in der Hauptstraße 5, 91171 Greding und staunen."))
+        org.junit.Assert.assertEquals("Hauptstraße 5, 12345 Musterstadt", only("Besuchen Sie uns in der Hauptstraße 5, 12345 Musterstadt und staunen."))
         org.junit.Assert.assertEquals("Berliner Allee 12a, 40212 Düsseldorf", only("Büro:\n Berliner Allee 12a\n40212 D&uuml;sseldorf"))
         org.junit.Assert.assertEquals("Am Anger 3, 85072 Eichstätt", only("Treffpunkt Am Anger 3 · 85072 Eichstätt"))
         org.junit.Assert.assertEquals("Münchner Str. 7-9, 80331 München", only("Münchner Str. 7-9, D-80331 München"))
@@ -245,6 +248,67 @@ class LogicTest {
         assertTrue(page.html.contains("<table width=\"100%\" style=\"width:100%\">"))
         assertTrue(page.html.contains("<td width=\"40\">"))
         assertEquals("724", Layout.prepare("<table width=\"700\"></table>", 388).viewport)
+    }
+
+    @Test fun declaredColorSchemeDoesNotBlockDarkening() {
+        val html = "<meta name=\"color-scheme\" content=\"light dark\"><meta name='supported-color-schemes' content='light dark'>" +
+            "<style>:root{color-scheme: light dark; supported-color-schemes: light dark;} @media (prefers-color-scheme: dark){p{color:#fff}}</style><p>x</p>"
+        val out = Layout.darkable(html)
+        assertFalse(out.contains("color-scheme:"))
+        assertFalse(out.contains("<meta"))
+        assertFalse(out.contains("prefers-color-scheme: dark"))
+        assertTrue(out.contains("<p>x</p>"))
+    }
+
+    @Test fun lightOnlyIsRecognised() {
+        assertTrue(Layout.lightOnly("<meta name=\"color-scheme\" content=\"light only\">"))
+        assertTrue(Layout.lightOnly("<style>:root{color-scheme: only light;}</style>"))
+        assertFalse(Layout.lightOnly("<meta name=\"color-scheme\" content=\"light dark\">"))
+        assertFalse(Layout.lightOnly("<p>light only</p>"))
+    }
+
+    @Test fun recentRecipientsOvertakeOldOnes() {
+        val day = 86_400_000L
+        var history = emptyMap<String, Recipients.Use>()
+        repeat(10) { history = Recipients.add(history, "ab@example.org", it * day) }
+        repeat(3) { history = Recipients.add(history, "Ac <ac@example.org>,", (400 + it) * day) }
+        assertEquals(listOf("ac@example.org", "ab@example.org"), Recipients.suggest(history, emptyList(), "a", 403 * day))
+        assertEquals("x@example.org, ab@example.org, ", Recipients.complete("x@example.org, a", "ab@example.org"))
+        assertTrue(Recipients.suggest(history, emptyList(), "x@example.org, ", 403 * day).isEmpty())
+    }
+
+    @Test fun addressesWithoutPostcode() {
+        val text = "Beispielweg 3, 12345 Musterstadt\nAm Anger 6A, Beispieldorf\nMuster Str. 1, Musterstadt"
+        assertEquals(
+            listOf("Beispielweg 3, 12345 Musterstadt", "Am Anger 6A, Beispieldorf", "Muster Str. 1, Musterstadt"),
+            Places.find(text),
+        )
+        assertTrue(Places.find("Am Montag 5, Dienstag geht auch").isEmpty())
+        assertEquals(5, Places.find((1..9).joinToString("\n") { "Hauptstraße $it, Beispieldorf" }).size)
+    }
+
+    @Test fun accountsOfOneProviderGetTags() {
+        val all = listOf("anna@gmx.de", "bert@gmx.net", "anke@gmx.de", "c@example.org")
+        assertEquals("B", accountTag("bert@gmx.net", all))
+        assertEquals("AN", accountTag("anna@gmx.de", all))
+        assertEquals("AK", accountTag("anke@gmx.de", all))
+        assertEquals(null, accountTag("c@example.org", all))
+    }
+
+    @Test fun unprovenSenderWithBrokenSignatureIsSuspicious() {
+        val m = mail("info@example.org", "Umfrage").copy(from = "Umfrage-Team", unverified = true)
+        assertEquals(Risk.NONE, Spam.check(m, false) { false }.risk)
+        assertEquals(Risk.SUSPECT, Spam.check(m.copy(brokenSignature = true), false) { false }.risk)
+        assertEquals(Risk.SUSPECT, Spam.check(m, false, "<div style=\"background:url(http://192.0.2.7/t)\"></div>") { false }.risk)
+        assertEquals(Risk.NONE, Spam.check(m.copy(brokenSignature = true), true) { false }.risk)
+        assertTrue(!Spam.linksToBareIp("<a href=\"https://192.example.org/1.2.3.4\">x</a>"))
+    }
+
+    @Test fun storageIsGroupedByPath() {
+        assertEquals("Mail-Index (Zwischenspeicher)", Storage.group("files/mails2.bin"))
+        assertEquals("Absender-Logos", Storage.group("cache/logos4/example.org"))
+        assertEquals("Mail-Anzeige (WebView)", Storage.group("cache/WebView/Default/x"))
+        assertEquals("Sonstiges", Storage.group("code_cache/x"))
     }
 
     @Test fun searchFilters() {

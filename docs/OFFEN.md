@@ -61,23 +61,26 @@ Fehler zuerst
 - [x] F4 "Alle auswählen" nimmt nicht das ganze Postfach (963 von rund 8000)
 - [x] F5 "Abmelden" in der Absender-Ansicht nur, wenn man sich wirklich abmelden kann
 - [ ] F6 Es kommen keine Benachrichtigungen (gemeldet 26.12. abends)
+  - Wunsch: alle 5 Min. prüfen, solange die App offen ist, alle 10 Min., wenn sie ganz geschlossen ist
+- [ ] F7 Manche Mails bleiben im Dunkelmodus weiß (Beispiel Broker-Mail)
+  - Hinweis am Hell/Dunkel-Knopf, wenn die Mail „light only“ verlangt
 
 Neue Funktionen
-- [ ] W1 Vor dem Löschen von mehr als 50 Mails nachfragen (außer alle vom selben Absender oder alle Spam)
-- [ ] W2 Filter "mit Anhang" und "ungelesen" in der Sortierleiste
-- [ ] W3 In der Mail: Knopf "Weitere Mails vom Absender" öffnet die Suche mit der Adresse
-- [ ] W4 Verbindungsfehler die ersten drei Male nur als Info ohne roten Punkt; "Meldungen" steht trotzdem im Menü
-- [ ] W5 "Kalender" nicht mehr unter "Mehr" in der Kontenauswahl
-- [ ] W6 Gibt es zu einer Aktion mehrere Treffer (z. B. Adressen für "Route"): Pfeil daneben, bis zu 5 zur Auswahl, nie mehr
-- [ ] W7 Empfängerfeld: Vorschläge nach Häufigkeit, ältere Nutzung zählt mit der Zeit weniger
-- [ ] W8 Konten in der Reihenfolge ändern
-- [ ] W9 Konten desselben Anbieters unterscheiden: Profilbild als kleiner Kreis am Anbieter-Logo; je Konto wählbar (nur Logo, nur Bild, Logo groß mit Bild klein oder umgekehrt); auch für GMX
-- [ ] W10 Aufgeklappter Ticker schließt sich wieder, sobald man woanders hintippt oder weiterscrollt
+- [x] W1 Vor dem Löschen von mehr als 50 Mails nachfragen (außer alle vom selben Absender oder alle Spam)
+- [x] W2 Filter "mit Anhang" und "ungelesen" in der Sortierleiste
+- [x] W3 In der Mail: Knopf "Weitere Mails vom Absender" öffnet die Suche mit der Adresse
+- [x] W4 Verbindungsfehler die ersten drei Male nur als Info ohne roten Punkt; "Meldungen" steht trotzdem im Menü
+- [x] W5 "Kalender" nicht mehr unter "Mehr" in der Kontenauswahl
+- [x] W6 Gibt es zu einer Aktion mehrere Treffer (z. B. Adressen für "Route"): Pfeil daneben, bis zu 5 zur Auswahl, nie mehr
+- [x] W7 Empfängerfeld: Vorschläge nach Häufigkeit, ältere Nutzung zählt mit der Zeit weniger
+- [x] W8 Konten in der Reihenfolge ändern
+- [x] W9 Konten desselben Anbieters unterscheiden: Profilbild als kleiner Kreis am Anbieter-Logo; je Konto wählbar (nur Logo, nur Bild, Logo groß mit Bild klein oder umgekehrt); auch für GMX
+- [x] W10 Aufgeklappter Ticker schließt sich wieder, sobald man woanders hintippt oder weiterscrollt
 
 Gestaltung
-- [ ] G1 Anhänge: ein Anhang mit Namen, ohne Büroklammer am Rand. Ab zwei eine Pille "n Anhänge"; antippen lässt die einzelnen Pillen federnd nach rechts herausschießen, mit Einklappen und "Alle laden"
+- [x] G1 Anhänge: ein Anhang mit Namen, ohne Büroklammer am Rand. Ab zwei eine Pille "n Anhänge"; antippen lässt die einzelnen Pillen federnd nach rechts herausschießen, mit Einklappen und "Alle laden"
 - [ ] G2 Regeln und virtuelle Ordner anlegen: Bedienung von Grund auf überarbeiten
-- [ ] G3 Gesetzte Bedingungen antippen und ändern (z. B. Adresse auf "@xyz.de" kürzen)
+- [x] G3 Gesetzte Bedingungen antippen und ändern (z. B. Adresse auf "@xyz.de" kürzen)
 
 Umbau (Plan freigegeben)
 - [ ] U1 Versionen anheben
@@ -101,6 +104,20 @@ Umbau (Plan freigegeben)
 - [ ] Auch Laden/Sync und Verschieben als Dienste
 - [ ] "Warum ändert sich die Größe?" klären (Bild oder Video fehlt)
 - [ ] Lizenz entscheiden
+
+## Wünsche vom 27.12.
+- [x] Mehrere Adressen für "Route" (auch ohne Postleitzahl), siehe W6
+- [x] Absendername gleich Adresse: nur einmal zeigen, ohne Umbruch
+- [x] Anhänge: "Einklappen" ganz vorne, alle Anhänge gemeinsam umrandet
+- [x] "Mehr vom Absender" statt "Mehr davon", in der Mail nur im 3-Punkt-Menü
+- [x] Eine Mail ausgewählt: Knopf "Mehr vom Absender" oben
+- [x] Spam: zweite Liste (hagezi) zusätzlich zur Phishing-Liste; keine eigene Markenprüfung
+- [x] Pfeil für weitere Adressen steckt im "Route"-Knopf
+- [x] Spam: nicht nachweisbarer Absender, kaputte Signatur, Link auf IP-Adresse -> "verdächtig"; im Debug sichtbar
+- [x] Suchfilter einklappbar, bleiben dabei aktiv
+- [x] Debug: Speicherbedarf der App aufgeschlüsselt und je Mail
+- [x] Relevant/Sonstige wird beim Hochwischen schmaler
+- [ ] Umbau auf die saubere Struktur und neuere Versionen fortsetzen, alle Features getestet
 
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)

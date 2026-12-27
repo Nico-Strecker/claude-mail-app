@@ -1,5 +1,6 @@
 package de.nico.mail
 
+import de.nico.mail.core.domain.Recipients
 import android.app.Application
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -64,7 +65,8 @@ sealed interface Screen {
     data class FolderView(val name: String) : Screen
     data class BoxView(val box: Mailbox) : Screen
     data class FolderEdit(val name: String?) : Screen
-    data object Search : Screen
+    /** [from] füllt die Suche nach einem Absender vor. */
+    data class Search(val from: String = "") : Screen
     data object Rules : Screen
     data object Insight : Screen
     data class InsightList(val group: String) : Screen
@@ -109,11 +111,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Kurzer Hinweis am unteren Rand, nur nach eigenen Aktionen; blockiert nichts. */
     var banner by mutableStateOf<String?>(null)
 
+    private val hiccups = HashMap<String, Int>()
+
     /** Merken, ohne zu stören: Punkt am ⋮-Menü. */
     fun note(text: String?) {
         val shown = friendly(text)
         problems = (listOf(Problem(shown, System.currentTimeMillis())) + problems.filterNot { it.text == shown }).take(30)
-        unseen = true
+        // Ein paar Aussetzer im Netz sind normal; erst ab dem vierten in Folge gibt es den roten Punkt
+        if ("Keine Verbindung" in shown) {
+            val count = (hiccups[shown] ?: 0) + 1
+            hiccups[shown] = count
+            if (count > 3) unseen = true
+        } else unseen = true
     }
 
     fun fail(text: String?) {
@@ -139,13 +148,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         blocklist // neu bewerten, sobald die Liste geladen ist
         if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
         val address = mail.fromAddress.lowercase()
-        val checked = Spam.check(mail, address in settings.trusted, Blocklist::contains)
+        val checked = Spam.check(mail, address in settings.trusted, bodies[mail.key]?.html, Blocklist::contains)
         return if (address in settings.suspects && checked.risk != Risk.DANGER) {
             Verdict(Risk.SUSPECT, listOf("Von dir als vermutlich Spam markiert") + checked.reasons)
         } else checked
     }
 
     fun listed(domain: String) = Blocklist.contains(domain)
+
+    fun indexBytes(mail: Mail) = store.indexBytes(mail)
+    /** Mailtexte, die gerade im Arbeitsspeicher liegen: Anzahl und Zeichen mal zwei. */
+    fun loadedTexts() = bodies.size to bodies.values.sumOf { (it.text.length + (it.html?.length ?: 0)) * 2L }
+
+    fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html)
 
     private fun updateBlocklist() = viewModelScope.launch {
         if (!settings.spamCheck) return@launch
@@ -182,6 +197,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun tab(other: Boolean) = if (other) relevant.second else relevant.first
 
+    /** Kategorie unter "Sonstige" und die Filter aus dem Sortiermenü. */
+    var category by mutableStateOf("Alle")
+    var onlyFiles by mutableStateOf(false)
+    var onlyUnread by mutableStateOf(false)
+
+    /** Genau das, was die Liste zeigt; "Alle auswählen" darf nichts Unsichtbares treffen. */
+    fun inbox(other: Boolean) = tab(other).filter { m ->
+        folders.none { it.hide && it.matches(m) } && (!other || category == "Alle" || m.category == category) &&
+            (!onlyFiles || m.hasAttachment) && (!onlyUnread || m.unread)
+    }
+
     init {
         updateBlocklist()
         viewModelScope.launch {
@@ -198,7 +224,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun go(s: Screen) {
         selected = emptySet()
         // Jede neu geöffnete Suche fragt frisch nach
-        if (s == Screen.Search) lastQuery = null
+        if (s is Screen.Search) lastQuery = null
         stack = stack + Entry(++nextId, s)
     }
 
@@ -333,6 +359,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Ein Konto ist wieder erreichbar: alte Meldungen dazu sind erledigt. */
     private fun solved(email: String) {
         problems = problems.filterNot { it.text.startsWith("$email:") }
+        hiccups.keys.removeAll { it.startsWith("$email:") }
         if (problems.isEmpty()) unseen = false
     }
 
@@ -387,6 +414,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         home()
         loading?.cancel()
         refresh()
+    }
+
+    /** Reihenfolge in Menü und Einstellungen. */
+    fun moveAccount(a: Account, step: Int) {
+        val from = accounts.indexOfFirst { it.email == a.email }
+        val to = from + step
+        if (from < 0 || to !in accounts.indices) return
+        accounts = accounts.toMutableList().apply { add(to, removeAt(from)) }
+        store.saveAccounts(accounts)
     }
 
     fun removeAccount(a: Account) {
@@ -653,8 +689,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         notice = "In Downloads gespeichert"
     }
 
+    private var recipients = store.recipients()
+
+    fun suggestRecipients(field: String): List<String> {
+        if (Recipients.typing(field).isEmpty()) return emptyList()
+        val senders = mails.asSequence().filter { !it.bulk && "noreply" !in it.fromAddress && "no-reply" !in it.fromAddress }
+            .map { it.fromAddress.lowercase() }.distinct().toList()
+        return Recipients.suggest(recipients, senders, field, System.currentTimeMillis())
+    }
+
     fun send(from: String, out: Outgoing) = io {
         net { MailClient.send(acc(from), out) }
+        recipients = Recipients.add(recipients, "${out.to},${out.cc},${out.bcc}", System.currentTimeMillis())
+        store.saveRecipients(recipients)
         notice = "Gesendet"
         back()
     }

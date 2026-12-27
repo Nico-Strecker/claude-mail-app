@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Immer dunkle Systemleisten, passend zum schwarzen Design
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        NewMailWorker.appOpen = true
         NewMailWorker.schedule(this, model.settings.notifications)
         setContent { MailTheme { App(model) } }
     }
@@ -106,6 +107,13 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         model.flush()
+        // Ab jetzt zählt der Takt: in 5 Minuten wieder
+        if (model.settings.notifications) NewMailWorker.next(this)
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) NewMailWorker.appOpen = false
+        super.onDestroy()
     }
 }
 
@@ -190,7 +198,7 @@ private fun Navigation(model: AppModel) {
                     is Screen.FolderView -> FolderScreen(model, s.name)
                     is Screen.BoxView -> BoxScreen(model, s.box)
                     is Screen.FolderEdit -> FolderEditScreen(model, s.name)
-                    Screen.Search -> SearchScreen(model)
+                    is Screen.Search -> SearchScreen(model, s.from)
                     Screen.Rules -> RulesScreen(model)
                     Screen.Insight -> InsightScreen(model)
                     is Screen.InsightList -> InsightListScreen(model, s.group)

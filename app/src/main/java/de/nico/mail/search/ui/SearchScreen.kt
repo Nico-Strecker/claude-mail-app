@@ -78,19 +78,20 @@ private enum class Range(val label: String, val days: Int) {
 }
 
 @Composable
-fun SearchScreen(model: AppModel) {
+fun SearchScreen(model: AppModel, start: String = "") {
     var text by rememberSaveable { mutableStateOf("") }
-    var from by rememberSaveable { mutableStateOf("") }
+    var from by rememberSaveable { mutableStateOf(start) }
     var subject by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
-    var extended by rememberSaveable { mutableStateOf(false) }
+    var extended by rememberSaveable { mutableStateOf(start.isNotEmpty()) }
     var attachment by rememberSaveable { mutableStateOf(false) }
     var unread by rememberSaveable { mutableStateOf(false) }
     var range by rememberSaveable { mutableStateOf(Range.YEAR) }
     var ranged by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
-    var focused by rememberSaveable { mutableStateOf(false) }
+    // Vorausgefüllt braucht es keine Tastatur
+    var focused by rememberSaveable { mutableStateOf(start.isNotEmpty()) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -123,10 +124,11 @@ fun SearchScreen(model: AppModel) {
                     )
                 }
                 if (text.isNotEmpty()) IconButton({ text = "" }) { Icon(Icons.Outlined.Close, "Leeren", Modifier.size(18.dp)) }
-                IconButton({
-                    extended = !extended
-                    if (!extended) { from = ""; subject = ""; body = "" }
-                }) { Icon(Icons.Outlined.Tune, "Erweiterte Suche", tint = if (extended) Green else Grey) }
+                // Einklappen blendet nur die Felder aus, die Filter gelten weiter
+                IconButton({ extended = !extended }) {
+                    val active = extended || from.isNotEmpty() || subject.isNotEmpty() || body.isNotEmpty()
+                    Icon(Icons.Outlined.Tune, "Erweiterte Suche", tint = if (active) Green else Grey)
+                }
             }
         }
         AnimatedVisibility(extended) {
@@ -137,6 +139,15 @@ fun SearchScreen(model: AppModel) {
             }
         }
         ActionRow {
+            // Eingeklappt bleibt sichtbar, wonach noch gefiltert wird; das Kreuz entfernt den Filter
+            if (!extended) listOf<Triple<String, String, () -> Unit>>(
+                Triple("Von", from) { from = "" }, Triple("Betreff", subject) { subject = "" }, Triple("Text", body) { body = "" },
+            ).filter { it.second.isNotEmpty() }.forEach { (name, value, clear) ->
+                FilterChip(
+                    true, clear, { Text("$name: ${value.take(24)}") }, shape = CircleShape,
+                    trailingIcon = { Icon(Icons.Outlined.Close, "Filter entfernen", Modifier.size(18.dp)) },
+                )
+            }
             FilterChip(unread, { unread = !unread }, { Text("Ungelesen") }, shape = CircleShape)
             FilterChip(attachment, { attachment = !attachment }, { Text("Mit Anhang") }, shape = CircleShape)
             // Zeitraum steht am Ende; der Pfeil öffnet die Auswahl

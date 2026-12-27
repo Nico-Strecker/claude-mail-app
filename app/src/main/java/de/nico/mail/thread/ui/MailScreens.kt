@@ -1,5 +1,21 @@
 package de.nico.mail.thread.ui
 
+import de.nico.mail.core.designsystem.GreenDark
+import androidx.compose.material3.MaterialTheme
+import de.nico.mail.core.model.Attachment
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.PersonSearch
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -78,6 +94,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -128,17 +146,24 @@ import de.nico.mail.core.model.Mailbox
 import de.nico.mail.core.network.MailClient
 import de.nico.mail.core.storage.openAttachment
 
-private class Action(val icon: ImageVector, val label: String, val tint: Color = Color.Unspecified, val run: () -> Unit)
+/** [note] ist ein kurzer Hinweis zum Knopf; er bekommt dann einen orangen Punkt. */
+private class Action(val icon: ImageVector, val label: String, val tint: Color = Color.Unspecified, val note: String? = null, val run: () -> Unit)
 
 /** Beschrifteter kleiner Knopf rechts neben dem Absender. */
 @Composable
 private fun SideButton(action: Action) = Row(
-    Modifier.width(132.dp).height(32.dp).clip(CircleShape).background(Panel).border(1.dp, Line, CircleShape)
+    Modifier.width(132.dp).height(if (action.note == null) 32.dp else 42.dp).clip(CircleShape).background(Panel).border(1.dp, Line, CircleShape)
         .clickable(onClick = action.run).padding(horizontal = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Icon(action.icon, null, Modifier.size(15.dp), tint = if (action.tint == Color.Unspecified) White else action.tint)
-    Text(action.label, Modifier.padding(start = 6.dp), fontSize = 12.sp, maxLines = 1)
+    Box {
+        Icon(action.icon, null, Modifier.size(15.dp), tint = if (action.tint == Color.Unspecified) White else action.tint)
+        if (action.note != null) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-2).dp).size(6.dp).clip(CircleShape).background(Orange))
+    }
+    Column(Modifier.padding(start = 6.dp)) {
+        Text(action.label, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1)
+        action.note?.let { Text(it, color = Grey, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1) }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -190,6 +215,9 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         if (uri != null) model.setAccountImage(AccountImages.sender(address), uri)
     }
 
+    // Viele Versender tragen als Namen nur ihre Adresse ein; dann reicht sie einmal
+    val nameIsAddress = mail.from.trim().trim('"', '\'').let { it.isEmpty() || it.equals(mail.fromAddress.trim(), true) }
+
     // Darstellung-Knöpfe: je nach Einstellung neben dem Absender oder im Menü
     val view = buildList {
         if (rich && !showImages) add("images" to Action(Icons.Outlined.Image, "Bilder laden", Green) { images = true })
@@ -198,7 +226,9 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             model.trust(mail.fromAddress, !trusted)
             model.notice = if (trusted) "Absender nicht mehr vertraut" else "Absender vertraut: Bilder laden immer"
         })
-        add("dark" to Action(if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel" else "Hell") { light = !light })
+        // Wir dunkeln trotzdem ab, sagen es aber, falls etwas schlecht lesbar ist
+        val wish = if (rich && !light && de.nico.mail.core.designsystem.Layout.lightOnly(body?.html.orEmpty())) "Absender: nur hell" else null
+        add("dark" to Action(if (light) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, if (light) "Dunkel" else "Hell", note = wish) { light = !light })
     }
     val (inMenu, beside) = view.partition { it.first in model.settings.inMenu }
 
@@ -257,9 +287,10 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     }
                     // Gruppen: Ansicht, Ablegen und Logo, Spam, ganz unten Debug
                     if (inMenu.isNotEmpty()) {
-                        inMenu.forEach { item(it.second) }
+                        inMenu.forEach { (_, a) -> item(if (a.note == null) a else Action(a.icon, "${a.label} · ${a.note}", a.tint, run = a.run)) }
                         HorizontalDivider(color = Line)
                     }
+                    item(Action(Icons.Outlined.PersonSearch, "Mehr vom Absender") { model.go(Screen.Search(address)) })
                     item(Action(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) })
                     DropdownMenuItem(
                         { Text("Exportieren  ›") }, { exporting = true },
@@ -297,7 +328,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { sender = true }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, contact = !spam && verdict.risk == Risk.NONE)
                         Column(Modifier.padding(start = 10.dp, end = 6.dp)) {
-                            Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (!nameIsAddress) Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(mail.fromAddress, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
                         }
@@ -376,7 +407,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     if (sender) AlertDialog(
         onDismissRequest = { sender = false },
         title = { Text("Absender") },
-        text = { SelectionContainer { Text("${mail.from}\n${mail.fromAddress}") } },
+        text = { SelectionContainer { Text(if (nameIsAddress) mail.fromAddress else "${mail.from}\n${mail.fromAddress}") } },
         confirmButton = {
             TextButton({
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Adresse", mail.fromAddress))
@@ -420,10 +451,48 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     }
 }
 
+/** Route zur ersten Adresse; bei mehreren sitzt der Auswahlpfeil mit im selben Knopf. */
+@Composable
+private fun RouteButtons(addresses: List<String>, route: (String) -> Unit) {
+    val label = "Route · ${addresses.first().substringBefore(',').take(28)}"
+    if (addresses.size == 1) {
+        ActionButton(Icons.Outlined.Directions, label) { route(addresses.first()) }
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    val color = MaterialTheme.colorScheme.primary
+    val outline = MaterialTheme.colorScheme.outline
+    Box {
+        Row(
+            Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, outline, RoundedCornerShape(12.dp)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.fillMaxHeight().clickable { route(addresses.first()) }.padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Directions, null, Modifier.size(18.dp), tint = color)
+                Text(label, Modifier.padding(start = 6.dp), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+            Box(Modifier.width(1.dp).height(24.dp).background(outline))
+            Box(Modifier.fillMaxHeight().width(48.dp).clickable { open = true }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.ArrowDropDown, "Weitere Adressen", tint = color)
+            }
+        }
+        DropdownMenu(open, { open = false }) {
+            addresses.forEach { address ->
+                DropdownMenuItem(
+                    text = { Text(address) },
+                    onClick = { open = false; route(address) },
+                    leadingIcon = { Icon(Icons.Outlined.Directions, null, tint = Green) },
+                )
+            }
+        }
+    }
+}
+
 /**
  * Anhänge zuerst, danach weitere Aktionen in derselben Zeile. Solange rechts etwas außer Sicht ist,
  * läuft die Zeile weich aus; eine Büroklammer erinnert an die Anhänge.
  */
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String, unsubscribe: () -> Unit) {
     val context = LocalContext.current
@@ -434,23 +503,57 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
     val addresses = remember(plain) { Places.find(plain) }
     if (files.isEmpty() && body.unsubscribe == null && !event && addresses.isEmpty()) return
     val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
     val more by remember { derivedStateOf { scroll.value < scroll.maxValue } }
+    var open by remember(mail.key) { mutableStateOf(false) }
+    fun label(a: Attachment) = "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}"
+    fun show(a: Attachment) = model.attachment(mail, a) { bytes ->
+        runCatching { openAttachment(context, a, bytes) }.onFailure { model.fail("Keine App zum Öffnen gefunden") }
+    }
+    // Leicht über das Ziel hinaus und zurück, eine Pille nach der anderen
+    val pop = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             Row(Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                files.forEach { a ->
-                    ActionButton(Icons.Outlined.AttachFile, "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}") {
-                        model.attachment(mail, a) { bytes ->
-                            runCatching { openAttachment(context, a, bytes) }.onFailure { model.fail("Keine App zum Öffnen gefunden") }
+                if (files.size == 1) ActionButton(Icons.Outlined.AttachFile, label(files[0])) { show(files[0]) }
+                if (files.size > 1) {
+                    AnimatedVisibility(!open, enter = fadeIn() + scaleIn(), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
+                        ActionButton(Icons.Outlined.FolderCopy, "${files.size} Anhänge") { open = true }
+                    }
+                    // Ein Block mit Trennstrichen: vorne einklappen, dahinter die Anhänge
+                    AnimatedVisibility(open, enter = fadeIn(tween(200)), exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200))) {
+                        val outline = MaterialTheme.colorScheme.outline
+                        val color = MaterialTheme.colorScheme.primary
+                        Row(
+                            Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(Panel).border(1.dp, outline, RoundedCornerShape(12.dp)),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.fillMaxHeight().width(44.dp).background(GreenDark).clickable { open = false }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.ChevronLeft, "Einklappen", tint = Green)
+                            }
+                            files.forEachIndexed { i, a ->
+                                val wait = 60 + i * 70
+                                Row(
+                                    Modifier.animateEnterExit(
+                                        enter = slideInHorizontally(tween(380, wait, pop)) { -it / 2 } + fadeIn(tween(150, wait)),
+                                        exit = fadeOut(tween(120)),
+                                    ).fillMaxHeight(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (i > 0) Box(Modifier.width(1.dp).height(24.dp).background(outline))
+                                    Row(Modifier.fillMaxHeight().clickable { show(a) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp), tint = color)
+                                        Text(label(a), Modifier.padding(start = 6.dp), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-                if (files.size > 1) ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, files) }
-                addresses.forEach { address ->
-                    ActionButton(Icons.Outlined.Directions, "Route · ${address.substringBefore(',').take(28)}") {
-                        runCatching { showRoute(context, address) }.onFailure { model.fail("Keine Karten-App gefunden") }
+                    AnimatedVisibility(open, enter = fadeIn(tween(200, 60 + files.size * 70)), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
+                        ActionButton(Icons.Outlined.Download, "Alle speichern") { model.saveAll(mail, files) }
                     }
+                }
+                if (addresses.isNotEmpty()) RouteButtons(addresses) { address ->
+                    runCatching { showRoute(context, address) }.onFailure { model.fail("Keine Karten-App gefunden") }
                 }
                 if (body.unsubscribe != null) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden", onClick = unsubscribe)
                 if (event) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }
@@ -458,9 +561,6 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
             if (more) Box(
                 Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd,
             ) { Box(Modifier.width(48.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color.Transparent, Black)))) }
-        }
-        if (more && files.isNotEmpty()) IconButton({ scope.launch { scroll.animateScrollTo(scroll.maxValue) } }) {
-            Icon(Icons.Outlined.AttachFile, "${files.size} Anhänge", tint = Green)
         }
     }
 }
