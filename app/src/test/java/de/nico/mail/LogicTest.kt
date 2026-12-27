@@ -364,7 +364,7 @@ class LogicTest {
     @Test
     fun decoyMailNeedsUnrelatedTextAndOnlyOneLinkedImage() {
         val filler = "Gestern berichtete unsere Redaktion ausführlich über Gartenarbeit, Wetterlage, Fahrradwege, " +
-            "Büchereien, Sportvereine, Konzerte, Museen, Wanderrouten, Kochrezepte sowie Blumenzucht und Vogelkunde."
+            "Büchereien, Sportvereine, Konzerte, Museen, Wanderrouten, Kochrezepte sowie Blumenzucht, Vogelkunde, Handwerk, Theaterproben, Flohmärkte und Stadtführungen."
         val image = "<html><head><title>Ganz anderes</title></head><body><a href=\"https://ziel.example/x\"><img src=\"a.png\"></a>" +
             "<p>Jetzt Guthaben abholen</p></body></html>"
         assertTrue(Spam.decoy(filler, image))
