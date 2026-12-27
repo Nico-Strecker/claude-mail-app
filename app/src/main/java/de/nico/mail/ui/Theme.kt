@@ -1,7 +1,6 @@
 package de.nico.mail.ui
 
 
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -23,8 +22,8 @@ val Accents = listOf(
 /** Aktuelle Akzentfarbe; alles, was davon abgeleitet ist, zeichnet sich beim Wechsel neu. */
 var Accent by mutableStateOf(Color(0xFF94B872))
 
-/** Der Akzent, so weit in Richtung Schwarz gemischt. */
-fun tint(share: Float) = lerp(Color(0xFF000000), Accent, share)
+/** Der Akzent, so weit in Richtung Schwarz gemischt. Bewusst je Farbkanal: lerp() mischt anders und viel dunkler. */
+fun tint(share: Float) = Color(Accent.red * share, Accent.green * share, Accent.blue * share)
 
 val Green: Color get() = Accent
 val GreenDark: Color get() = tint(0.2f)
