@@ -165,7 +165,7 @@ shot("nach_ziehen")
 tap("Sortieren")
 tap("Nach Absender", wait=3)
 shot("leiste")
-letters = [(x, y) for text, x, y in nodes() if len(text) == 1 and x > 930]
+letters = [(x, y) for text, x, y in nodes() if len(text) == 1 and text.isalpha() and x > 900]
 if letters:
     x, y = letters[len(letters) // 2]
     motion("DOWN", x, y)
