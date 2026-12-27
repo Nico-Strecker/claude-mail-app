@@ -1,5 +1,6 @@
 package de.nico.mail.ui.mail
 
+import de.nico.mail.ui.GreenDark
 import androidx.compose.material3.MaterialTheme
 import de.nico.mail.email.domain.Attachment
 import androidx.compose.material.icons.outlined.Search
@@ -505,39 +506,46 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
     val scroll = rememberScrollState()
     val more by remember { derivedStateOf { scroll.value < scroll.maxValue } }
     var open by remember(mail.key) { mutableStateOf(false) }
-    @Composable
-    fun pill(a: Attachment) =
-        ActionButton(Icons.Outlined.AttachFile, "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}") {
-            model.attachment(mail, a) { bytes ->
-                runCatching { openAttachment(context, a, bytes) }.onFailure { model.fail("Keine App zum Öffnen gefunden") }
-            }
-        }
+    fun label(a: Attachment) = "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}"
+    fun show(a: Attachment) = model.attachment(mail, a) { bytes ->
+        runCatching { openAttachment(context, a, bytes) }.onFailure { model.fail("Keine App zum Öffnen gefunden") }
+    }
     // Leicht über das Ziel hinaus und zurück, eine Pille nach der anderen
     val pop = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             Row(Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (files.size == 1) pill(files[0])
+                if (files.size == 1) ActionButton(Icons.Outlined.AttachFile, label(files[0])) { show(files[0]) }
                 if (files.size > 1) {
                     AnimatedVisibility(!open, enter = fadeIn() + scaleIn(), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
                         ActionButton(Icons.Outlined.FolderCopy, "${files.size} Anhänge") { open = true }
                     }
-                    AnimatedVisibility(open, enter = fadeIn(tween(200)), exit = fadeOut(tween(90)) + shrinkHorizontally(tween(150))) {
-                        ActionButton(Icons.Outlined.ChevronLeft, "Einklappen") { open = false }
-                    }
+                    // Ein Block mit Trennstrichen: vorne einklappen, dahinter die Anhänge
                     AnimatedVisibility(open, enter = fadeIn(tween(200)), exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200))) {
+                        val outline = MaterialTheme.colorScheme.outline
+                        val color = MaterialTheme.colorScheme.primary
                         Row(
-                            Modifier.border(1.dp, Green.copy(alpha = 0.55f), RoundedCornerShape(26.dp)).padding(5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(Panel).border(1.dp, outline, RoundedCornerShape(12.dp)),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Box(Modifier.fillMaxHeight().width(44.dp).background(GreenDark).clickable { open = false }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.ChevronLeft, "Einklappen", tint = Green)
+                            }
                             files.forEachIndexed { i, a ->
                                 val wait = 60 + i * 70
-                                Box(
+                                Row(
                                     Modifier.animateEnterExit(
-                                        enter = slideInHorizontally(tween(380, wait, pop)) { -it } + scaleIn(tween(380, wait, pop), initialScale = 0.3f) + fadeIn(tween(150, wait)),
+                                        enter = slideInHorizontally(tween(380, wait, pop)) { -it / 2 } + fadeIn(tween(150, wait)),
                                         exit = fadeOut(tween(120)),
-                                    ),
-                                ) { pill(a) }
+                                    ).fillMaxHeight(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (i > 0) Box(Modifier.width(1.dp).height(24.dp).background(outline))
+                                    Row(Modifier.fillMaxHeight().clickable { show(a) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp), tint = color)
+                                        Text(label(a), Modifier.padding(start = 6.dp), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     }
