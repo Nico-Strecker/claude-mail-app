@@ -155,7 +155,7 @@ Umbau (Plan freigegeben)
 
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)
-- [x] Suche in Stufen (Betreff, Absender, Inhalt) mit zweifarbigem Ladebalken
+- [x] Suche in Stufen: auf Wunsch wieder ausgebaut, sucht alles auf einmal. Die Anzeige mit drei beschrifteten Balken hat gefallen (StageBar, Commit c1cd356)
 - [x] Regeln: weitere Aktionen (Archiv, Papierkorb, Spam; Ordner sind die virtuellen Ordner)
 - [x] Sync der Einstellungen über eine Datei in Google Drive ohne Cloud-Projekt
 

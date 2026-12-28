@@ -15,7 +15,6 @@ import de.nico.mail.core.model.OutFile
 import de.nico.mail.core.model.Outgoing
 import de.nico.mail.core.model.SearchQuery
 import de.nico.mail.core.network.MailClient
-import de.nico.mail.core.model.SearchStage
 
 /** Echte IMAP/SMTP-Abläufe gegen einen lokalen Testserver. */
 class MailClientTest {
@@ -53,19 +52,6 @@ class MailClientTest {
         val ids = mutableMapOf<Mailbox, List<Long>>()
         MailClient.searchIds(account, q) { box, list -> ids[box] = list }
         return MailClient.byUids(account, Mailbox.INBOX, ids[Mailbox.INBOX].orEmpty()).filter(q::accepts)
-    }
-
-    @Test fun searchRunsInStages() {
-        MailClient.send(account, Outgoing("me@test.de", "", "", "Angebot Zaun", "Viele Grüße", emptyList()))
-        MailClient.send(account, Outgoing("me@test.de", "", "", "Termin", "Der Zaun kommt Montag", emptyList()))
-        fun hits(stage: SearchStage): List<String> {
-            val ids = mutableMapOf<Mailbox, List<Long>>()
-            MailClient.searchIds(account, SearchQuery(text = "Zaun"), stage) { box, list -> ids[box] = list }
-            return MailClient.byUids(account, Mailbox.INBOX, ids[Mailbox.INBOX].orEmpty()).map { it.subject }
-        }
-        assertEquals(listOf("Angebot Zaun"), hits(SearchStage.SUBJECT))
-        assertTrue(hits(SearchStage.SENDER).isEmpty())
-        assertTrue("Termin" in hits(SearchStage.BODY))
     }
 
     @Test fun sendReadMoveDelete() {

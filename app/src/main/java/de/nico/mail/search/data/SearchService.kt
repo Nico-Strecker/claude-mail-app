@@ -4,13 +4,11 @@ import de.nico.mail.core.model.Account
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Mailbox
 import de.nico.mail.core.model.SearchQuery
-import de.nico.mail.core.model.SearchStage
 import de.nico.mail.core.network.MailClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -39,67 +37,30 @@ class SearchService(
 
     fun clear() = sources.clear()
 
-    /** Was die Suchläufe melden: Treffer eines Ordners oder eine abgeschlossene Stufe. */
-    private sealed interface Event {
-        class Hits(val source: Source) : Event
-        class Done(val stages: Int) : Event
-    }
-
-    /** [onStage] meldet, wie viele Stufen bei allen Konten durch sind. */
-    suspend fun start(accounts: List<Account>, query: SearchQuery, oldestFirst: Boolean, onStage: (Int) -> Unit) {
-        val stages: List<SearchStage?> = if (query.text.isBlank()) listOf(null) else SearchStage.entries
-        val events = Channel<Event>(Channel.UNLIMITED)
-        /** Ein Treffer aus einer früheren Stufe wird nicht noch einmal geladen. */
-        val known = HashSet<Triple<String, Mailbox, Long>>()
+    suspend fun start(accounts: List<Account>, query: SearchQuery, oldestFirst: Boolean) {
+        val found = Channel<Source>(Channel.UNLIMITED)
         coroutineScope {
-            val done = IntArray(accounts.size)
-            var reported = 0
-            fun report(account: Int, count: Int) = synchronized(done) {
-                done[account] = count
-                val all = done.min()
-                if (all > reported) {
-                    reported = all
-                    events.trySend(Event.Done(all))
-                }
-            }
-            val searches = accounts.mapIndexed { i, a ->
+            val searches = accounts.map { a ->
                 launch(Dispatchers.IO) {
                     try {
-                        stages.forEachIndexed { n, stage ->
-                            MailClient.searchIds(a, query, stage) { box, ids ->
-                                events.trySend(Event.Hits(Source(a, box, ArrayDeque(if (oldestFirst) ids.reversed() else ids))))
-                            }
-                            ensureActive()
-                            report(i, n + 1)
+                        MailClient.searchIds(a, query) { box, ids ->
+                            found.trySend(Source(a, box, ArrayDeque(if (oldestFirst) ids.reversed() else ids)))
                         }
-                    } catch (e: CancellationException) {
-                        throw e
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) { problem("${a.email}: ${e.message}") }
-                        report(i, stages.size)
                     }
                 }
             }
             launch {
                 searches.forEach { it.join() }
-                events.close()
+                found.close()
             }
-            for (event in events) when (event) {
-                is Event.Hits -> {
-                    val source = event.source
-                    source.ids.removeAll { !known.add(Triple(source.account.email, source.box, it)) }
-                    if (source.ids.isEmpty()) continue
-                    sources += source
-                    // Noch nichts zu sehen: die ersten Treffer sofort zeigen
-                    if (nothingShown()) {
-                        fetch(source, query, oldestFirst)
-                        onPage(source.buffer.toList())
-                    }
-                }
-                // Die Treffer dieser Stufe zeigen, während die nächste noch sucht
-                is Event.Done -> {
-                    onStage(event.stages)
-                    if (event.stages < stages.size) more(query, oldestFirst)
+            for (source in found) {
+                sources += source
+                // Noch nichts zu sehen: die ersten Treffer sofort zeigen
+                if (nothingShown()) {
+                    fetch(source, query, oldestFirst)
+                    onPage(source.buffer.toList())
                 }
             }
         }
