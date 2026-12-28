@@ -73,6 +73,24 @@ print("SMOKE OK")
 # Ansichten mit Beispieldaten fotografieren (Debug-Build)
 adb("uninstall", "de.nico.mail")
 adb("install", "app/build/outputs/apk/debug/app-debug.apk")
+adb("shell", "pm", "grant", "de.nico.mail", "android.permission.READ_CALENDAR")
+# Erfundene Termine in einem lokalen Kalender
+account = "content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=demo&account_type=LOCAL"
+adb("shell", f"content insert --uri '{account}' --bind account_name:s:demo --bind account_type:s:LOCAL --bind name:s:Demo "
+    "--bind calendar_displayName:s:Privat --bind calendar_color:i:-8409162 --bind calendar_access_level:i:700 "
+    "--bind ownerAccount:s:demo --bind visible:i:1 --bind sync_events:i:1")
+found = re.search(r"_id=(\d+)", adb("shell", "content query --uri content://com.android.calendar/calendars --projection _id"))
+now_ms = int(adb("shell", "date", "+%s").strip()) * 1000
+for minutes, length, title, place in [
+    (25, 60, "Zahnarzt Kontrolle", "Musterweg 3, 12345 Beispielstadt"),
+    (90, 120, "Spieleabend mit allen Nachbarn und langer Nachbesprechung im Hof", ""),
+    (26 * 60, 45, "Videocall Planung", "https://example.org/call"),
+    (4 * 24 * 60, 180, "Werkstatt Reifenwechsel", "Beispielplatz 1"),
+]:
+    begin = now_ms + minutes * 60_000
+    adb("shell", "content insert --uri content://com.android.calendar/events "
+        f"--bind calendar_id:i:{found.group(1) if found else 1} --bind 'title:s:{title}' --bind 'eventLocation:s:{place.replace(':', chr(92) + ':')}' "
+        f"--bind dtstart:l:{begin} --bind dtend:l:{begin + length * 60_000} --bind eventTimezone:s:Europe/Berlin")
 adb("shell", "am", "start", "-W", "-n", "de.nico.mail/.DemoActivity")
 time.sleep(20)
 shot("posteingang")
@@ -192,6 +210,9 @@ tap("Sortieren")
 tap("Neueste zuerst", wait=2)
 tap("▦  Kalender", wait=3)
 shot("kalender")
+adb("shell", "input", "swipe", "540", "1500", "540", "1000", "600")
+time.sleep(2)
+shot("kalender_gerollt")
 tap("✉  E-Mail", wait=2)
 tap("Mehr")
 shot("mehr")

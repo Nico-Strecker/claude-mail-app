@@ -6,6 +6,52 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Directions
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextOverflow
+import de.nico.mail.calendar.domain.Agenda
+import de.nico.mail.ui.Black
+import de.nico.mail.ui.GreenDark
+import de.nico.mail.ui.Line
+import de.nico.mail.ui.Panel
+import de.nico.mail.ui.White
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import android.Manifest
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,7 +70,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,16 +86,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import de.nico.mail.App
 import de.nico.mail.calendar.domain.Event
 import de.nico.mail.calendar.infrastructure.Calendars
 import de.nico.mail.calendar.infrastructure.showRoute
 import de.nico.mail.ui.AppModel
 import de.nico.mail.ui.Green
 import de.nico.mail.ui.Grey
-import de.nico.mail.ui.components.ActionButton
 import de.nico.mail.ui.components.Header
-import de.nico.mail.ui.components.Section
 import de.nico.mail.ui.components.panel
 import de.nico.mail.ui.inbox.BottomBar
 
@@ -58,54 +100,183 @@ import de.nico.mail.ui.inbox.BottomBar
 fun CalendarScreen(model: AppModel) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(Calendars.allowed(context)) }
-    var events by remember { mutableStateOf(listOf<Event>()) }
+    var events by remember { mutableStateOf<List<Event>?>(null) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
     val owner = LocalLifecycleOwner.current
-    // Nach Rückkehr aus der Kalender-App neu laden
+    // Nach Rückkehr aus der Kalender-App neu laden, offen jede Minute
     LaunchedEffect(allowed, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            events = withContext(Dispatchers.IO) { runCatching { Calendars.upcoming(context) }.getOrDefault(emptyList()) }
+            while (true) {
+                events = withContext(Dispatchers.IO) { runCatching { Calendars.upcoming(context) }.getOrDefault(emptyList()) }
+                now = System.currentTimeMillis()
+                delay(60_000)
+            }
         }
     }
-    // Derselbe grüne Verlauf wie im Posteingang
-    Column(Modifier.fillMaxSize().drawBehind {
-        val end = 190.dp.toPx()
-        drawRect(Brush.verticalGradient(0f to HeaderTop, 0.55f to HeaderEnd, 1f to Color.Transparent, endY = end), size = Size(size.width, end))
-    }) {
-        Header("Kalender", { model.home() })
-        if (!allowed) {
-            Column(Modifier.weight(1f).padding(16.dp)) {
-                Text("Damit deine Termine (Samsung, Google, Exchange …) hier erscheinen, braucht die App Lesezugriff auf den Kalender.")
-                Button({ permission.launch(Manifest.permission.READ_CALENDAR) }) { Text("Kalender erlauben") }
+    val zone = ZoneId.systemDefault()
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val days = remember(events, today) {
+        events.orEmpty().groupBy { Agenda.day(it.begin, it.allDay, today, zone) }.toSortedMap()
+    }
+    // Position jeder Tagesüberschrift in der Liste
+    val starts = remember(days) {
+        var at = 0
+        days.entries.associate { (day, list) -> day to at.also { at += list.size + 1 } }
+    }
+    val next = remember(events, now) { events.orEmpty().firstOrNull { !it.allDay && it.end > now }?.let { it.id to it.begin } }
+    val list = rememberLazyListState()
+    val strip = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var picked by remember { mutableStateOf<LocalDate?>(null) }
+    val visible by remember(starts) {
+        derivedStateOf { starts.entries.lastOrNull { it.value <= list.firstVisibleItemIndex }?.key }
+    }
+    val selected = picked ?: visible ?: today
+    // Beim Blättern in der Liste läuft die Tagesleiste mit
+    LaunchedEffect(selected) {
+        val at = ChronoUnit.DAYS.between(today, selected).toInt()
+        if (at >= 0) strip.animateScrollToItem((at - 3).coerceAtLeast(0))
+    }
+    var hidden by remember { mutableStateOf(false) }
+    val scroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -4f) hidden = true else if (available.y > 4f) hidden = false
+                // Wer selbst blättert, bestimmt wieder den Tag
+                if (source == NestedScrollSource.UserInput) picked = null
+                return Offset.Zero
             }
-        } else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            val days = events.groupBy { DateFormat.format("EEEE, d. MMMM", it.begin).toString() }
-            days.forEach { (day, list) ->
-                item { Column(Modifier.padding(horizontal = 16.dp)) { Section(day.uppercase()) } }
-                items(list) { e ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).panel()
-                            .clickable { runCatching { Calendars.open(context, e.id) } }.padding(12.dp),
-                    ) {
-                        Text(if (e.allDay) "ganztags" else DateFormat.format("HH:mm", e.begin).toString(), Modifier.width(72.dp), color = Green)
-                        Column(Modifier.weight(1f)) {
-                            Text(e.title, fontWeight = FontWeight.Bold)
-                            Text(listOf(e.location, e.calendar).filter { it.isNotBlank() }.joinToString(" · "), color = Grey, fontSize = 12.sp)
+        }
+    }
+    val fabBottom by animateDpAsState(if (hidden) 20.dp else 80.dp, label = "fab")
+
+    Box(Modifier.fillMaxSize().drawBehind {
+        // Derselbe grüne Verlauf wie im Posteingang
+        val end = 220.dp.toPx()
+        drawRect(Brush.verticalGradient(0f to HeaderTop, 0.6f to HeaderEnd, 1f to Color.Transparent, endY = end), size = Size(size.width, end))
+    }) {
+        Column(Modifier.fillMaxSize()) {
+            Header("Kalender", { model.home() }) {
+                Text(
+                    selected.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.GERMANY)),
+                    Modifier.padding(end = 14.dp), color = Grey, fontSize = 14.sp,
+                )
+            }
+            if (!allowed) {
+                Column(Modifier.weight(1f).padding(16.dp)) {
+                    Text("Damit deine Termine (Samsung, Google, Exchange …) hier erscheinen, braucht die App Lesezugriff auf den Kalender.")
+                    Button({ permission.launch(Manifest.permission.READ_CALENDAR) }) { Text("Kalender erlauben") }
+                }
+            } else {
+                LazyRow(
+                    state = strip,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(60) { offset ->
+                        val day = today.plusDays(offset.toLong())
+                        DayChip(day, day == selected, offset == 0, days[day].orEmpty()) {
+                            picked = day
+                            // Ohne Termine an dem Tag zum nächsten, der welche hat
+                            val to = starts.entries.firstOrNull { it.key >= day }?.value
+                            if (to != null) scope.launch { list.animateScrollToItem(to) }
                         }
-                        // Terminorte, die keine Links sind (Videokonferenzen), bekommen eine Route
-                        if (e.location.isNotBlank() && "://" !in e.location) androidx.compose.material3.TextButton({
-                            runCatching { showRoute(context, e.location) }.onFailure { model.fail("Keine Karten-App gefunden") }
-                        }) { Text("Route") }
                     }
                 }
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp).nestedScroll(scroll),
+                    state = list,
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 150.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    days.forEach { (day, entries) ->
+                        item(key = "tag-$day") { DayTitle(day, today) }
+                        items(entries, key = { "${it.id}-${it.begin}" }) { e ->
+                            EventCard(model, e, if (next == e.id to e.begin) Agenda.soon(e.begin, e.end, now) else null)
+                        }
+                    }
+                    if (events?.isEmpty() == true) item { Text("Keine Termine in den nächsten 60 Tagen.", Modifier.padding(12.dp), color = Grey) }
+                }
             }
-            if (events.isEmpty()) item { Text("Keine Termine in den nächsten 60 Tagen.", Modifier.padding(24.dp), color = Grey) }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
-            ActionButton(Icons.Outlined.Add, "Termin") {
-                runCatching { Calendars.add(context, "") }.onFailure { model.fail("Keine Kalender-App gefunden") }
+        AnimatedVisibility(
+            !hidden,
+            Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(240)) { it } + fadeIn(tween(240)),
+            exit = slideOutVertically(tween(240)) { it } + fadeOut(tween(180)),
+        ) {
+            Box(Modifier.background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Black))) { BottomBar(model, true) }
+        }
+        if (allowed) FloatingActionButton(
+            { runCatching { Calendars.add(context, "") }.onFailure { model.fail("Keine Kalender-App gefunden") } },
+            Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = fabBottom),
+            containerColor = Green, contentColor = Black,
+        ) { Icon(Icons.Outlined.Add, "Neuer Termin") }
+    }
+}
+
+@Composable
+private fun DayChip(day: LocalDate, selected: Boolean, today: Boolean, events: List<Event>, click: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.width(48.dp).clip(shape).background(if (selected) GreenDark else Panel)
+            .border(1.dp, if (selected || today) Green.copy(alpha = 0.6f) else Line, shape)
+            .clickable(onClick = click).padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(day.format(DateTimeFormatter.ofPattern("EE", Locale.GERMANY)).take(2), color = if (selected) Green else Grey, fontSize = 11.sp)
+        Text("${day.dayOfMonth}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (selected || today) Green else White)
+        // Bis zu drei Punkte in den Kalenderfarben
+        Row(Modifier.height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+            events.take(3).forEach { Box(Modifier.size(5.dp).background(colorOf(it), CircleShape)) }
+        }
+    }
+}
+
+@Composable
+private fun DayTitle(day: LocalDate, today: LocalDate) {
+    val name = when (day) {
+        today -> "Heute"
+        today.plusDays(1) -> "Morgen"
+        else -> day.format(DateTimeFormatter.ofPattern("EEEE", Locale.GERMANY))
+    }
+    Row(Modifier.padding(start = 6.dp, top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+        Text(name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (day == today) Green else White)
+        Text("  " + day.format(DateTimeFormatter.ofPattern("d. MMMM", Locale.GERMANY)), color = Grey, fontSize = 13.sp)
+    }
+}
+
+private fun colorOf(e: Event): Color = if (e.color == 0) Green else Color(e.color or 0xFF000000.toInt())
+
+@Composable
+private fun EventCard(model: AppModel, e: Event, soon: String?) {
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).panel(18)
+            .clickable { runCatching { Calendars.open(context, e.id) }.onFailure { model.fail("Keine Kalender-App gefunden") } }
+            .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.width(52.dp)) {
+            if (e.allDay) Text("ganz-\ntägig", color = Grey, fontSize = 12.sp, lineHeight = 15.sp)
+            else {
+                Text(DateFormat.format("HH:mm", e.begin).toString(), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(DateFormat.format("HH:mm", e.end).toString(), color = Grey, fontSize = 12.sp)
             }
         }
-        BottomBar(model, true)
+        Box(Modifier.padding(end = 12.dp).width(4.dp).fillMaxHeight().background(colorOf(e), CircleShape))
+        Column(Modifier.weight(1f)) {
+            Text(e.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (e.location.isNotBlank()) Text(e.location, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (soon != null) Text(soon, color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (e.calendar.isNotBlank()) Text(e.calendar, color = Grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        // Terminorte, die keine Links sind (Videokonferenzen), bekommen eine Route
+        if (e.location.isNotBlank() && "://" !in e.location) IconButton({
+            runCatching { showRoute(context, e.location) }.onFailure { model.fail("Keine Karten-App gefunden") }
+        }) { Icon(Icons.Outlined.Directions, "Route", tint = Green) }
     }
 }

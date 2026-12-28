@@ -388,6 +388,19 @@ class LogicTest {
         assertTrue(de.nico.mail.shared.friendly("[abcdef]").startsWith("Der Mail-Server"))
     }
 
+    @Test fun agendaDaysAndSoon() {
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        val today = java.time.LocalDate.of(2026, 3, 10)
+        fun at(text: String) = java.time.Instant.parse(text).toEpochMilli()
+        assertEquals(today, Agenda.day(at("2026-03-08T10:00:00Z"), false, today, zone))
+        assertEquals(today.plusDays(1), Agenda.day(at("2026-03-10T23:30:00Z"), false, today, zone))
+        assertEquals(today.plusDays(2), Agenda.day(at("2026-03-12T00:00:00Z"), true, today, zone))
+        assertEquals("in 25 Min.", Agenda.soon(25 * 60_000L, 40 * 60_000L, 0))
+        assertEquals("in 3 Std.", Agenda.soon(180 * 60_000L, 200 * 60_000L, 0))
+        assertEquals("läuft", Agenda.soon(0, 10, 5))
+        assertNull(Agenda.soon(48 * 3_600_000L, 49 * 3_600_000L, 0))
+    }
+
     @Test fun lookalikeNamesAndShareRedirects() {
         assertTrue(Spam.lookalike("B\u0435ispiel Bank"))
         assertTrue(Spam.lookalike("\u0392eispiel"))
