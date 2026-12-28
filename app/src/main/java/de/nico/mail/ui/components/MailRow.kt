@@ -363,6 +363,8 @@ private fun GroupHeading(label: String, drawn: Boolean) = Text(
 fun MailList(
     model: AppModel, mails: List<Mail>, swipeable: Boolean = true,
     onEnd: (() -> Unit)? = null, loading: Boolean = false, header: (@Composable () -> Unit)? = null,
+    /** Ein Ordner holt gerade Älteres. */
+    older: Boolean = false,
     /** Zählt hoch, wenn die Liste nach ganz oben soll. */
     top: Int = 0,
     /** Bis zum ersten eigenen Scrollen oben bleiben; ein neuer Wert beginnt von vorn. */
@@ -450,7 +452,7 @@ fun MailList(
             }
         }
         // Erneut prüfen, sobald ein Nachladen fertig ist: ein Filter kann alles Neue verschlucken
-        LaunchedEffect(nearEnd, model.loadingOlder, model.busy, loading) {
+        LaunchedEffect(nearEnd, model.loadingOlder, model.busy, loading, older) {
             if (nearEnd) onEnd()
         }
     }
@@ -524,7 +526,7 @@ fun MailList(
         }
         if (mails.isEmpty() && !model.busy && !model.loadingOlder && !loading && !model.starting) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
         if (loading) item(key = "searching") { Text("Suche läuft …", Modifier.padding(24.dp), color = Grey) }
-        else if (onEnd != null && model.loadingOlder) item(key = "older") {
+        else if (onEnd != null && (older || model.loadingOlder)) item(key = "older") {
             Text("Lade ältere Mails …", Modifier.padding(24.dp), color = Grey)
         }
     }

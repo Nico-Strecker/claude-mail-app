@@ -534,7 +534,7 @@ fun BoxScreen(model: AppModel, box: Mailbox) {
             val mails = model.boxMails
             MailList(
                 model, remember(mails, sort) { sort.apply(mails) }, swipeable = false,
-                onEnd = { model.loadOlderBox(box) }, loading = model.loadingBox,
+                onEnd = { model.loadOlderBox(box) }, older = model.loadingBox,
             )
         }
     }
