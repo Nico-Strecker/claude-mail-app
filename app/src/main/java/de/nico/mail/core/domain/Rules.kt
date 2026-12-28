@@ -1,5 +1,6 @@
 package de.nico.mail.core.domain
 
+import de.nico.mail.core.model.RuleAction
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Mailbox
 import de.nico.mail.core.model.Rule
