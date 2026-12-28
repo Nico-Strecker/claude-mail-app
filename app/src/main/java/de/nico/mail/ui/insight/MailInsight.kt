@@ -143,6 +143,7 @@ private fun Chip(text: String, color: Color) =
     Text(text, Modifier.clip(CircleShape).background(color.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 5.dp), color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 
 /** Kopfzeilen: oben das Wichtige lesbar, darunter auf Wunsch alles; zum Weitergeben. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun HeaderCard(model: AppModel, mail: Mail) {
     val context = LocalContext.current

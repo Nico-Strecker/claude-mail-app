@@ -106,7 +106,7 @@ private fun title(category: String) = category.ifEmpty { "Relevant" }
 
 private fun AppModel.scope() = mails.filter { account == null || it.account == account }
 
-private fun AppModel.blocked(m: Mail) = m.fromAddress.lowercase() in settings.blocked
+internal fun AppModel.blocked(m: Mail) = m.fromAddress.lowercase() in settings.blocked
 
 /** Die Mails hinter einer Zahl im Überblick. */
 private fun AppModel.group(key: String): List<Mail> {
