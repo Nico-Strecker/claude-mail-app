@@ -204,6 +204,8 @@ fun CalendarScreen(model: AppModel) {
         picked = day
         choosing = false
         scope.launch { list.scrollToItem(0) }
+        // Auch die Tagesleiste springt zurück, selbst wenn sich die Auswahl nicht ändert
+        if (next != NOT_PICKED || day == today) scope.launch { strip.animateScrollToItem(0) }
     }
     BackHandler(choosing) { choosing = false }
 

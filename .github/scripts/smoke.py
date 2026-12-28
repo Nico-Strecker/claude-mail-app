@@ -258,6 +258,16 @@ for name, size in (("klein", "1080x1300"), ("winzig", "1080x1000")):
     tap_desc("▦  Kalender")
 adb("shell", "wm", "size", "reset")
 time.sleep(5)
+# Pille unten mit dem Finger hinüberziehen
+for text, x, y in nodes():
+    if text == "✉  E-Mail":
+        adb("shell", "input", "swipe", str(x), str(y), str(x + 540), str(y), "600")
+        time.sleep(3)
+        shot("pille_gezogen")
+        adb("shell", "input", "swipe", str(x + 540), str(y), str(x), str(y), "600")
+        time.sleep(3)
+        shot("pille_zurueck")
+        break
 tap("✉  E-Mail", wait=2)
 tap("Mehr")
 shot("mehr")

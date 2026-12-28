@@ -1,5 +1,17 @@
 package de.nico.mail.ui.components
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.lerp
 import de.nico.mail.ui.tint
 import androidx.compose.material3.ButtonDefaults
@@ -218,7 +230,10 @@ fun ActionRow(content: @Composable () -> Unit) = Row(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) { content() }
 
-/** Umschalter, dessen Markierung weich zur Auswahl gleitet. */
+/**
+ * Umschalter, dessen Markierung weich zur Auswahl gleitet. Gedrückt halten hebt sie an,
+ * ziehen nimmt sie mit; losgelassen rastet sie auf der nächsten Seite ein.
+ */
 @Composable
 fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, shrink: () -> Float = { 0f }, pick: (Int) -> Unit) =
     BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Panel).border(1.5.dp, tint(0.36f), CircleShape).padding(4.dp - 1.dp * shrink())) {
@@ -226,13 +241,66 @@ fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifie
         val small = shrink()
         val height = 42.dp - 12.dp * small
         val width = maxWidth / options.size
-        val x by animateDpAsState(width * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "pill")
-        Area(Modifier.offset(x = x).width(width).height(height).clip(CircleShape).background(GreenDark))
-        Row {
+        val density = LocalDensity.current
+        val segment = with(density) { width.toPx() }
+        var touched by remember { mutableStateOf(false) }
+        var drag by remember { mutableStateOf<Float?>(null) }
+        // Bleibt nach dem Loslassen dort, bis die neue Auswahl angekommen ist
+        var released by remember(selected) { mutableStateOf<Int?>(null) }
+        val hover = drag?.let { (it / segment).roundToInt().coerceIn(0, options.size - 1) }
+        val target = hover ?: released ?: selected
+        val x by animateDpAsState(
+            drag?.let { with(density) { it.toDp() } } ?: (width * target),
+            if (drag != null) snap() else spring(dampingRatio = 0.75f, stiffness = 450f), label = "pill",
+        )
+        val lift by animateFloatAsState(if (touched) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 600f), label = "lift")
+        val haptics = LocalHapticFeedback.current
+        LaunchedEffect(hover) { if (hover != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+        val choose by rememberUpdatedState(pick)
+        val current by rememberUpdatedState(selected)
+        Area(
+            Modifier.offset(x = x).width(width).height(height)
+                .graphicsLayer {
+                    scaleX = 1f + 0.04f * lift
+                    scaleY = 1f + 0.12f * lift
+                }
+                .clip(CircleShape).background(GreenDark).border(1.dp, Green.copy(alpha = 0.55f * lift), CircleShape),
+        )
+        Row(
+            Modifier.pointerInput(options.size, segment) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    touched = true
+                    var moving = false
+                    var last = down.position.x
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            if (moving) change.consume()
+                            break
+                        }
+                        last = change.position.x
+                        if (!moving && kotlin.math.abs(last - down.position.x) > viewConfiguration.touchSlop) moving = true
+                        if (moving) {
+                            // Die Pille liegt mittig unter dem Finger
+                            drag = (last - segment / 2).coerceIn(0f, segment * (options.size - 1))
+                            change.consume()
+                        }
+                    }
+                    if (moving) {
+                        val to = (last / segment).toInt().coerceIn(0, options.size - 1)
+                        released = to
+                        if (to != current) choose(to)
+                    }
+                    drag = null
+                    touched = false
+                }
+            },
+        ) {
             options.forEachIndexed { i, label ->
-                val color by animateColorAsState(if (selected == i) Green else Grey, label = "text")
+                val color by animateColorAsState(if (target == i) Green else Grey, label = "text")
                 Area(
-                    Modifier.weight(1f).height(height).clip(CircleShape).clickable { pick(i) },
+                    Modifier.weight(1f).height(height).clip(CircleShape).clickable { choose(i) },
                     contentAlignment = Alignment.Center,
                 ) { Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = (16f - 3f * small).sp, maxLines = 1) }
             }
