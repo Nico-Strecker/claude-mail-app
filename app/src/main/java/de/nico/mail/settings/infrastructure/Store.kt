@@ -79,6 +79,15 @@ class Store(private val context: Context) {
         get() = prefs.getLong("notifiedUntil", 0)
         set(v) = prefs.edit().putLong("notifiedUntil", v).apply()
 
+    /** Bis zu welchem Stand und wann zuletzt „Sonstige“ gemeldet wurden. */
+    var otherUntil: Long
+        get() = prefs.getLong("otherUntil", 0)
+        set(v) = prefs.edit().putLong("otherUntil", v).apply()
+
+    var otherAt: Long
+        get() = prefs.getLong("otherAt", 0)
+        set(v) = prefs.edit().putLong("otherAt", v).apply()
+
     /** Wann zuletzt im Hintergrund geprüft wurde und wie viele Konten dabei nicht erreichbar waren. */
     var lastCheck: Long
         get() = prefs.getLong("lastCheck", 0)

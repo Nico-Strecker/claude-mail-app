@@ -1,5 +1,6 @@
 package de.nico.mail.ui.mail
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.expandHorizontally
@@ -540,7 +541,9 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
     @Composable
     fun Line() = Box(Modifier.width(1.5.dp).fillMaxHeight().background(frame))
     @Composable
-    fun File(a: Attachment, modifier: Modifier = Modifier) = Row(modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+    fun File(a: Attachment, modifier: Modifier = Modifier) = Box(modifier.fillMaxHeight()) {
+      val progress = model.downloads["${mail.key}/${a.index}"]
+      Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.fillMaxHeight().clickable { show(a) }.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp), tint = color)
             Text(label(a), Modifier.padding(start = 6.dp), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -548,6 +551,13 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
         Box(Modifier.fillMaxHeight().width(40.dp).clickable { model.saveAll(mail, listOf(a)) }, contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Download, "${a.name} speichern", Modifier.size(20.dp), tint = Green)
         }
+      }
+      // Ladebalken am unteren Rand des Anhangs
+      if (progress != null) Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomStart) {
+          val shown by animateFloatAsState(progress.coerceAtLeast(0.06f), label = "laden")
+          Box(Modifier.fillMaxWidth().height(4.dp).background(Green.copy(alpha = 0.25f)))
+          Box(Modifier.fillMaxWidth(shown).height(4.dp).background(Green))
+      }
     }
     val many = files.size > 1
     // Schmaler als der Bildschirm, damit man sieht, dass dahinter noch etwas kommt

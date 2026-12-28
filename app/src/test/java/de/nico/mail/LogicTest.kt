@@ -423,4 +423,12 @@ class LogicTest {
         val back = Config.settings(Config.json(Settings(rules = listOf(trash))))
         assertEquals(RuleAction.TRASH, back.rules.single().action)
     }
+
+    @Test fun pinnedRulesKeepMailRelevant() {
+        val rule = Rule("a", listOf(listOf(Condition(Field.SUBJECT, "angebot"))), since = Long.MAX_VALUE, action = RuleAction.RELEVANT)
+        val m = mail("a@b.de", "Angebot")
+        assertTrue(Rules.pinned(listOf(rule), m))
+        assertFalse(Rules.pinned(listOf(rule), mail("a@b.de", "Hallo")))
+        assertTrue(Rules.hits(listOf(rule), listOf(m), emptySet()).isEmpty())
+    }
 }

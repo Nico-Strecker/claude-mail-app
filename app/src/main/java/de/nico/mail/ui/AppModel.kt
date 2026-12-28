@@ -196,7 +196,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val visibleMails by derivedStateOf {
         mails.filter { (account == null || it.account == account) && it.fromAddress.lowercase() !in settings.blocked }
     }
-    private val relevant by derivedStateOf { visibleMails.partition { it.relevant } }
+    private val relevant by derivedStateOf { visibleMails.partition { Rules.relevant(settings.rules, it) } }
 
     fun tab(other: Boolean) = if (other) relevant.second else relevant.first
 
@@ -356,7 +356,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 .sortedByDescending { it.date }
             applyRules()
             saveCache()
-            mails.maxOfOrNull { it.date }?.let { store.notifiedUntil = maxOf(store.notifiedUntil, it) }
+            mails.maxOfOrNull { it.date }?.let {
+                store.notifiedUntil = maxOf(store.notifiedUntil, it)
+                store.otherUntil = maxOf(store.otherUntil, it)
+            }
             prefetch()
             keepOffline()
         }.also { job -> job.invokeOnCompletion { if (!job.isCancelled) viewModelScope.launch { loadOlder() } } }
@@ -703,9 +706,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         use(a, net { MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) })
     }
 
-    fun attachment(mail: Mail, a: Attachment, use: (ByteArray) -> Unit) = io {
-        val bytes = net { MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) }
-        use(bytes)
+    /** Fortschritt laufender Anhang-Downloads von 0 bis 1. */
+    val downloads = mutableStateMapOf<String, Float>()
+
+    private suspend fun download(mail: Mail, a: Attachment): ByteArray {
+        val id = "${mail.key}/${a.index}"
+        downloads[id] = 0f
+        // Die Serverangabe zählt die Kodierung mit, der Anhang selbst ist rund ein Viertel kleiner
+        val expected = (a.size * 0.73f).coerceAtLeast(1f)
+        return try {
+            net {
+                MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) { read ->
+                    downloads[id] = (read / expected).coerceAtMost(0.97f)
+                }
+            }
+        } finally {
+            downloads.remove(id)
+        }
+    }
+
+    fun attachment(mail: Mail, a: Attachment, use: (ByteArray) -> Unit) = io(spinner = false, quiet = false) {
+        // Ein zweiter Tipp, während er noch lädt, startet nichts Neues
+        if ("${mail.key}/${a.index}" !in downloads) use(download(mail, a))
     }
 
     fun exportOriginal(mail: Mail) = io {
@@ -728,9 +750,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         notice = "In Downloads gespeichert"
     }
 
-    fun saveAll(mail: Mail, list: List<Attachment>) = io {
+    fun saveAll(mail: Mail, list: List<Attachment>) = io(spinner = false, quiet = false) {
         list.forEach { a ->
-            val bytes = net { MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) }
+            val bytes = download(mail, a)
             net { saveToDownloads(getApplication(), a.name, a.type, bytes) }
         }
         notice = "In Downloads gespeichert"

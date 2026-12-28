@@ -1,5 +1,6 @@
 package de.nico.mail.ui.settings
 
+import androidx.compose.material.icons.outlined.Star
 import de.nico.mail.ui.White
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.outlined.Report
@@ -237,7 +238,7 @@ fun RulesScreen(model: AppModel) {
     Column(Modifier.fillMaxSize()) {
         Header("Regeln", { model.back() })
         Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 14.dp)) {
-            Text("Was mit neuen Mails passiert, die passen, legst du je Regel fest.", color = Grey, fontSize = 13.sp)
+            Text("Was mit Mails passiert, die passen, legst du je Regel fest.", color = Grey, fontSize = 13.sp)
             model.settings.rules.forEach { rule ->
                 Column(
                     Modifier.fillMaxWidth().padding(vertical = 6.dp).panel(20).clickable { model.go(Screen.RuleEdit(rule.name)) }.padding(14.dp),
@@ -300,6 +301,7 @@ fun RuleEditScreen(model: AppModel, original: String?) {
                                 RuleAction.ARCHIVE -> Icons.Outlined.Archive
                                 RuleAction.TRASH -> Icons.Outlined.Delete
                                 RuleAction.SPAM -> Icons.Outlined.Report
+                                RuleAction.RELEVANT -> Icons.Outlined.Star
                             },
                             null, tint = if (option == action) Green else Grey,
                         )
@@ -307,7 +309,7 @@ fun RuleEditScreen(model: AppModel, original: String?) {
                     }
                 }
             }
-            Switched("Auch vorhandene ungelesene", "Sonst nur Mails, die ab jetzt ankommen", old) { old = it }
+            if (action != RuleAction.RELEVANT) Switched("Auch vorhandene ungelesene", "Sonst nur Mails, die ab jetzt ankommen", old) { old = it }
             if (old && action.move != null) Text(
                 "Achtung: verschiebt beim Speichern auch alle vorhandenen ungelesenen Mails, die passen.",
                 color = Red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp),

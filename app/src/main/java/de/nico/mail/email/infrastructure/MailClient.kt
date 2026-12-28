@@ -405,10 +405,20 @@ object MailClient {
     private fun attachment(i: Int, p: Part) =
         Attachment(i, fileName(p) ?: "Anhang", p.contentType.substringBefore(';').trim().lowercase(), maxOf(0, p.size))
 
-    fun attachmentBytes(a: Account, box: Mailbox, uid: Long, index: Int): ByteArray = withBox(a, box) { _, folder ->
+    fun attachmentBytes(a: Account, box: Mailbox, uid: Long, index: Int, progress: (Int) -> Unit = {}): ByteArray = withBox(a, box) { _, folder ->
         val m = folder.getMessageByUID(uid) ?: error("Mail nicht mehr vorhanden")
         val parts = mutableListOf<Part>().also { leaves(m, it) }
-        bytes(parts[index])
+        val out = ByteArrayOutputStream()
+        parts[index].inputStream.use { input ->
+            val chunk = ByteArray(32 * 1024)
+            while (true) {
+                val n = input.read(chunk)
+                if (n < 0) break
+                out.write(chunk, 0, n)
+                progress(out.size())
+            }
+        }
+        out.toByteArray()
     }
 
     private fun messages(folder: IMAPFolder, uids: List<Long>): Array<Message> =

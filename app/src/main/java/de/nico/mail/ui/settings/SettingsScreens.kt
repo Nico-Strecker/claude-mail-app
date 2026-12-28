@@ -242,12 +242,15 @@ fun SettingsScreen(model: AppModel) {
             Entry(Icons.Outlined.ViewDay, "Ordner-Ticker", "„Neu“ gilt ${days(s.days)}", { open(SettingsPage.TICKER) })
         }
         Group("SONSTIGES") {
-            Toggle("Benachrichtigungen", "Neue relevante Mails: etwa alle 2,5 Min.", s.notifications, Icons.Outlined.Notifications) {
+            Toggle("Benachrichtigungen", "Relevante Mails: etwa alle 2,5 Min.", s.notifications, Icons.Outlined.Notifications) {
                 model.saveSettings(s.copy(notifications = it))
             }
             if (s.notifications) {
                 Toggle("Sofort benachrichtigen", "Hält eine Verbindung offen: etwas mehr Akku und eine stille Dauer-Mitteilung", s.push) {
                     model.saveSettings(s.copy(push = it))
+                }
+                Toggle("Sonstige gesammelt melden", "Höchstens alle 10 Minuten, als aufklappbare Gruppe", s.notifyOther) {
+                    model.saveSettings(s.copy(notifyOther = it))
                 }
                 NotificationStatus()
             }
