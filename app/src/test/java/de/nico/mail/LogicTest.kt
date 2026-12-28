@@ -1,6 +1,8 @@
 package de.nico.mail
 
 
+import de.nico.mail.email.domain.IndexedMail
+import de.nico.mail.email.domain.MailIndex
 import de.nico.mail.settings.infrastructure.FileSync
 import de.nico.mail.folder.domain.RuleAction
 import de.nico.mail.settings.domain.SelectionAction
@@ -443,5 +445,23 @@ class LogicTest {
         assertTrue(runCatching { FileSync.decide("Einkaufsliste", 9, false) }.isFailure)
         assertTrue(runCatching { FileSync.decide("{}", 9, false) }.isFailure)
         assertTrue(runCatching { FileSync.decide("", 9, true) }.isFailure)
+    }
+
+    @Test fun localIndexForgivesTypos() {
+        val offer = Mail("a@b.de", 1, "Lena Müller", "lena@example.com", "Angebot Gartenzaun", 0, false, false)
+        val bill = Mail("a@b.de", 2, "Shop", "shop@example.com", "Rechnung 4711", 0, false, false)
+        val index = MailIndex(listOf(IndexedMail.of(offer, "Der Termin ist am Montag"), IndexedMail.of(bill, null)))
+        fun find(text: String) = index.search(SearchQuery(text = text))
+        assertEquals(setOf(offer.key), find("zaun"))
+        assertEquals(setOf(offer.key), find("Gartenzuan"))
+        assertEquals(setOf(offer.key), find("mueller montag"))
+        assertEquals(setOf(offer.key), find("Muller"))
+        assertEquals(setOf(offer.key), find("Temrin"))
+        assertEquals(setOf(bill.key), find("rechnnug"))
+        assertEquals(setOf(bill.key), find("4711"))
+        assertEquals(emptySet<String>(), find("4712"))
+        assertEquals(emptySet<String>(), find("lena rechnung"))
+        assertEquals(emptySet<String>(), index.search(SearchQuery(subject = "montag")))
+        assertNull(index.search(SearchQuery(unread = true)))
     }
 }
