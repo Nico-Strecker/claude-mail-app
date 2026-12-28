@@ -509,8 +509,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var searchJob: Job? = null
     private var lastQuery: Pair<SearchQuery, Boolean>? = null
     var searching by mutableStateOf(false); private set
-    /** So viele Suchstufen (Betreff, Absender, Inhalt) sind schon durch. */
-    var searchStage by mutableIntStateOf(0); private set
     /** So viele Treffer werden angezeigt, bis man "Mehr" wählt. */
     var shown by mutableIntStateOf(RESULT_STEP)
     var sort by mutableStateOf(SortMode.NEWEST)
@@ -529,12 +527,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             .distinctBy { Triple(it.account, it.date, it.subject) }.sortedByDescending { it.date }
         shown = RESULT_STEP
         searching = true
-        searchStage = 0
         searchJob = viewModelScope.launch {
             // Erst suchen, wenn kurz nicht mehr getippt wird
             if (!query.isEmpty) delay(350)
             try {
-                searcher.start(targets(), query, oldestFirst) { searchStage = it }
+                searcher.start(targets(), query, oldestFirst)
             } finally {
                 if (lastQuery == key) searching = false
             }

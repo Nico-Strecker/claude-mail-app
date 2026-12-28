@@ -60,8 +60,6 @@ import de.nico.mail.ui.White
 import de.nico.mail.ui.components.ActionRow
 import de.nico.mail.ui.components.Input
 import de.nico.mail.ui.components.LoadingBar
-import de.nico.mail.ui.components.StageBar
-import de.nico.mail.email.domain.SearchStage
 import de.nico.mail.ui.components.MailList
 import de.nico.mail.ui.components.PillBorder
 import de.nico.mail.ui.components.PillFill
@@ -189,9 +187,7 @@ fun SearchScreen(model: AppModel, start: String = "") {
                 }
             }
         }
-        if (model.searching) {
-            if (query.text.isNotBlank() && model.searchStage < SearchStage.entries.size) StageBar(model.searchStage) else LoadingBar()
-        }
+        if (model.searching) LoadingBar()
         val sort = model.sort
         val all = remember(model.results, sort) { sort.apply(model.results) }
         // Kommen während der Suche Treffer dazu, darf die gerade gelesene Stelle nicht hinten herausfallen
