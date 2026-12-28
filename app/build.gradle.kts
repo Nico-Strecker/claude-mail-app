@@ -45,7 +45,6 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("com.caverock:androidsvg-aar:1.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
-    implementation("com.google.android.gms:play-services-auth:21.3.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.icegreen:greenmail:1.6.15")
     testImplementation("org.json:json:20240303")

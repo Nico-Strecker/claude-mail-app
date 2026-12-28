@@ -31,7 +31,6 @@ private val libraries = listOf(
     Library("Kotlin und kotlinx.coroutines", APACHE, "https://github.com/JetBrains/kotlin"),
     Library("AndroidSVG", APACHE, "https://github.com/BigBadaboom/androidsvg"),
     Library("JavaMail für Android und Activation", "EPL 2.0 oder GPL 2.0 mit Classpath-Ausnahme", "https://github.com/jakartaee/mail-api"),
-    Library("Google Play Services (Anmeldung)", "Lizenz des Android Software Development Kit", "https://developer.android.com/studio/terms"),
     Library("Phishing-Liste: phishdestroy/destroylist", "wird zur Laufzeit vom Anbieter geladen", "https://github.com/phishdestroy/destroylist"),
     Library("Phishing-Liste: hagezi/dns-blocklists", "GPL 3.0, wird zur Laufzeit vom Anbieter geladen", "https://github.com/hagezi/dns-blocklists"),
 )

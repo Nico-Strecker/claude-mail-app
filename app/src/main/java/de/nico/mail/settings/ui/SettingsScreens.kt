@@ -2,6 +2,8 @@ package de.nico.mail.settings.ui
 
 import de.nico.mail.core.model.AccountLook
 import de.nico.mail.core.data.AccountImages
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
 import de.nico.mail.core.model.SelectionAction
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -263,7 +265,7 @@ fun SettingsScreen(model: AppModel) {
             Divider()
             Entry(Icons.Outlined.Lock, "Privatsphäre", "Spam-Prüfung und Absender-Logos", { open(SettingsPage.PRIVACY) })
             Divider()
-            Entry(Icons.Outlined.Sync, "Google-Sync", if (model.syncEnabled) "An" else "Aus", { open(SettingsPage.SYNC) })
+            Entry(Icons.Outlined.Sync, "Sync über Drive", if (model.syncEnabled) "An" else "Aus", { open(SettingsPage.SYNC) })
             Divider()
             Entry(Icons.Outlined.Info, "Verwendete Bibliotheken", "Lizenzen und Quellen", { open(SettingsPage.LICENSES) })
         }
@@ -388,14 +390,25 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
                 OutlinedTextField(s.footer, { save(s.copy(footer = it)) }, Modifier.fillMaxWidth().heightIn(min = 140.dp), label = { Text("Signatur unter neuen Mails") })
             }
             SettingsPage.SYNC -> {
-                val sync = rememberSync(model)
+                val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+                    it?.let { file -> model.setSyncFile(file, adopt = false) }
+                }
+                val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+                    it?.let { file -> model.setSyncFile(file, adopt = true) }
+                }
                 Group("") {
-                    Toggle("Mit Google synchronisieren", "Braucht einmalig ein Google-Cloud-Projekt", model.syncEnabled) {
-                        if (it) sync(false) else model.setSync(false)
+                    if (model.syncEnabled) {
+                        Entry(Icons.Outlined.Sync, "Jetzt synchronisieren", "Läuft sonst beim Start und nach Änderungen", { model.sync() })
+                        Divider()
+                        Entry(Icons.Outlined.Close, "Sync beenden", "Die Datei bleibt erhalten", { model.stopSync() })
+                    } else {
+                        Entry(Icons.Outlined.Add, "Neue Sync-Datei anlegen", "Im nächsten Schritt Google Drive wählen", { create.launch("nico-mail-einstellungen.json") })
+                        Divider()
+                        Entry(Icons.Outlined.FileOpen, "Vorhandene Datei übernehmen", "Zweites Gerät oder nach Neuinstallation", { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) })
                     }
                 }
                 Text(
-                    "Ordner, Regeln und Einstellungen liegen im versteckten App-Ordner deines Google Drive. Passwörter werden nie übertragen.",
+                    "In der Datei stehen Ordner, Regeln und Einstellungen, nie Passwörter. Deine Regeln können Absenderadressen enthalten, teile die Datei also nicht.",
                     Modifier.padding(8.dp), color = Grey, fontSize = 12.sp,
                 )
             }

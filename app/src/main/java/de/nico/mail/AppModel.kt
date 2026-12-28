@@ -58,6 +58,7 @@ import de.nico.mail.thread.data.ExportService
 import de.nico.mail.App
 import de.nico.mail.NewMailWorker
 import de.nico.mail.core.network.PushService
+import de.nico.mail.core.storage.FileSync
 
 sealed interface Screen {
     data object Welcome : Screen
@@ -108,7 +109,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var boxMails by mutableStateOf(listOf<Mail>()); private set
     var results by mutableStateOf(listOf<Mail>()); private set
     private var bodies by mutableStateOf(mapOf<String, Body>())
-    var syncEnabled by mutableStateOf(store.syncEnabled); private set
+    var syncEnabled by mutableStateOf(store.syncFile != null); private set
+    private var syncJob: Job? = null
+    private val syncLock = kotlinx.coroutines.sync.Mutex()
     var problems by mutableStateOf(listOf<Problem>()); private set
     var unseen by mutableStateOf(false)
     /** Kurzer Hinweis am unteren Rand, nur nach eigenen Aktionen; blockiert nichts. */
@@ -911,22 +914,50 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun quota(a: Account) = runCatching { net { MailClient.quota(a) } }.getOrNull()
 
-    fun setSync(enabled: Boolean) {
-        syncEnabled = enabled
-        store.syncEnabled = enabled
+    /** Datei für den Abgleich wählen: neu angelegt ([adopt] = false) oder eine vorhandene übernehmen. */
+    fun setSyncFile(file: android.net.Uri, adopt: Boolean) {
+        runCatching { FileSync.keep(getApplication(), file) }
+            .onFailure { return fail("Auf diese Datei gibt es keinen dauerhaften Zugriff") }
+        store.syncFile = file.toString()
+        store.syncAdopt = adopt
+        syncEnabled = true
+        sync()
     }
 
-    fun sync(token: String, quiet: Boolean = false) = io(spinner = !quiet) {
-        val local = JSONObject().put("changed", store.configChanged)
-            .put("folders", Config.json(folders)).put("settings", Config.json(settings))
-        val remote = net { DriveSync.sync(token, local) }
-        if (remote != null) {
-            folders = Config.folders(remote.getJSONArray("folders"))
-            settings = Config.settings(remote.getJSONObject("settings"))
-            store.saveFolders(folders)
-            store.saveSettings(settings)
-            store.configChanged = remote.getLong("changed")
+    fun stopSync() {
+        syncJob?.cancel()
+        store.syncFile = null
+        syncEnabled = false
+    }
+
+    fun sync(quiet: Boolean = false) {
+        val file = store.syncFile?.let(android.net.Uri::parse) ?: return
+        syncJob?.cancel()
+        syncJob = io(spinner = !quiet) {
+            // Beim Tippen (z. B. Signatur) nicht nach jedem Zeichen schreiben
+            if (quiet) delay(1500)
+            syncLock.withLock {
+                val local = JSONObject().put("changed", store.configChanged)
+                    .put("folders", Config.json(folders)).put("settings", Config.json(settings))
+                val adopt = store.syncAdopt
+                val remote = net {
+                    val (step, remote) = FileSync.decide(FileSync.read(getApplication(), file), store.configChanged, adopt)
+                    if (step == FileSync.Step.WRITE) FileSync.write(getApplication(), file, local)
+                    remote
+                }
+                if (remote != null) apply(remote)
+                if (adopt) store.syncAdopt = false
+            }
+            if (!quiet) notice = "Synchronisiert"
         }
-        if (!quiet) notice = "Synchronisiert"
+    }
+
+    private fun apply(remote: JSONObject) {
+        // Erst alles lesen, dann übernehmen: eine kaputte Datei ändert nichts
+        val newFolders = Config.folders(remote.getJSONArray("folders"))
+        val newSettings = Config.settings(remote.getJSONObject("settings"))
+        saveSettings(newSettings)
+        saveFolders(newFolders)
+        store.configChanged = remote.getLong("changed")
     }
 }

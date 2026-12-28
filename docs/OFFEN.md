@@ -157,7 +157,7 @@ Umbau (Plan freigegeben)
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)
 - [x] Suche in Stufen (Betreff, Absender, Inhalt) mit zweifarbigem Ladebalken
 - [x] Regeln: weitere Aktionen (Archiv, Papierkorb, Spam; Ordner sind die virtuellen Ordner)
-- [ ] Sync der Einstellungen über eine Datei in Google Drive ohne Cloud-Projekt
+- [x] Sync der Einstellungen über eine Datei in Google Drive ohne Cloud-Projekt
 
 ## Wünsche vom 27.12. (dritte Runde, 15:01 bis 21:36)
 
