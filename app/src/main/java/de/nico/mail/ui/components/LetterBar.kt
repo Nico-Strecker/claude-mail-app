@@ -118,7 +118,7 @@ fun LetterBar(
             .layout { measurable, constraints ->
                 val top = barTop().roundToInt()
                 val room = constraints.maxHeight - top - below().roundToPx()
-                val height = minOf(room, firsts.size * 26.dp.roundToPx()).coerceAtLeast(firsts.size * 8.dp.roundToPx())
+                val height = minOf(room, firsts.size * 26.dp.roundToPx()).coerceAtLeast(minOf(firsts.size * 8.dp.roundToPx(), room.coerceAtLeast(60.dp.roundToPx())))
                 val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
                 layout(placeable.width, height) { placeable.place(0, top) }
             }
@@ -161,9 +161,11 @@ fun LetterBar(
         val items = measurables.map { it.measure(Constraints()) }
         layout(constraints.maxWidth, constraints.maxHeight) {
             val slot = constraints.maxHeight.toFloat() / items.size.coerceAtLeast(1)
+            // Wird es eng, stehen nicht alle da; wählen lässt sich beim Ziehen trotzdem jeder
+            val every = kotlin.math.ceil(13.dp.toPx() / slot).toInt().coerceAtLeast(1)
             // Auf Bruchteile von Pixeln verschoben: beim Wachsen zittern die Buchstaben nicht einzeln
             items.forEachIndexed { i, item ->
-                item.placeWithLayer((constraints.maxWidth - item.width) / 2, 0) { translationY = slot * i + (slot - item.height) / 2 }
+                if (i % every == 0) item.placeWithLayer((constraints.maxWidth - item.width) / 2, 0) { translationY = slot * i + (slot - item.height) / 2 }
             }
         }
     }
