@@ -37,7 +37,10 @@ data class Folder(
 /** Was eine Regel mit passenden Mails tut; [move] ist das Ziel auf dem Server. */
 enum class RuleAction(val label: String, val move: Mailbox? = null) {
     READ("Als gelesen markieren"), ARCHIVE("Archivieren", Mailbox.ARCHIVE),
-    TRASH("In den Papierkorb", Mailbox.TRASH), SPAM("Als Spam ablegen", Mailbox.SPAM), RELEVANT("Immer in Relevant")
+    TRASH("In den Papierkorb", Mailbox.TRASH), SPAM("Als Spam ablegen", Mailbox.SPAM), RELEVANT("Immer in Relevant"), SILENT("Nicht benachrichtigen");
+
+    /** Diese Aktion markiert gelesen (und verschiebt ggf.); die anderen beiden ordnen nur ein. */
+    val marks get() = this != RELEVANT && this != SILENT
 }
 
 data class Rule(val name: String, val groups: List<List<Condition>>, val since: Long = 0, val action: RuleAction = RuleAction.READ) {

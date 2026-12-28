@@ -1,5 +1,6 @@
 package de.nico.mail.folders.ui
 
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Star
 import de.nico.mail.core.designsystem.White
 import androidx.compose.ui.graphics.Color
@@ -302,6 +303,7 @@ fun RuleEditScreen(model: AppModel, original: String?) {
                                 RuleAction.TRASH -> Icons.Outlined.Delete
                                 RuleAction.SPAM -> Icons.Outlined.Report
                                 RuleAction.RELEVANT -> Icons.Outlined.Star
+                                RuleAction.SILENT -> Icons.Outlined.NotificationsOff
                             },
                             null, tint = if (option == action) Green else Grey,
                         )
@@ -309,7 +311,7 @@ fun RuleEditScreen(model: AppModel, original: String?) {
                     }
                 }
             }
-            if (action != RuleAction.RELEVANT) Switched("Auch vorhandene ungelesene", "Sonst nur Mails, die ab jetzt ankommen", old) { old = it }
+            if (action.marks) Switched("Auch vorhandene ungelesene", "Sonst nur Mails, die ab jetzt ankommen", old) { old = it }
             if (old && action.move != null) Text(
                 "Achtung: verschiebt beim Speichern auch alle vorhandenen ungelesenen Mails, die passen.",
                 color = Red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp),

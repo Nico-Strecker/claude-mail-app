@@ -1,6 +1,10 @@
 package de.nico.mail
 
 import de.nico.mail.core.domain.Recipients
+import de.nico.mail.core.network.MailActionReceiver
+import de.nico.mail.core.network.MailAction
+import de.nico.mail.core.network.MailRef
+import de.nico.mail.core.domain.AutoRead
 import android.app.Application
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -97,6 +101,8 @@ class Undo(val label: String, val mails: List<Mail>, val job: Job, val revert: (
 data class Problem(val text: String, val time: Long)
 
 private const val RESULT_STEP = 1000
+
+private const val BOX_PAGE = 25
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
@@ -217,6 +223,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     init {
         updateBlocklist()
+        viewModelScope.launch { MailActionReceiver.changes.collect { (ref, action) -> applied(ref, action) } }
         viewModelScope.launch {
             // Cache im Hintergrund entschlüsseln, damit der Start nicht hängt
             // Geöffnete Anhänge gelten nur vorübergehend
@@ -309,6 +316,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     if (page.size < MailClient.PAGE) complete = complete + a.email
                     mails = (mails + page.filterNot { it.key in gone }).distinctBy { it.key }.sortedByDescending { it.date }
                     applyRules()
+                    autoRead()
                     if (++pages % 4 == 0) saveCache()
                 }
                 // Anderes (Öffnen, Scrollen) zwischendurch drankommen lassen
@@ -359,6 +367,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 .map { m -> readState[m.key]?.let { m.copy(unread = !it) } ?: m }
                 .sortedByDescending { it.date }
             applyRules()
+            autoRead()
             saveCache()
             mails.maxOfOrNull { it.date }?.let {
                 store.notifiedUntil = maxOf(store.notifiedUntil, it)
@@ -374,6 +383,39 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         problems = problems.filterNot { it.text.startsWith("$email:") }
         hiccups.keys.removeAll { it.startsWith("$email:") }
         if (problems.isEmpty()) unseen = false
+    }
+
+    /** Was laut Einstellung alt genug ist, als gelesen markieren. */
+    fun autoRead() {
+        val due = AutoRead.due(settings.autoRead, settings.autoReadExcept, mails, System.currentTimeMillis())
+        if (due.isNotEmpty()) markRead(due, true)
+    }
+
+    /** Aus einer Benachrichtigung: die Mail öffnen, auf Wunsch gleich mit Antwort. */
+    fun openFromNotification(ref: MailRef, reply: Boolean) {
+        val account = accounts.firstOrNull { it.email == ref.account } ?: return
+        io(spinner = false) {
+            val mail = mails.firstOrNull { it.key == ref.key }
+                ?: net { MailClient.byUids(account, ref.box, listOf(ref.uid)) }.firstOrNull()
+                ?: return@io fail("Die Mail ist nicht mehr da")
+            stack.lastOrNull()?.let { if ((it.screen as? Screen.Read)?.mail?.key != mail.key) open(mail) }
+            if (reply) {
+                val body = bodies[mail.key] ?: runCatching { net { MailClient.body(account, mail.box, mail.uid, markRead = false) } }.getOrNull()
+                val text = body?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html.orEmpty()) } }.orEmpty()
+                val subject = if (mail.subject.startsWith("Re: ", true)) mail.subject else "Re: ${mail.subject}"
+                val quote = "\n\n\n--- Ursprüngliche Nachricht ---\nVon: ${mail.from} <${mail.fromAddress}>\nBetreff: ${mail.subject}\n\n${text.take(20000)}"
+                go(Screen.Compose(mail.fromAddress, subject, quote, mail.account))
+            }
+        }
+    }
+
+    private fun applied(ref: MailRef, action: MailAction) {
+        if (action == MailAction.READ) update(setOf(ref.key)) { it.copy(unread = false) }
+        else {
+            gone += ref.key
+            mails = mails.filterNot { it.key == ref.key }
+        }
+        saveCache()
     }
 
     /** Sofort in der Liste als gelesen zeigen, den Server im Hintergrund nachziehen. */
@@ -483,21 +525,66 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun openBox(box: Mailbox) {
         if (box == Mailbox.INBOX) return home()
-        boxMails = emptyList()
         go(Screen.BoxView(box))
         loadBox(box)
     }
 
-    fun loadBox(box: Mailbox) = io {
-        val result = mutableListOf<Mail>()
-        for (a in targets()) {
-            try {
-                result += net { MailClient.load(a, box, limit = 100) }
-            } catch (e: Exception) {
-                fail("${a.email}: ${e.message}")
+    /** Konten, bei denen im offenen Ordner nichts Älteres mehr kommt. */
+    private var boxDone by mutableStateOf(setOf<String>())
+    private var boxJob: Job? = null
+    var loadingBox by mutableStateOf(false); private set
+
+    /** Ordner wie Spam kommen in Stücken: erst das Neueste, Älteres beim Weiterblättern. */
+    fun loadBox(box: Mailbox) {
+        boxJob?.cancel()
+        boxDone = emptySet()
+        boxMails = emptyList()
+        boxJob = io {
+            for (a in targets()) {
+                try {
+                    val page = net { MailClient.load(a, box, limit = BOX_PAGE) }
+                    addToBox(page)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    boxDone = boxDone + a.email
+                    fail("${a.email}: ${e.message}")
+                }
             }
         }
-        boxMails = result.filterNot { it.key in gone }.sortedByDescending { it.date }
+    }
+
+    fun loadOlderBox(box: Mailbox) {
+        if (boxJob?.isActive == true) return
+        val open = targets().filter { it.email !in boxDone }
+        if (open.isEmpty()) return
+        loadingBox = true
+        boxJob = io(spinner = false) {
+            try {
+                for (a in open) {
+                    val oldest = boxMails.filter { it.account == a.email }.minOfOrNull { it.uid }
+                    val page = if (oldest == null) emptyList() else try {
+                        net { MailClient.loadOlder(a, oldest, BOX_PAGE, box) }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        note("${a.email}: ${e.message}")
+                        emptyList()
+                    }
+                    if (page.isEmpty()) boxDone = boxDone + a.email else addToBox(page)
+                }
+            } finally {
+                loadingBox = false
+            }
+        }
+    }
+
+    private fun addToBox(page: List<Mail>) {
+        boxMails = (boxMails + page.filterNot { it.key in gone }).distinctBy { it.key }.sortedByDescending { it.date }
+    }
+
+    fun headers(mail: Mail, use: (String) -> Unit) = io(spinner = false) {
+        use(net { MailClient.headers(acc(mail.account), mail.box, mail.uid) })
     }
 
     // Suche: Treffer laufen seitenweise in Sortierrichtung ein, damit unten angehängt wird statt dazwischen

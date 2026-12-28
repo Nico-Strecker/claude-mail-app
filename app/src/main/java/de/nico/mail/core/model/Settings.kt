@@ -51,6 +51,10 @@ data class Settings(
     val push: Boolean = false,
     /** Auch „Sonstige“ melden, gesammelt alle zehn Minuten. */
     val notifyOther: Boolean = true,
+    /** Kategorie -> nach so vielen Tagen gilt Ungelesenes als gelesen. */
+    val autoRead: Map<String, Int> = emptyMap(),
+    /** Adressen oder Domains, die davon ausgenommen sind. */
+    val autoReadExcept: Set<String> = emptySet(),
     val defaultFrom: String = "",
     val blocked: Set<String> = emptySet(),
     /** Absender, deren externe Bilder sofort geladen werden. */

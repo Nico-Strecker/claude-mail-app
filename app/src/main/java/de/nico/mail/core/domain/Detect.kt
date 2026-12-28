@@ -7,6 +7,7 @@ data class Info(val kind: String, val title: String, val value: String, val mail
 object Detect {
     private val codeHint = Regex("(?i)(code|passcode|\\bTAN\\b|\\bPIN\\b|verifizier|bestätigungs|einmal|verification|\\bOTP\\b)")
     private val codeValue = Regex("(?<![\\w.,/-])(\\d{3}[ -]\\d{3}|\\d{4,8})(?![\\w/-]|[.,]\\d)")
+    private val announced = Regex("(?i)(?:code|passcode|\\bTAN\\b|\\bPIN\\b|\\bOTP\\b)[^:]{0,140}:\\s*(\\d{3}[ -]\\d{3}|\\d{4,8})(?![\\w/-]|[.,]\\d)")
     private val date = Regex("(?<!\\d)([0-3]?\\d)\\.\\s?([01]?\\d)\\.(\\s?20\\d\\d)?(?!\\d)")
 
     // Im Betreff reicht das Wort; im Text nur eindeutige Wendungen, sonst schlägt jede Werbung an.
@@ -31,6 +32,8 @@ object Detect {
             leading.find(subject)?.groupValues?.get(1)?.takeIf { !it.matches(year) }?.let { return it }
         }
         val all = "$subject\n$text"
+        // "one-time code to log in to your account: 069173": Wort, Satz, Doppelpunkt, Zahl
+        announced.findAll(all).map { it.groupValues[1] }.firstOrNull { !it.matches(year) }?.let { return it }
         val hint = codeHint.find(all) ?: return null
         val window = all.substring(maxOf(0, hint.range.first - 80), minOf(all.length, hint.range.last + 160))
         return codeValue.findAll(window).map { it.value }.firstOrNull { !it.matches(year) }
@@ -70,12 +73,20 @@ object Detect {
 }
 
 object Events {
-    private val word = Regex("(?i)termin|einladung|veranstaltung|meeting|besprechung|appointment|reservierung|buchung|webinar|konzert|invitation")
+    private val word = Regex("(?i)zugestellt|zustellung|termin|einladung|veranstaltung|meeting|besprechung|appointment|reservierung|buchung|webinar|konzert|invitation")
     private val whenever = Regex(
         "(?i)(?<!\\d)[0-3]?\\d\\.\\s?[01]?\\d\\.|\\d{1,2}([:.]\\d\\d)?\\s?uhr|\\d{1,2}\\.?\\s(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)",
     )
 
     /** Kalender nur anbieten, wenn die Mail nach einem Termin aussieht. */
+    /** Warum die Mail nach einem Termin aussieht; null, wenn nicht. */
+    fun why(subject: String, text: String): String? {
+        val all = subject + "\n" + text.take(5000)
+        val what = word.find(all)?.value ?: return null
+        val time = whenever.find(all)?.value ?: return null
+        return "„$what“ und dazu „${time.trim()}“"
+    }
+
     fun looksLikeEvent(subject: String, text: String): Boolean {
         val all = subject + "\n" + text.take(5000)
         return word.containsMatchIn(all) && whenever.containsMatchIn(all)

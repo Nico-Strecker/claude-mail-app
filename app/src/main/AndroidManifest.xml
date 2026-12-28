@@ -19,6 +19,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -33,6 +34,9 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Hält die IMAP-Verbindung offen, um neue Mails sofort zu melden" />
         </service>
+        <receiver
+            android:name=".core.network.MailActionReceiver"
+            android:exported="false" />
         <receiver
             android:name=".core.network.PushStarter"
             android:exported="false">

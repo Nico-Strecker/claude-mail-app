@@ -72,10 +72,10 @@ fun CleanupScreen(model: AppModel) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         LaunchedEffect(newest.key) { model.checkUnsubscribe(newest) }
+                        ActionButton(Icons.Outlined.Delete, "Alle löschen") { delete = newest.fromAddress }
                         if (model.unsubscribable[newest.fromAddress.lowercase()] == true) {
                             ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { unsubscribe = newest }
                         }
-                        ActionButton(Icons.Outlined.Delete, "Alle löschen") { delete = newest.fromAddress }
                     }
                 }
             }
@@ -132,10 +132,10 @@ fun SenderScreen(model: AppModel, address: String) {
             )
             if (newest != null) ActionRow {
                 LaunchedEffect(newest.key) { model.checkUnsubscribe(newest) }
+                ActionButton(Icons.Outlined.Delete, "Alle löschen") { delete = true }
                 if (model.unsubscribable[newest.fromAddress.lowercase()] == true) {
                     ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { unsubscribe = newest }
                 }
-                ActionButton(Icons.Outlined.Delete, "Alle löschen") { delete = true }
                 ActionButton(Icons.Outlined.Checklist, "Auswählen") { model.selected = setOf(newest.key) }
             }
         }

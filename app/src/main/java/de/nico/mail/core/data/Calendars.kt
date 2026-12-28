@@ -13,9 +13,9 @@ object Calendars {
     fun allowed(context: Context) =
         context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
-    fun upcoming(context: Context, days: Int = 60): List<Event> {
+    fun upcoming(context: Context, days: Int = 60, limit: Int = 200): List<Event> {
         val now = System.currentTimeMillis()
-        return range(context, now, now + days * 86_400_000L)
+        return range(context, now, now + days * 86_400_000L, limit)
     }
 
     fun range(context: Context, from: Long, to: Long, limit: Int = 200): List<Event> {
@@ -40,11 +40,13 @@ object Calendars {
     }
 
     /** Die Kalender-App zeigt den ausgefüllten Termin, gespeichert wird erst dort. */
-    fun add(context: Context, title: String, description: String = "", begin: Long? = null) {
+    fun add(context: Context, title: String, description: String = "", begin: Long? = null, end: Long? = null, allDay: Boolean = false) {
         val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
             .putExtra(CalendarContract.Events.TITLE, title)
             .putExtra(CalendarContract.Events.DESCRIPTION, description)
         if (begin != null) intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+        if (end != null) intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end)
+        if (allDay) intent.putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
         context.startActivity(intent)
     }
 
