@@ -47,6 +47,10 @@ data class Settings(
     val accountLooks: Map<String, String> = emptyMap(),
     val spamCheck: Boolean = true,
     val notifications: Boolean = true,
+    /** Offene Verbindung zum Server statt nur alle paar Minuten nachsehen. */
+    val push: Boolean = false,
+    /** Auch „Sonstige“ melden, gesammelt alle zehn Minuten. */
+    val notifyOther: Boolean = true,
     val defaultFrom: String = "",
     val blocked: Set<String> = emptySet(),
     /** Absender, deren externe Bilder sofort geladen werden. */

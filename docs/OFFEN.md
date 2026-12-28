@@ -60,9 +60,9 @@ Fehler zuerst
 - [x] F3 Suche mit Filter "Anhang" lädt ewig
 - [x] F4 "Alle auswählen" nimmt nicht das ganze Postfach (963 von rund 8000)
 - [x] F5 "Abmelden" in der Absender-Ansicht nur, wenn man sich wirklich abmelden kann
-- [ ] F6 Es kommen keine Benachrichtigungen (gemeldet 26.12. abends)
+- [x] F6 Es kommen keine Benachrichtigungen (28.12.: zusätzlich "Sofort benachrichtigen"; am Handy bestätigen) (gemeldet 26.12. abends)
   - Wunsch: alle 5 Min. prüfen, solange die App offen ist, alle 10 Min., wenn sie ganz geschlossen ist
-- [ ] F7 Manche Mails bleiben im Dunkelmodus weiß (Beispiel Broker-Mail)
+- [x] F7 Manche Mails bleiben im Dunkelmodus weiß (Beispiel Broker-Mail)
   - Hinweis am Hell/Dunkel-Knopf, wenn die Mail „light only“ verlangt
 
 Neue Funktionen
@@ -156,7 +156,7 @@ Umbau (Plan freigegeben)
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)
 - [ ] Suche in Stufen (Betreff, Absender, Inhalt) mit zweifarbigem Ladebalken
-- [ ] Regeln: weitere Aktionen (Ordner, Archiv, Papierkorb)
+- [x] Regeln: weitere Aktionen (Archiv, Papierkorb, Spam; Ordner sind die virtuellen Ordner)
 - [ ] Sync der Einstellungen über eine Datei in Google Drive ohne Cloud-Projekt
 
 ## Wünsche vom 27.12. (dritte Runde, 15:01 bis 21:36)
@@ -177,3 +177,15 @@ Umbau (Plan freigegeben)
 - [x] H1 Spam: Tarnbuchstaben im Namen/Betreff und Google-Teilen-Weiterleitung erkennen (27.12. 23:45)
 - [x] H2 Ticker: links Platz, lange Titel laufen einmal durch, dann weiter (28.12. 04:08)
 - [x] H3 Kalender-Ansicht neu gestaltet (28.12. 04:08 "noch nicht top notch")
+- [x] H4 Kalender: Monat gut sichtbar, Datumswahl für Tag, Monat und Jahr (28.12. 04:37)
+- [x] H5 Split-Screen: App muss in kleinen Fenstern bedienbar sein (28.12. 04:38)
+- [x] H6 Kalender: Monat beim Wischen der Tagesleiste sichtbar (28.12. 04:48)
+- [x] H7 Buchstabenleiste: Pille waechst beim Halten, Buchstaben verteilen sich beim Loslassen (04:48)
+- [x] H8 Kalender: "Heute" waehlen zeigte nichts mehr (04:50)
+- [x] H9 Emulator-Test nur bei groesseren Aenderungen (04:50)
+- [x] H10 Kalender: "Heute" bringt auch die Tagesleiste ganz nach links (28.12. 05:02)
+- [x] H11 Umschalter-Pillen lassen sich gedrueckt halten und hinueberziehen (05:02)
+- [x] H12 Benachrichtigungen: alle 2,5 Min. (05:10); letzte Pruefung zeigt das Ergebnis (28.12. 05:09)
+- [x] H13 Anhang: Ladebalken in der Anhang-Box, solange er heruntergeladen wird (28.12. 12:06)
+- [x] H14 Sonstige Mails: alle 10 Minuten gesammelt melden, gruppiert und aufklappbar wie bei WhatsApp (12:06)
+- [x] H15 Regel "immer in Relevant" (z. B. Absender enthält …) (12:06)

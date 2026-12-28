@@ -124,6 +124,7 @@ private fun NotificationStatus() {
         val failed = store.lastCheckFailed
         if (at == 0L) "Noch nie"
         else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(at)) +
+            (if (store.lastCheckInfo.isNotEmpty()) " · ${store.lastCheckInfo}" else "") +
             if (failed > 0) " · $failed Konto(en) nicht erreichbar" else ""
     }
     Divider()
@@ -241,10 +242,18 @@ fun SettingsScreen(model: AppModel) {
             Entry(Icons.Outlined.ViewDay, "Ordner-Ticker", "„Neu“ gilt ${days(s.days)}", { open(SettingsPage.TICKER) })
         }
         Group("SONSTIGES") {
-            Toggle("Benachrichtigungen", "Neue relevante Mails: offen alle 5, sonst alle 10 Min.", s.notifications, Icons.Outlined.Notifications) {
+            Toggle("Benachrichtigungen", "Relevante Mails: etwa alle 2,5 Min.", s.notifications, Icons.Outlined.Notifications) {
                 model.saveSettings(s.copy(notifications = it))
             }
-            if (s.notifications) NotificationStatus()
+            if (s.notifications) {
+                Toggle("Sofort benachrichtigen", "Hält eine Verbindung offen: etwas mehr Akku und eine stille Dauer-Mitteilung", s.push) {
+                    model.saveSettings(s.copy(push = it))
+                }
+                Toggle("Sonstige gesammelt melden", "Höchstens alle 10 Minuten, als aufklappbare Gruppe", s.notifyOther) {
+                    model.saveSettings(s.copy(notifyOther = it))
+                }
+                NotificationStatus()
+            }
             Divider()
             Choice("Offline lesen (Texte, ohne Anhänge)", listOf(0, 3, 7, 14, 30), s.offlineDays, { if (it == 0) "Aus" else "$it Tage" }) {
                 model.saveSettings(s.copy(offlineDays = it))

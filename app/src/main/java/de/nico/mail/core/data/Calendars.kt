@@ -14,11 +14,15 @@ object Calendars {
         context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
     fun upcoming(context: Context, days: Int = 60): List<Event> {
-        if (!allowed(context)) return emptyList()
         val now = System.currentTimeMillis()
+        return range(context, now, now + days * 86_400_000L)
+    }
+
+    fun range(context: Context, from: Long, to: Long, limit: Int = 200): List<Event> {
+        if (!allowed(context)) return emptyList()
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
-            ContentUris.appendId(it, now)
-            ContentUris.appendId(it, now + days * 86_400_000L)
+            ContentUris.appendId(it, from)
+            ContentUris.appendId(it, to)
         }.build()
         val columns = arrayOf(
             CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
@@ -27,7 +31,7 @@ object Calendars {
         )
         val result = mutableListOf<Event>()
         context.contentResolver.query(uri, columns, "${CalendarContract.Instances.VISIBLE} = 1", null, "${CalendarContract.Instances.BEGIN} ASC")?.use {
-            while (it.moveToNext() && result.size < 200) {
+            while (it.moveToNext() && result.size < limit) {
                 result += Event(it.getLong(0), it.getString(1) ?: "(ohne Titel)", it.getLong(2), it.getLong(3), it.getInt(4) == 1, it.getString(5) ?: "", it.getString(6)?.trim() ?: "", it.getInt(7))
             }
         }

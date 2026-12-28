@@ -1,5 +1,9 @@
 package de.nico.mail.core.designsystem
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Dp
@@ -81,6 +85,11 @@ fun LetterBar(
     // Ohne eigene Animation: die Leiste hängt direkt am Kopf der Liste, hin wie zurück ohne Nachlaufen
     fun barTop() = (held ?: start.value.toFloat()) + gap
     var finger by remember { mutableStateOf(0f) }
+    // Beim Halten wächst die Pille schon mit; die Buchstaben bleiben stehen und rücken erst nach dem Loslassen nach
+    val inset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    fun pillTop() = minOf(held ?: start.value.toFloat(), start.value.toFloat()) + gap
+    fun extra() = held?.let { maxOf(0f, it - start.value) } ?: inset.value
     val shown by remember { derivedStateOf { here() } }
 
     fun choose(next: Pick) {
@@ -111,9 +120,9 @@ fun LetterBar(
         Modifier.align(Alignment.TopEnd)
             // Höhe und Lage erst beim Vermessen bestimmen: nichts wird neu zusammengesetzt
             .layout { measurable, constraints ->
-                val top = barTop().roundToInt()
+                val top = pillTop().roundToInt()
                 val room = constraints.maxHeight - top - below().roundToPx()
-                val height = minOf(room, firsts.size * 26.dp.roundToPx()).coerceAtLeast(firsts.size * 8.dp.roundToPx())
+                val height = minOf(room, firsts.size * 26.dp.roundToPx() + extra().roundToInt()).coerceAtLeast(minOf(firsts.size * 8.dp.roundToPx(), room.coerceAtLeast(60.dp.roundToPx())))
                 val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
                 layout(placeable.width, height) { placeable.place(0, top) }
             }
@@ -126,16 +135,19 @@ fun LetterBar(
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()
+                    scope.launch { inset.snapTo(0f) }
                     held = start.value.toFloat()
                     var change = down
                     while (change.pressed) {
                         val letters = current.first
                         val x = change.position.x
-                        val y = change.position.y
-                        finger = y
+                        // Der obere Rand der Pille kann beim Halten nach oben wandern
+                        val above = extra()
+                        val y = change.position.y - above
+                        finger = change.position.y
                         val old = pick
                         if (x > -left || old == null) {
-                            val i = (y / barHeight * letters.size).toInt().coerceIn(0, letters.size - 1)
+                            val i = (y / (barHeight - above).coerceAtLeast(1f) * letters.size).toInt().coerceIn(0, letters.size - 1)
                             letters.getOrNull(i)?.let { choose(Pick(it, null, 0f)) }
                         } else {
                             val seconds = Letters.at(current.second, old.first.toString())
@@ -149,16 +161,24 @@ fun LetterBar(
                         change.consume()
                     }
                     pick = null
-                    held = null
+                    val rest = extra()
+                    scope.launch {
+                        inset.snapTo(rest)
+                        held = null
+                        inset.animateTo(0f, tween(260))
+                    }
                 }
             },
     ) { measurables, constraints ->
         val items = measurables.map { it.measure(Constraints()) }
         layout(constraints.maxWidth, constraints.maxHeight) {
-            val slot = constraints.maxHeight.toFloat() / items.size.coerceAtLeast(1)
+            val above = extra().coerceIn(0f, constraints.maxHeight.toFloat())
+            val slot = (constraints.maxHeight - above) / items.size.coerceAtLeast(1)
+            // Wird es eng, stehen nicht alle da; wählen lässt sich beim Ziehen trotzdem jeder
+            val every = kotlin.math.ceil(13.dp.toPx() / slot).toInt().coerceAtLeast(1)
             // Auf Bruchteile von Pixeln verschoben: beim Wachsen zittern die Buchstaben nicht einzeln
             items.forEachIndexed { i, item ->
-                item.placeWithLayer((constraints.maxWidth - item.width) / 2, 0) { translationY = slot * i + (slot - item.height) / 2 }
+                if (i % every == 0) item.placeWithLayer((constraints.maxWidth - item.width) / 2, 0) { translationY = above + slot * i + (slot - item.height) / 2 }
             }
         }
     }
@@ -166,7 +186,7 @@ fun LetterBar(
     pick?.let { p ->
         Box(
             Modifier.align(Alignment.TopEnd)
-                .offset { IntOffset(-112.dp.toPx().roundToInt(), (barTop() + finger - 100.dp.toPx()).coerceAtLeast(0f).roundToInt()) }
+                .offset { IntOffset(-112.dp.toPx().roundToInt(), (pillTop() + finger - 100.dp.toPx()).coerceAtLeast(0f).roundToInt()) }
                 .size(84.dp).clip(CircleShape).background(GreenDark).border(2.dp, Green, CircleShape),
             contentAlignment = Alignment.Center,
         ) {

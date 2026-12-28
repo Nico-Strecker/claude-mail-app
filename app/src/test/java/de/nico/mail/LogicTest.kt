@@ -3,6 +3,7 @@ package de.nico.mail
 
 import de.nico.mail.core.storage.Storage
 import de.nico.mail.core.model.SelectionAction
+import de.nico.mail.core.model.RuleAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -409,5 +410,25 @@ class LogicTest {
         assertFalse(Spam.lookalike("Messung in \u03BCm"))
         assertEquals(3, Spam.redirect("<a href=\"https://www.google.xy/share.google?q=abc\">x</a>", "a@beispiel.de"))
         assertEquals(0, Spam.redirect("<a href=\"https://share.google/abc\">x</a>", "a@beispiel.de"))
+    }
+
+    @Test fun rulesCanMove() {
+        val all = listOf(listOf(Condition(Field.SUBJECT, "angebot")))
+        val read = Rule("a", all)
+        val trash = Rule("b", all, action = RuleAction.TRASH)
+        val m = mail("a@b.de", "Angebot")
+        assertNull(Rules.target(listOf(read), m))
+        assertEquals(de.nico.mail.core.model.Mailbox.TRASH, Rules.target(listOf(read, trash), m))
+        assertNull(Rules.target(listOf(trash), mail("a@b.de", "Hallo")))
+        val back = Config.settings(Config.json(Settings(rules = listOf(trash))))
+        assertEquals(RuleAction.TRASH, back.rules.single().action)
+    }
+
+    @Test fun pinnedRulesKeepMailRelevant() {
+        val rule = Rule("a", listOf(listOf(Condition(Field.SUBJECT, "angebot"))), since = Long.MAX_VALUE, action = RuleAction.RELEVANT)
+        val m = mail("a@b.de", "Angebot")
+        assertTrue(Rules.pinned(listOf(rule), m))
+        assertFalse(Rules.pinned(listOf(rule), mail("a@b.de", "Hallo")))
+        assertTrue(Rules.hits(listOf(rule), listOf(m), emptySet()).isEmpty())
     }
 }

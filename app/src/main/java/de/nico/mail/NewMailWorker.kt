@@ -31,7 +31,7 @@ import de.nico.mail.core.storage.Store
 class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         // Takt und Sicherheitsnetz können zusammenfallen; nacheinander prüfen, sonst doppelt gemeldet
-        synchronized(lock) { check() }
+        run(applicationContext)
         if (Store(applicationContext).settings().notifications) {
             // Der Takt hängt sich selbst an; das Sicherheitsnetz stößt ihn nur an, falls er abgerissen ist
             val own = inputData.getBoolean(CHAINED, false)
@@ -40,62 +40,85 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
         return Result.success()
     }
 
-    private fun check() {
-        val store = Store(applicationContext)
-        val settings = store.settings()
-        if (!settings.notifications) return
-        val since = store.notifiedUntil
-        val now = System.currentTimeMillis()
-        if (settings.spamCheck) {
-            Blocklist.load(applicationContext)
-            runCatching { Blocklist.update(applicationContext) }
-        }
-        val accounts = store.accounts()
-        var failed = 0
-        val fresh = accounts.flatMap { a ->
-            runCatching { MailClient.load(a, limit = 30) }.getOrElse { failed++; emptyList() }
-        }.filter { it.unread && it.fromAddress.lowercase() !in settings.blocked }
-            .let { unread ->
-                val done = store.ruleDone
-                val hits = Rules.hits(settings.rules, unread, done)
-                val marked = hits.groupBy { it.account }.flatMap { (email, list) ->
-                    val account = store.accounts().firstOrNull { it.email == email } ?: return@flatMap emptyList<Mail>()
-                    runCatching { MailClient.setRead(account, Mailbox.INBOX, list.map { it.uid }, true, background = true); list }
-                        .getOrDefault(emptyList())
-                }
-                if (marked.isNotEmpty()) store.ruleDone = done + marked.map { it.key }
-                unread - marked.toSet()
-            }.filter { it.date > since }
-        // Für die Anzeige in den Einstellungen, damit man sieht, ob Android die Prüfung überhaupt ausführt
-        store.lastCheck = now
-        store.lastCheckFailed = failed
-        // Der erste Lauf merkt sich nur den Stand; auch dann, wenn gerade nichts Ungelesenes da ist,
-        // sonst würde die erste wirklich neue Mail verschluckt
-        if (since == 0L) {
-            store.notifiedUntil = maxOf(now, fresh.maxOfOrNull { it.date } ?: 0)
-            return
-        }
-        if (fresh.isEmpty()) return
-        store.notifiedUntil = fresh.maxOf { it.date }
-        // Nur für relevante Mails, nicht für Werbung
-        val relevant = fresh.filter { it.relevant }
-            .filter { !settings.spamCheck || Spam.check(it, it.fromAddress.lowercase() in settings.trusted, listed = Blocklist::contains).risk == Risk.NONE }.sortedByDescending { it.date }
-        if (relevant.isEmpty()) return
-        val first = relevant.first()
-        val title = if (relevant.size == 1) first.from else "${relevant.size} neue Mails"
-        val text = if (relevant.size == 1) first.subject else relevant.joinToString { it.from }
-        post(applicationContext, title, text)
-    }
-
     companion object {
         private const val PERIODIC = "new-mail"
+        private const val OTHER_EVERY = 10 * 60_000L
         private const val CHAIN = "new-mail-soon"
         private const val CHAINED = "chained"
         private val lock = Any()
 
-        /** Solange die App offen ist (auch im Hintergrund), wird öfter geprüft. */
-        @Volatile
-        var appOpen = false
+        /** Einmal nachsehen und melden; auch von der Dauerverbindung aus. */
+        fun run(context: Context) = synchronized(lock) { check(context.applicationContext) }
+
+        private fun check(applicationContext: Context) {
+            val store = Store(applicationContext)
+            val settings = store.settings()
+            if (!settings.notifications) return
+            val since = store.notifiedUntil
+            val now = System.currentTimeMillis()
+            if (settings.spamCheck) {
+                Blocklist.load(applicationContext)
+                runCatching { Blocklist.update(applicationContext) }
+            }
+            val accounts = store.accounts()
+            var failed = 0
+            val unread = accounts.flatMap { a ->
+                runCatching { MailClient.load(a, limit = 30) }.getOrElse { failed++; emptyList() }
+            }.filter { it.unread && it.fromAddress.lowercase() !in settings.blocked }
+                .let { unread ->
+                    val done = store.ruleDone
+                    val hits = Rules.hits(settings.rules, unread, done)
+                    val marked = hits.groupBy { it.account }.flatMap { (email, list) ->
+                        val account = store.accounts().firstOrNull { it.email == email } ?: return@flatMap emptyList<Mail>()
+                        runCatching {
+                            MailClient.setRead(account, Mailbox.INBOX, list.map { it.uid }, true, background = true)
+                            list.groupBy { Rules.target(settings.rules, it) }.forEach { (to, moving) ->
+                                if (to != null) MailClient.move(account, Mailbox.INBOX, moving.map { it.uid }, to)
+                            }
+                            list
+                        }.getOrDefault(emptyList())
+                    }
+                    if (marked.isNotEmpty()) store.ruleDone = done + marked.map { it.key }
+                    unread - marked.toSet()
+                }
+            // Werbung und Verdächtiges werden nie einzeln gemeldet
+            fun harmless(m: Mail) = !settings.spamCheck ||
+                Spam.check(m, m.fromAddress.lowercase() in settings.trusted, listed = Blocklist::contains).risk == Risk.NONE
+            val (important, others) = unread.filter(::harmless).partition { Rules.relevant(settings.rules, it) }
+            if (settings.notifyOther) reportOthers(applicationContext, store, others, now)
+            val fresh = unread.filter { it.date > since }
+            // Für die Anzeige in den Einstellungen, damit man sieht, ob Android die Prüfung überhaupt ausführt
+            store.lastCheck = now
+            store.lastCheckFailed = failed
+            // Der erste Lauf merkt sich nur den Stand; auch dann, wenn gerade nichts Ungelesenes da ist,
+            // sonst würde die erste wirklich neue Mail verschluckt
+            if (since == 0L) {
+                store.notifiedUntil = maxOf(now, fresh.maxOfOrNull { it.date } ?: 0)
+                return
+            }
+            // Damit man in den Einstellungen sieht, warum nichts gemeldet wurde
+            store.lastCheckInfo = if (fresh.isEmpty()) "nichts Neues" else "${fresh.size} neu, nichts davon gemeldet (Werbung oder verdächtig)"
+            if (fresh.isEmpty()) return
+            store.notifiedUntil = fresh.maxOf { it.date }
+            val relevant = important.filter { it.date > since }
+            if (relevant.isEmpty()) return
+            store.lastCheckInfo = "${relevant.size} gemeldet"
+            post(applicationContext, "mail", "Neue Mails", relevant.map { Note(it.key, it.from, it.subject) })
+        }
+
+        /** Sonstige Mails kommen gesammelt, höchstens alle zehn Minuten. */
+        private fun reportOthers(context: Context, store: Store, others: List<Mail>, now: Long) {
+            // Beim ersten Mal nur den Stand merken, sonst käme alles Alte auf einmal
+            if (store.otherUntil == 0L) {
+                store.otherUntil = now
+                return
+            }
+            val waiting = others.filter { it.date > store.otherUntil }
+            if (waiting.isEmpty() || now - store.otherAt < OTHER_EVERY) return
+            store.otherAt = now
+            store.otherUntil = waiting.maxOf { it.date }
+            post(context, "other", "Sonstige Mails", waiting.map { Note(it.key, it.from, it.subject) })
+        }
 
         private fun online() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -105,29 +128,39 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
          */
         fun next(context: Context, policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE) {
             val request = OneTimeWorkRequestBuilder<NewMailWorker>()
-                .setInitialDelay(if (appOpen) 5L else 10L, TimeUnit.MINUTES)
+                .setInitialDelay(150, TimeUnit.SECONDS)
                 .setInputData(Data.Builder().putBoolean(CHAINED, true).build())
                 .setConstraints(online()).build()
             WorkManager.getInstance(context).enqueueUniqueWork(CHAIN, policy, request)
         }
 
-        private fun post(applicationContext: Context, title: String, text: String) {
-            val manager = applicationContext.getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel("mail", "Neue Mails", NotificationManager.IMPORTANCE_DEFAULT))
-            val open = PendingIntent.getActivity(
-                applicationContext, 0, Intent(applicationContext, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-            )
-            val public = NotificationCompat.Builder(applicationContext, "mail")
+        private data class Note(val id: String, val title: String, val text: String)
+
+        /** Jede Mail ist eine eigene Meldung in einer Gruppe, die man wie bei Chats aufklappen kann. */
+        private fun post(context: Context, channel: String, name: String, notes: List<Note>) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(channel, name, NotificationManager.IMPORTANCE_DEFAULT))
+            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val public = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_notify).setContentTitle("Neue Mail").build()
-            manager.notify(
-                1,
-                NotificationCompat.Builder(applicationContext, "mail").setSmallIcon(R.drawable.ic_notify)
-                    .setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true)
-                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public).build(),
-            )
+            fun builder() = NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notify)
+                .setContentIntent(open).setAutoCancel(true).setGroup(channel)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                // Auf dem Sperrbildschirm ohne Absender und Betreff
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
+            // Älteste zuerst, damit die neueste oben steht; Android zeigt nur eine begrenzte Zahl je App
+            notes.take(20).reversed().forEach {
+                manager.notify(it.id, 10, builder().setContentTitle(it.title).setContentText(it.text).build())
+            }
+            val lines = NotificationCompat.InboxStyle()
+            notes.take(6).forEach { lines.addLine("${it.title}: ${it.text}") }
+            manager.notify(channel, 11, builder().setContentTitle(name).setStyle(lines.setSummaryText(name)).setGroupSummary(true).build())
         }
 
-        fun test(context: Context) = post(context, "Test", "So sieht eine Benachrichtigung über neue Mails aus.")
+        fun test(context: Context) = post(
+            context, "mail", "Neue Mails",
+            listOf(Note("test-1", "Test", "So sieht eine neue Mail aus."), Note("test-2", "Noch ein Test", "Mehrere werden gruppiert.")),
+        )
 
         fun schedule(context: Context, enabled: Boolean) {
             val work = WorkManager.getInstance(context)

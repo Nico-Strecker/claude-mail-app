@@ -1,5 +1,6 @@
 package de.nico.mail.core.storage
 
+import de.nico.mail.core.model.RuleAction
 import org.json.JSONArray
 import org.json.JSONObject
 import de.nico.mail.core.designsystem.contactPhotos
@@ -52,14 +53,14 @@ object Config {
     fun json(s: Settings): JSONObject = JSONObject()
         .put("days", s.days).put("swipeRight", s.swipeRight.name).put("swipeLeft", s.swipeLeft.name)
         .put("darkMails", s.darkMails).put("footer", s.footer)
-        .put("currentFirst", s.currentFirst).put("logos", s.logos).put("spamCheck", s.spamCheck).put("notifications", s.notifications)
+        .put("currentFirst", s.currentFirst).put("logos", s.logos).put("spamCheck", s.spamCheck).put("notifications", s.notifications).put("push", s.push).put("notifyOther", s.notifyOther)
         .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
         .put("suspects", JSONArray(s.suspects.toList())).put("inMenu", JSONArray(s.inMenu.toList()))
         .put("accountLooks", JSONObject(s.accountLooks)).put("offlineDays", s.offlineDays).put("replaceSearch", s.replaceSearch).put("selectionOrder", JSONArray(s.selectionOrder))
         .put("unsubscribed", JSONObject(s.unsubscribed)).put("accent", s.accent).put("offInfos", JSONArray(s.offInfos.toList())).put("marquee", s.marquee).put("dot", s.unreadDot).put("hiddenInfos", JSONArray(s.hiddenInfos.toList().takeLast(100))).put("contactPhotos", s.contactPhotos)
         .put("rules", JSONArray().also { a ->
             s.rules.forEach { r ->
-                a.put(JSONObject().put("name", r.name).put("since", r.since).put("groups", JSONArray(r.groups.map { conditions(it) })))
+                a.put(JSONObject().put("name", r.name).put("since", r.since).put("action", r.action.name).put("groups", JSONArray(r.groups.map { conditions(it) })))
             }
         })
 
@@ -83,7 +84,8 @@ object Config {
             rules = List(rules.length()) { i ->
                 val r = rules.getJSONObject(i)
                 val groups = r.getJSONArray("groups")
-                Rule(r.getString("name"), List(groups.length()) { conditions(groups.getJSONArray(it)) }, r.optLong("since"))
+                Rule(r.getString("name"), List(groups.length()) { conditions(groups.getJSONArray(it)) }, r.optLong("since"),
+                    RuleAction.entries.firstOrNull { it.name == r.optString("action") } ?: RuleAction.READ)
             },
             days = o.optInt("days", d.days),
             swipeRight = SwipeAction.valueOf(o.optString("swipeRight", d.swipeRight.name)),
@@ -91,6 +93,8 @@ object Config {
             footer = o.optString("footer"),
             currentFirst = o.optBoolean("currentFirst", true), logos = o.optBoolean("logos", true),
             notifications = o.optBoolean("notifications", true),
+            push = o.optBoolean("push", false),
+            notifyOther = o.optBoolean("notifyOther", true),
             defaultFrom = o.optString("defaultFrom"), blocked = List(blocked.length()) { blocked.getString(it) }.toSet(),
             trusted = List(trusted.length()) { trusted.getString(it) }.toSet(),
             darkMails = o.optBoolean("darkMails", true), spamCheck = o.optBoolean("spamCheck", true),

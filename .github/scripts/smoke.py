@@ -217,6 +217,57 @@ shot("kalender")
 adb("shell", "input", "swipe", "540", "1500", "540", "1000", "600")
 time.sleep(2)
 shot("kalender_gerollt")
+# Datumswahl: Tage, Monate, Jahre
+def tap_desc(start, wait=2):
+    for text, x, y in nodes():
+        if text.startswith(start):
+            adb("shell", "input", "tap", str(x), str(y))
+            time.sleep(wait)
+            return True
+    print("SMOKE FEHLT", start)
+    return False
+import datetime
+today = datetime.datetime.fromtimestamp(now_ms / 1000)
+full = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+tap_desc(f"{full[today.month - 1]} {today.year}")
+shot("datumswahl")
+tap_desc("Weiterblättern")
+shot("datumswahl_weiter")
+if tap_desc(full[today.month % 12]):
+    shot("monatswahl")
+    tap_desc(str(today.year + today.month // 12))
+    shot("jahreswahl")
+adb("shell", "input", "keyevent", "4")
+time.sleep(2)
+# Kleines Fenster wie im geteilten Bildschirm
+for name, size in (("klein", "1080x1300"), ("winzig", "1080x1000")):
+    adb("shell", "wm", "size", size)
+    time.sleep(5)
+    shot(f"{name}_kalender")
+    if tap_desc(full[today.month - 1]):
+        shot(f"{name}_datum")
+        adb("shell", "input", "keyevent", "4")
+    time.sleep(2)
+    tap_desc("✉  E-Mail")
+    shot(f"{name}_posteingang")
+    adb("shell", "input", "swipe", "540", "700", "540", "300", "400")
+    time.sleep(2)
+    shot(f"{name}_gerollt")
+    adb("shell", "input", "swipe", "540", "300", "540", "900", "200")
+    time.sleep(2)
+    tap_desc("▦  Kalender")
+adb("shell", "wm", "size", "reset")
+time.sleep(5)
+# Pille unten mit dem Finger hinüberziehen
+for text, x, y in nodes():
+    if text == "✉  E-Mail":
+        adb("shell", "input", "swipe", str(x), str(y), str(x + 540), str(y), "600")
+        time.sleep(3)
+        shot("pille_gezogen")
+        adb("shell", "input", "swipe", str(x + 540), str(y), str(x), str(y), "600")
+        time.sleep(3)
+        shot("pille_zurueck")
+        break
 tap("✉  E-Mail", wait=2)
 tap("Mehr")
 shot("mehr")
@@ -268,6 +319,14 @@ tap("Konten öffnen")
 shot("menue")
 tap("Einstellungen")
 shot("einstellungen")
+# Dauerverbindung einschalten: der Dienst muss starten, ohne abzustürzen
+adb("shell", "pm", "grant", "de.nico.mail", "android.permission.POST_NOTIFICATIONS")
+tap("Benachrichtigungen")
+tap("Sofort benachrichtigen", wait=4)
+shot("sofort")
+print("SMOKE PUSH", "läuft" if "PushService" in adb("shell", "dumpsys", "activity", "services", "de.nico.mail") else "FEHLT")
+tap("Sofort benachrichtigen")
+tap("Benachrichtigungen")
 adb("shell", "input", "swipe", "540", "1800", "540", "500", "300")
 time.sleep(2)
 shot("einstellungen_unten")

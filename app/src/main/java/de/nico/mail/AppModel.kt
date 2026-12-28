@@ -55,6 +55,9 @@ import de.nico.mail.search.data.SearchService
 import de.nico.mail.settings.data.DriveSync
 import de.nico.mail.settings.ui.SettingsPage
 import de.nico.mail.thread.data.ExportService
+import de.nico.mail.App
+import de.nico.mail.NewMailWorker
+import de.nico.mail.core.network.PushService
 
 sealed interface Screen {
     data object Welcome : Screen
@@ -193,7 +196,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val visibleMails by derivedStateOf {
         mails.filter { (account == null || it.account == account) && it.fromAddress.lowercase() !in settings.blocked }
     }
-    private val relevant by derivedStateOf { visibleMails.partition { it.relevant } }
+    private val relevant by derivedStateOf { visibleMails.partition { Rules.relevant(settings.rules, it) } }
 
     fun tab(other: Boolean) = if (other) relevant.second else relevant.first
 
@@ -353,7 +356,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 .sortedByDescending { it.date }
             applyRules()
             saveCache()
-            mails.maxOfOrNull { it.date }?.let { store.notifiedUntil = maxOf(store.notifiedUntil, it) }
+            mails.maxOfOrNull { it.date }?.let {
+                store.notifiedUntil = maxOf(store.notifiedUntil, it)
+                store.otherUntil = maxOf(store.otherUntil, it)
+            }
             prefetch()
             keepOffline()
         }.also { job -> job.invokeOnCompletion { if (!job.isCancelled) viewModelScope.launch { loadOlder() } } }
@@ -375,12 +381,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         store.ruleDone = done + keys
         keys.forEach { readState[it] = true }
         update(keys) { it.copy(unread = false) }
+        // Verschobene Mails verschwinden gleich aus der Liste; vorher gelesen, damit Zurückholen sie nicht erneut trifft
+        val away = hits.mapNotNull { m -> Rules.target(settings.rules, m)?.let { m.key to it } }.toMap()
+        if (away.isNotEmpty()) {
+            gone += away.keys
+            mails = mails.filterNot { it.key in away }
+            notice = if (away.size == 1) "Eine Mail durch Regeln verschoben" else "${away.size} Mails durch Regeln verschoben"
+        }
         io(spinner = false) {
             try {
                 grouped(hits).forEach { (k, v) -> net { MailClient.setRead(acc(k.first), k.second, v.map { it.uid }, true, background = true) } }
+                hits.filter { it.key in away }.groupBy { Triple(it.account, it.box, away.getValue(it.key)) }.forEach { (k, v) ->
+                    net { MailClient.move(acc(k.first), k.second, v.map { it.uid }, k.third) }
+                }
             } catch (e: Exception) {
                 // Beim nächsten Laden erneut versuchen
                 store.ruleDone = store.ruleDone - keys
+                gone -= away.keys
                 throw e
             } finally {
                 keys.forEach { readState.remove(it) }
@@ -689,9 +706,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         use(a, net { MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) })
     }
 
-    fun attachment(mail: Mail, a: Attachment, use: (ByteArray) -> Unit) = io {
-        val bytes = net { MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) }
-        use(bytes)
+    /** Fortschritt laufender Anhang-Downloads von 0 bis 1. */
+    val downloads = mutableStateMapOf<String, Float>()
+
+    private suspend fun download(mail: Mail, a: Attachment): ByteArray {
+        val id = "${mail.key}/${a.index}"
+        downloads[id] = 0f
+        // Die Serverangabe zählt die Kodierung mit, der Anhang selbst ist rund ein Viertel kleiner
+        val expected = (a.size * 0.73f).coerceAtLeast(1f)
+        return try {
+            net {
+                MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) { read ->
+                    downloads[id] = (read / expected).coerceAtMost(0.97f)
+                }
+            }
+        } finally {
+            downloads.remove(id)
+        }
+    }
+
+    fun attachment(mail: Mail, a: Attachment, use: (ByteArray) -> Unit) = io(spinner = false, quiet = false) {
+        // Ein zweiter Tipp, während er noch lädt, startet nichts Neues
+        if ("${mail.key}/${a.index}" !in downloads) use(download(mail, a))
     }
 
     fun exportOriginal(mail: Mail) = io {
@@ -714,9 +750,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         notice = "In Downloads gespeichert"
     }
 
-    fun saveAll(mail: Mail, list: List<Attachment>) = io {
+    fun saveAll(mail: Mail, list: List<Attachment>) = io(spinner = false, quiet = false) {
         list.forEach { a ->
-            val bytes = net { MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) }
+            val bytes = download(mail, a)
             net { saveToDownloads(getApplication(), a.name, a.type, bytes) }
         }
         notice = "In Downloads gespeichert"
@@ -834,6 +870,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun saveSettings(s: Settings) {
         val notificationsChanged = s.notifications != settings.notifications
+        val pushChanged = notificationsChanged || s.push != settings.push
         val checkChanged = s.spamCheck != settings.spamCheck
         settings = s
         if (checkChanged) updateBlocklist()
@@ -842,6 +879,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (offlineChanged) keepOffline()
         store.configChanged = System.currentTimeMillis()
         if (notificationsChanged) NewMailWorker.schedule(getApplication(), s.notifications)
+        if (pushChanged) PushService.apply(getApplication(), s.notifications && s.push)
     }
 
     fun saveFolders(list: List<Folder>) {
