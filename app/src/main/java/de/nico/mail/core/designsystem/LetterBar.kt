@@ -81,7 +81,7 @@ fun LetterBar(
     val start = remember(area) { derivedStateOf { from().coerceIn(lowest, maxOf(lowest, (area * 0.45f).roundToInt())) } }
     // Während des Ziehens bleibt die Leiste stehen
     var held by remember { mutableStateOf<Float?>(null) }
-    val gap = with(density) { 6.dp.toPx() }
+    val gap = with(density) { 16.dp.toPx() }
     // Ohne eigene Animation: die Leiste hängt direkt am Kopf der Liste, hin wie zurück ohne Nachlaufen
     fun barTop() = (held ?: start.value.toFloat()) + gap
     var finger by remember { mutableStateOf(0f) }

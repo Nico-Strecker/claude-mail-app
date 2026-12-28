@@ -2,6 +2,11 @@ package de.nico.mail.calendar.ui
 
 import de.nico.mail.core.designsystem.HeaderTop
 import de.nico.mail.core.designsystem.HeaderEnd
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -163,7 +168,18 @@ fun CalendarScreen(model: AppModel) {
     // Beim Blättern in der Liste läuft die Tagesleiste mit
     LaunchedEffect(selected) {
         val at = ChronoUnit.DAYS.between(anchor, selected).toInt()
-        if (at >= 0) strip.animateScrollToItem((at - 3).coerceAtLeast(0))
+        if (at < 0) return@LaunchedEffect
+        // Beim wilden Blättern erst nachziehen, wenn die Liste kurz ruht, und dann gemächlich
+        delay(180)
+        val first = (at - 3).coerceAtLeast(0)
+        // Weit entfernte Tage zuerst in die Nähe holen, damit nicht alles vorbeirast
+        if (kotlin.math.abs(strip.firstVisibleItemIndex - first) > 7) {
+            strip.scrollToItem(if (first > strip.firstVisibleItemIndex) (first - 4).coerceAtLeast(0) else first + 4)
+        }
+        val width = strip.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: return@LaunchedEffect
+        val step = width + strip.layoutInfo.mainAxisItemSpacing
+        val distance = (first - strip.firstVisibleItemIndex) * step - strip.firstVisibleItemScrollOffset
+        strip.animateScrollBy(distance.toFloat(), tween(500, easing = FastOutSlowInEasing))
     }
     var hidden by remember { mutableStateOf(false) }
     // Wird die Tagesleiste selbst gewischt, zeigt der Kopf den Monat, der gerade zu sehen ist
@@ -232,10 +248,12 @@ fun CalendarScreen(model: AppModel) {
                         .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
+                    // Der Monatsname blendet weich um, statt zu springen
+                    AnimatedContent(
                         shownDay.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY)),
-                        color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    )
+                        transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) },
+                        label = "monat",
+                    ) { Text(it, color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                     val turned by animateFloatAsState(if (choosing) 180f else 0f, label = "auf")
                     Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp).rotate(turned), tint = Green)
                 }
@@ -253,6 +271,8 @@ fun CalendarScreen(model: AppModel) {
                 }
                 if (!choosing) LazyRow(
                     state = strip,
+                    // Rastet auf ganzen Tagen ein
+                    flingBehavior = rememberSnapFlingBehavior(strip),
                     contentPadding = PaddingValues(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
