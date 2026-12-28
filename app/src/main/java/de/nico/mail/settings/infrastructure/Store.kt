@@ -71,6 +71,11 @@ class Store(private val context: Context) {
         get() = prefs.getLong("configChanged", 0)
         set(v) = prefs.edit().putLong("configChanged", v).apply()
 
+    /** Eine gewählte vorhandene Datei muss erst übernommen werden, bevor je hineingeschrieben wird. */
+    var syncAdopt: Boolean
+        get() = prefs.getBoolean("syncAdopt", false)
+        set(v) = prefs.edit().putBoolean("syncAdopt", v).apply()
+
     /** Adresse der gewählten Sync-Datei; ohne Datei ist der Sync aus. */
     var syncFile: String?
         get() = prefs.getString("syncFile", null)

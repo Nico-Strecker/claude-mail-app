@@ -918,8 +918,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         runCatching { FileSync.keep(getApplication(), file) }
             .onFailure { return fail("Auf diese Datei gibt es keinen dauerhaften Zugriff") }
         store.syncFile = file.toString()
+        store.syncAdopt = adopt
         syncEnabled = true
-        sync(adopt = adopt)
+        sync()
     }
 
     fun stopSync() {
@@ -928,7 +929,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         syncEnabled = false
     }
 
-    fun sync(quiet: Boolean = false, adopt: Boolean = false) {
+    fun sync(quiet: Boolean = false) {
         val file = store.syncFile?.let(android.net.Uri::parse) ?: return
         syncJob?.cancel()
         syncJob = io(spinner = !quiet) {
@@ -937,12 +938,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             syncLock.withLock {
                 val local = JSONObject().put("changed", store.configChanged)
                     .put("folders", Config.json(folders)).put("settings", Config.json(settings))
+                val adopt = store.syncAdopt
                 val remote = net {
                     val (step, remote) = FileSync.decide(FileSync.read(getApplication(), file), store.configChanged, adopt)
                     if (step == FileSync.Step.WRITE) FileSync.write(getApplication(), file, local)
                     remote
                 }
                 if (remote != null) apply(remote)
+                if (adopt) store.syncAdopt = false
             }
             if (!quiet) notice = "Synchronisiert"
         }
