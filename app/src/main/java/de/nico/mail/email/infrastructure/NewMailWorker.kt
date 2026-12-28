@@ -1,5 +1,7 @@
 package de.nico.mail.email.infrastructure
 
+import de.nico.mail.email.domain.AutoRead
+import android.net.Uri
 import de.nico.mail.MainActivity
 import de.nico.mail.R
 import android.app.NotificationChannel
@@ -83,7 +85,13 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             // Werbung und Verdächtiges werden nie einzeln gemeldet
             fun harmless(m: Mail) = !settings.spamCheck ||
                 Spam.check(m, m.fromAddress.lowercase() in settings.trusted, listed = Blocklist::contains).risk == Risk.NONE
-            val (important, others) = unread.filter(::harmless).partition { Rules.relevant(settings.rules, it) }
+            val old = AutoRead.due(settings.autoRead, settings.autoReadExcept, unread, now)
+            old.groupBy { it.account }.forEach { (email, list) ->
+                val account = accounts.firstOrNull { it.email == email } ?: return@forEach
+                runCatching { MailClient.setRead(account, Mailbox.INBOX, list.map { it.uid }, true, background = true) }
+            }
+            val (important, others) = (unread - old.toSet()).filter(::harmless).filterNot { Rules.muted(settings.rules, it) }
+                .partition { Rules.relevant(settings.rules, it) }
             if (settings.notifyOther) reportOthers(applicationContext, store, others, now)
             val fresh = unread.filter { it.date > since }
             // Für die Anzeige in den Einstellungen, damit man sieht, ob Android die Prüfung überhaupt ausführt
@@ -102,7 +110,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             val relevant = important.filter { it.date > since }
             if (relevant.isEmpty()) return
             store.lastCheckInfo = "${relevant.size} gemeldet"
-            post(applicationContext, "mail", "Neue Mails", relevant.map { Note(it.key, it.from, it.subject) })
+            post(applicationContext, "mail", "Neue Mails", relevant.map(::note))
         }
 
         /** Sonstige Mails kommen gesammelt, höchstens alle zehn Minuten. */
@@ -116,7 +124,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             if (waiting.isEmpty() || now - store.otherAt < OTHER_EVERY) return
             store.otherAt = now
             store.otherUntil = waiting.maxOf { it.date }
-            post(context, "other", "Sonstige Mails", waiting.map { Note(it.key, it.from, it.subject) })
+            post(context, "other", "Sonstige Mails", waiting.map(::note))
         }
 
         private fun online() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -133,7 +141,28 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             WorkManager.getInstance(context).enqueueUniqueWork(CHAIN, policy, request)
         }
 
-        private data class Note(val id: String, val title: String, val text: String)
+        private data class Note(val id: String, val title: String, val text: String, val mail: MailRef? = null)
+
+        private fun note(m: Mail) = Note(m.key, m.from, m.subject, MailRef(m.account, m.box, m.uid))
+
+        // Die Adresse in data macht jeden PendingIntent je Mail und Knopf einmalig
+        private fun openIntent(context: Context, n: Note, reply: Boolean): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java).setData(Uri.fromParts("nicomail", n.id, if (reply) "reply" else "open"))
+                .putExtra("id", n.id).putExtra("reply", reply)
+            n.mail?.put(intent)
+            return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+
+        private fun actionIntent(context: Context, n: Note, action: MailAction): PendingIntent {
+            val intent = Intent(context, MailActionReceiver::class.java).setAction(action.name)
+                .setData(Uri.fromParts("nicomail", n.id, action.name)).putExtra("id", n.id)
+            n.mail?.put(intent)
+            return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+
+        // Am gesperrten Handy erst nach dem Entsperren
+        private fun button(label: String, intent: PendingIntent) =
+            NotificationCompat.Action.Builder(0, label, intent).setAuthenticationRequired(true).build()
 
         /** Jede Mail ist eine eigene Meldung in einer Gruppe, die man wie bei Chats aufklappen kann. */
         private fun post(context: Context, channel: String, name: String, notes: List<Note>) {
@@ -149,7 +178,14 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
             // Älteste zuerst, damit die neueste oben steht; Android zeigt nur eine begrenzte Zahl je App
             notes.take(20).reversed().forEach {
-                manager.notify(it.id, 10, builder().setContentTitle(it.title).setContentText(it.text).build())
+                manager.notify(
+                    it.id, 10,
+                    builder().setContentTitle(it.title).setContentText(it.text).setContentIntent(openIntent(context, it, false))
+                        .addAction(button("Antworten", openIntent(context, it, true)))
+                        .addAction(button("Gelesen", actionIntent(context, it, MailAction.READ)))
+                        .addAction(button("Löschen", actionIntent(context, it, MailAction.TRASH)))
+                        .build(),
+                )
             }
             val lines = NotificationCompat.InboxStyle()
             notes.take(6).forEach { lines.addLine("${it.title}: ${it.text}") }

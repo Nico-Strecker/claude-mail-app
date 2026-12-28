@@ -1,5 +1,8 @@
 package de.nico.mail.ui.settings
 
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.NotificationsOff
+import de.nico.mail.email.domain.AutoRead
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
@@ -102,7 +105,7 @@ import de.nico.mail.ui.components.rememberContactPhotos
 /** Unterseiten der Einstellungen. */
 enum class SettingsPage(val title: String) {
     FOLDERS("Virtuelle Ordner"), BLOCKED("Blockierte Absender"), LOOK("Aussehen"), MAIL("Mail-Ansicht"),
-    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Google-Sync"), LICENSES("Verwendete Bibliotheken")
+    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Google-Sync"), AUTOREAD("Automatisch gelesen"), LICENSES("Verwendete Bibliotheken")
 }
 
 /** Eine Gruppe zusammengehöriger Zeilen mit Überschrift. */
@@ -254,8 +257,12 @@ fun SettingsScreen(model: AppModel) {
                 Toggle("Sonstige gesammelt melden", "Höchstens alle 10 Minuten, als aufklappbare Gruppe", s.notifyOther) {
                     model.saveSettings(s.copy(notifyOther = it))
                 }
+                Divider()
+                Entry(Icons.Outlined.NotificationsOff, "Nicht benachrichtigen", "Als Regel: Absender oder Wörter wählen, Aktion „Nicht benachrichtigen“", { model.go(Screen.Rules) })
                 NotificationStatus()
             }
+            Divider()
+            Entry(Icons.Outlined.DoneAll, "Automatisch gelesen", if (s.autoRead.isEmpty()) "Aus" else s.autoRead.entries.joinToString { (k, v) -> "${k.ifEmpty { "Relevant" }} nach $v Tagen" }, { open(SettingsPage.AUTOREAD) })
             Divider()
             Choice("Offline lesen (Texte, ohne Anhänge)", listOf(0, 3, 7, 14, 30), s.offlineDays, { if (it == 0) "Aus" else "$it Tage" }) {
                 model.saveSettings(s.copy(offlineDays = it))
@@ -314,7 +321,10 @@ private fun days(n: Int) = if (n == 1) "1 Tag lang" else "$n Tage lang"
 @Composable
 fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
     val s = model.settings
-    fun save(settings: Settings) = model.saveSettings(settings)
+    fun save(settings: Settings) {
+        model.saveSettings(settings)
+        if (page == SettingsPage.AUTOREAD) model.autoRead()
+    }
     Page(page.title, model) {
         when (page) {
             SettingsPage.FOLDERS -> Group("") {
@@ -331,6 +341,30 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
                 }
             }
             SettingsPage.LICENSES -> Licenses()
+            SettingsPage.AUTOREAD -> {
+                Group("Nach wie vielen Tagen") {
+                    AutoRead.categories.forEach { (key, name) ->
+                        Choice(name, listOf(0, 1, 3, 7, 14, 30), s.autoRead[key] ?: 0, { if (it == 0) "Nie" else "$it" }) {
+                            save(s.copy(autoRead = if (it == 0) s.autoRead - key else s.autoRead + (key to it)))
+                        }
+                    }
+                }
+                Group("Ausnahmen: bleiben ungelesen") {
+                    var entry by remember { mutableStateOf("") }
+                    s.autoReadExcept.sorted().forEach { address ->
+                        Entry(null, address) { TextButton({ save(s.copy(autoReadExcept = s.autoReadExcept - address)) }) { Text("Entfernen") } }
+                        Divider()
+                    }
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(entry, { entry = it }, Modifier.weight(1f), placeholder = { Text("Adresse oder Domain") }, singleLine = true)
+                        TextButton(
+                            { save(s.copy(autoReadExcept = s.autoReadExcept + entry.trim().lowercase())); entry = "" },
+                            enabled = entry.contains('.'),
+                        ) { Text("Hinzufügen") }
+                    }
+                }
+                Text("Betrifft ungelesene Mails im Posteingang, auch ältere. Sie werden nur als gelesen markiert, nichts wird verschoben.", Modifier.padding(8.dp), color = Grey, fontSize = 12.sp)
+            }
             SettingsPage.LOOK -> Group("") {
                 AccentPicker(s.accent) { save(s.copy(accent = it)) }
                 Toggle("Mails dunkel anzeigen", "Lässt sich in jeder Mail umschalten", s.darkMails) { save(s.copy(darkMails = it)) }

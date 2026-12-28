@@ -1,6 +1,7 @@
 package de.nico.mail
 
 
+import de.nico.mail.email.domain.AutoRead
 import java.time.LocalTime
 import java.time.LocalDate
 import de.nico.mail.email.domain.EventTime
@@ -499,5 +500,17 @@ class LogicTest {
         assertTrue("href=\"https://example.org/a?b=1&amp;c=2\"" in html)
         assertTrue("</a>. &lt;b&gt;" in html)
         assertFalse("<a " in Html.of("https://example.org", emptyMap()))
+    }
+
+    @Test fun autoReadAndMute() {
+        val day = 86_400_000L
+        val ad = Mail("a@b.de", 1, "Shop", "newsletter@shop.example", "Angebote", 0, true, true)
+        val kept = ad.copy(uid = 2, fromAddress = "newsletter@mail.wichtig.example")
+        fun due(now: Long, except: Set<String> = emptySet()) = AutoRead.due(mapOf("Newsletter" to 3), except, listOf(ad, kept), now)
+        assertTrue(due(2 * day).isEmpty())
+        assertEquals(listOf(ad), due(4 * day, setOf("wichtig.example")))
+        val quiet = Rule("still", listOf(listOf(Condition(Field.FROM, "shop"))), since = 5 * day, action = RuleAction.SILENT)
+        assertTrue(Rules.muted(listOf(quiet), ad))
+        assertTrue(Rules.hits(listOf(quiet), listOf(ad), emptySet()).isEmpty())
     }
 }

@@ -206,10 +206,10 @@ Umbau (Plan freigegeben)
 - [x] F3 "In Kalender" übernimmt Datum und Uhrzeit aus der Mail statt "heute"
 - [x] F4 Kalender lädt weiter als bis Februar
 - [ ] F5 Debug: erklären, wie Adressen und der Kalender-Knopf zustande kommen
-- [ ] F6 Einstellen, für welche Mails nicht benachrichtigt wird
-- [ ] F7 Kategorien nach x Tagen automatisch als gelesen markieren, mit Ausnahmen für Absender
-- [ ] F8 Benachrichtigung mit Knöpfen Antworten, Gelesen, Löschen
-- [ ] F9 Tippen auf eine Benachrichtigung öffnet die Mail in der App
+- [x] F6 Einstellen, für welche Mails nicht benachrichtigt wird
+- [x] F7 Kategorien nach x Tagen automatisch als gelesen markieren, mit Ausnahmen für Absender
+- [x] F8 Benachrichtigung mit Knöpfen Antworten, Gelesen, Löschen
+- [x] F9 Tippen auf eine Benachrichtigung öffnet die Mail in der App
 - [x] F10 Aufräumen: Abmelden und Alle löschen in einheitlicher Reihenfolge
 - [x] F11 Links hervorgehoben und anklickbar
 - [ ] F12 Liste zum Prüfen aller bisherigen Wünsche im neuen (umgebauten) Stand, dann abarbeiten

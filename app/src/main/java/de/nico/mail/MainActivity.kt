@@ -1,6 +1,9 @@
 package de.nico.mail
 
 
+import de.nico.mail.email.infrastructure.MailActionReceiver
+import de.nico.mail.email.infrastructure.MailRef
+import android.content.Intent
 import android.Manifest
 import android.os.Build
 import android.graphics.Color
@@ -105,11 +108,24 @@ class MainActivity : ComponentActivity() {
         NewMailWorker.schedule(this, model.settings.notifications)
         // Auch nach dem Hinzufügen von Konten: beim nächsten Start werden alle beobachtet
         if (model.settings.notifications && model.settings.push) PushService.apply(this, true)
+        if (savedInstanceState == null) fromNotification(intent)
         setContent {
             val accent = model.settings.accent
             androidx.compose.runtime.SideEffect { de.nico.mail.ui.Accent = androidx.compose.ui.graphics.Color(accent) }
             MailTheme { App(model) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        fromNotification(intent)
+    }
+
+    // Die Activity ist exportiert: aus dem Intent zählt nur, welche Mail eines eigenen Kontos gemeint ist
+    private fun fromNotification(intent: Intent) {
+        val mail = MailRef.from(intent) ?: return
+        intent.getStringExtra("id")?.let { MailActionReceiver.dismiss(this, it) }
+        model.openFromNotification(mail, intent.getBooleanExtra("reply", false))
     }
 
     override fun onStop() {

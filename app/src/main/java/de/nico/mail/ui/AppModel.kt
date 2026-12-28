@@ -1,5 +1,9 @@
 package de.nico.mail.ui
 
+import de.nico.mail.email.infrastructure.MailActionReceiver
+import de.nico.mail.email.infrastructure.MailAction
+import de.nico.mail.email.infrastructure.MailRef
+import de.nico.mail.email.domain.AutoRead
 import de.nico.mail.email.domain.Recipients
 import android.app.Application
 import androidx.compose.runtime.derivedStateOf
@@ -217,6 +221,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     init {
         updateBlocklist()
+        viewModelScope.launch { MailActionReceiver.changes.collect { (ref, action) -> applied(ref, action) } }
         viewModelScope.launch {
             // Cache im Hintergrund entschlüsseln, damit der Start nicht hängt
             // Geöffnete Anhänge gelten nur vorübergehend
@@ -309,6 +314,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     if (page.size < MailClient.PAGE) complete = complete + a.email
                     mails = (mails + page.filterNot { it.key in gone }).distinctBy { it.key }.sortedByDescending { it.date }
                     applyRules()
+                    autoRead()
                     if (++pages % 4 == 0) saveCache()
                 }
                 // Anderes (Öffnen, Scrollen) zwischendurch drankommen lassen
@@ -359,6 +365,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 .map { m -> readState[m.key]?.let { m.copy(unread = !it) } ?: m }
                 .sortedByDescending { it.date }
             applyRules()
+            autoRead()
             saveCache()
             mails.maxOfOrNull { it.date }?.let {
                 store.notifiedUntil = maxOf(store.notifiedUntil, it)
@@ -374,6 +381,39 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         problems = problems.filterNot { it.text.startsWith("$email:") }
         hiccups.keys.removeAll { it.startsWith("$email:") }
         if (problems.isEmpty()) unseen = false
+    }
+
+    /** Was laut Einstellung alt genug ist, als gelesen markieren. */
+    fun autoRead() {
+        val due = AutoRead.due(settings.autoRead, settings.autoReadExcept, mails, System.currentTimeMillis())
+        if (due.isNotEmpty()) markRead(due, true)
+    }
+
+    /** Aus einer Benachrichtigung: die Mail öffnen, auf Wunsch gleich mit Antwort. */
+    fun openFromNotification(ref: MailRef, reply: Boolean) {
+        val account = accounts.firstOrNull { it.email == ref.account } ?: return
+        io(spinner = false) {
+            val mail = mails.firstOrNull { it.key == ref.key }
+                ?: net { MailClient.byUids(account, ref.box, listOf(ref.uid)) }.firstOrNull()
+                ?: return@io fail("Die Mail ist nicht mehr da")
+            stack.lastOrNull()?.let { if ((it.screen as? Screen.Read)?.mail?.key != mail.key) open(mail) }
+            if (reply) {
+                val body = bodies[mail.key] ?: runCatching { net { MailClient.body(account, mail.box, mail.uid, markRead = false) } }.getOrNull()
+                val text = body?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html.orEmpty()) } }.orEmpty()
+                val subject = if (mail.subject.startsWith("Re: ", true)) mail.subject else "Re: ${mail.subject}"
+                val quote = "\n\n\n--- Ursprüngliche Nachricht ---\nVon: ${mail.from} <${mail.fromAddress}>\nBetreff: ${mail.subject}\n\n${text.take(20000)}"
+                go(Screen.Compose(mail.fromAddress, subject, quote, mail.account))
+            }
+        }
+    }
+
+    private fun applied(ref: MailRef, action: MailAction) {
+        if (action == MailAction.READ) update(setOf(ref.key)) { it.copy(unread = false) }
+        else {
+            gone += ref.key
+            mails = mails.filterNot { it.key == ref.key }
+        }
+        saveCache()
     }
 
     /** Sofort in der Liste als gelesen zeigen, den Server im Hintergrund nachziehen. */
