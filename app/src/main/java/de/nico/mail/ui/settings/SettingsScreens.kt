@@ -105,7 +105,7 @@ import de.nico.mail.ui.components.rememberContactPhotos
 /** Unterseiten der Einstellungen. */
 enum class SettingsPage(val title: String) {
     FOLDERS("Virtuelle Ordner"), BLOCKED("Blockierte Absender"), LOOK("Aussehen"), MAIL("Mail-Ansicht"),
-    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Google-Sync"), AUTOREAD("Automatisch gelesen"), LICENSES("Verwendete Bibliotheken")
+    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Sync über Drive"), AUTOREAD("Automatisch gelesen"), LICENSES("Verwendete Bibliotheken")
 }
 
 /** Eine Gruppe zusammengehöriger Zeilen mit Überschrift. */

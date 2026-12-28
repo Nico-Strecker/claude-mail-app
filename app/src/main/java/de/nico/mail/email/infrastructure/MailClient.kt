@@ -239,12 +239,12 @@ object MailClient {
         .replace(Regex("[ \\t\\u200c]+"), " ").replace(Regex("\\s*\\n\\s*"), "\n").trim()
 
     /** Die nächsten [count] Mails im Posteingang, die älter als [beforeUid] sind. */
-    fun loadOlder(a: Account, beforeUid: Long, count: Int): List<Mail> =
-        withBox(a, Mailbox.INBOX, lane = true) { _, folder ->
+    fun loadOlder(a: Account, beforeUid: Long, count: Int, box: Mailbox = Mailbox.INBOX): List<Mail> =
+        withBox(a, box, lane = true) { _, folder ->
             if (beforeUid <= 1) return@withBox emptyList()
             val messages = folder.getMessagesByUID(1, beforeUid - 1).filterNotNull().takeLast(count).toTypedArray()
             folder.fetch(messages, profile())
-            messages.filterNot { it.isSet(Flags.Flag.DELETED) }.map { toMail(a, Mailbox.INBOX, folder, it, "") }
+            messages.filterNot { it.isSet(Flags.Flag.DELETED) }.map { toMail(a, box, folder, it, "") }
         }
 
     /**
@@ -352,6 +352,12 @@ object MailClient {
     }
 
     /** Eine Seite Treffer abholen. */
+    /** Alle Kopfzeilen einer Mail, wie der Server sie hat (nur zur Ansicht im Debug). */
+    fun headers(a: Account, box: Mailbox, uid: Long): String = reading(a, box) { folder ->
+        val message = folder.getMessageByUID(uid) as? javax.mail.internet.MimeMessage ?: return@reading null
+        message.allHeaderLines.toList().joinToString("\n").take(60_000)
+    } ?: error("Die Mail ist nicht mehr auf dem Server")
+
     fun byUids(a: Account, box: Mailbox, uids: List<Long>): List<Mail> = reading(a, box) { folder ->
         val messages = messages(folder, uids)
         folder.fetch(messages, profile())

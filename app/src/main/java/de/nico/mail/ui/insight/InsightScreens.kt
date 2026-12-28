@@ -1,5 +1,19 @@
 package de.nico.mail.ui.insight
 
+import androidx.compose.material.icons.outlined.SmartButton
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.text.selection.SelectionContainer
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import java.time.Instant
+import de.nico.mail.email.infrastructure.MailClient
+import de.nico.mail.email.domain.Body
+import de.nico.mail.email.domain.Events
+import de.nico.mail.email.domain.EventTime
+import de.nico.mail.email.domain.Places
 import de.nico.mail.shared.Storage
 import de.nico.mail.shared.formatSize
 import androidx.compose.material.icons.outlined.Storage
@@ -360,8 +374,37 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
                 ) + signals.map { it.title to it.hit },
             )
 
-            val storage = LocalContext.current
             val content = model.body(mail)
+            val plain = content?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html.orEmpty()) } }
+            Answer(
+                Icons.Outlined.SmartButton, "Woher kommen die Knöpfe?",
+                if (plain == null) "Erst nach dem Öffnen der Mail" else "Adressen und Kalender",
+                if (plain == null) listOf("Der Text der Mail ist noch nicht geladen.") else buttonReasons(mail, content, plain),
+            )
+
+            var headers by remember(mail.key) { mutableStateOf<String?>(null) }
+            var showHeaders by remember(mail.key) { mutableStateOf(false) }
+            Column(Modifier.padding(bottom = 10.dp).fillMaxWidth().panel(16).animateContentSize()) {
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        showHeaders = !showHeaders
+                        if (showHeaders && headers == null) model.headers(mail) { headers = it }
+                    }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Code, null, tint = Green)
+                    Text("E-Mail-Kopfzeilen", Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.Bold)
+                    Icon(if (showHeaders) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = Grey)
+                }
+                if (showHeaders) SelectionContainer {
+                    Text(
+                        headers ?: "Lädt vom Server …", Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                        color = Grey, fontSize = 11.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
+
+            val storage = LocalContext.current
             val domains = LogoSources.domains(mail.fromAddress)
             Answer(
                 Icons.Outlined.Storage, "Wie viel Platz braucht sie?", "${formatSize(mail.size)} auf dem Server",
@@ -406,5 +449,25 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
             )
             Spacer(Modifier.height(20.dp))
         }
+    }
+}
+
+/** Erklärt die Knöpfe unter dem Absender: welche Adressen und welcher Termin erkannt wurden, und woraus. */
+private fun buttonReasons(mail: Mail, body: Body, plain: String): List<String> = buildList {
+    val places = Places.find(plain)
+    if (places.isEmpty()) add("Route: keine Adresse aus Straße, Hausnummer und Ort gefunden.")
+    places.forEach { add("Route: „$it“ als Straße, Hausnummer und Ort im Text.") }
+    val file = body.attachments.firstOrNull { "calendar" in it.type || it.name.endsWith(".ics", true) }
+    val why = file?.let { "Termindatei „${it.name}“ im Anhang" } ?: Events.why(mail.subject, plain)
+    if (why == null) add("Kalender: kein Termin-Wort zusammen mit Datum oder Uhrzeit.")
+    else {
+        add("Kalender: $why.")
+        val day = Instant.ofEpochMilli(mail.date).atZone(ZoneId.systemDefault()).toLocalDate()
+        val slot = EventTime.find("${mail.subject}\n$plain", day)
+        add(
+            if (slot == null) "Eingetragen wird ohne Datum, die Kalender-App schlägt dann heute vor."
+            else "Eingetragen wird ${slot.date.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}" +
+                (slot.from?.let { " um $it" + (slot.to?.let { to -> " bis $to" } ?: "") + " Uhr" } ?: " ganztägig") + " (${slot.reason}).",
+        )
     }
 }

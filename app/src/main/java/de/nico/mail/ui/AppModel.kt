@@ -102,6 +102,8 @@ data class Problem(val text: String, val time: Long)
 
 private const val RESULT_STEP = 1000
 
+private const val BOX_PAGE = 25
+
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
     private val exports = ExportService()
@@ -523,21 +525,66 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun openBox(box: Mailbox) {
         if (box == Mailbox.INBOX) return home()
-        boxMails = emptyList()
         go(Screen.BoxView(box))
         loadBox(box)
     }
 
-    fun loadBox(box: Mailbox) = io {
-        val result = mutableListOf<Mail>()
-        for (a in targets()) {
-            try {
-                result += net { MailClient.load(a, box, limit = 100) }
-            } catch (e: Exception) {
-                fail("${a.email}: ${e.message}")
+    /** Konten, bei denen im offenen Ordner nichts Älteres mehr kommt. */
+    private var boxDone by mutableStateOf(setOf<String>())
+    private var boxJob: Job? = null
+    var loadingBox by mutableStateOf(false); private set
+
+    /** Ordner wie Spam kommen in Stücken: erst das Neueste, Älteres beim Weiterblättern. */
+    fun loadBox(box: Mailbox) {
+        boxJob?.cancel()
+        boxDone = emptySet()
+        boxMails = emptyList()
+        boxJob = io {
+            for (a in targets()) {
+                try {
+                    val page = net { MailClient.load(a, box, limit = BOX_PAGE) }
+                    addToBox(page)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    boxDone = boxDone + a.email
+                    fail("${a.email}: ${e.message}")
+                }
             }
         }
-        boxMails = result.filterNot { it.key in gone }.sortedByDescending { it.date }
+    }
+
+    fun loadOlderBox(box: Mailbox) {
+        if (boxJob?.isActive == true) return
+        val open = targets().filter { it.email !in boxDone }
+        if (open.isEmpty()) return
+        loadingBox = true
+        boxJob = io(spinner = false) {
+            try {
+                for (a in open) {
+                    val oldest = boxMails.filter { it.account == a.email }.minOfOrNull { it.uid }
+                    val page = if (oldest == null) emptyList() else try {
+                        net { MailClient.loadOlder(a, oldest, BOX_PAGE, box) }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        note("${a.email}: ${e.message}")
+                        emptyList()
+                    }
+                    if (page.isEmpty()) boxDone = boxDone + a.email else addToBox(page)
+                }
+            } finally {
+                loadingBox = false
+            }
+        }
+    }
+
+    private fun addToBox(page: List<Mail>) {
+        boxMails = (boxMails + page.filterNot { it.key in gone }).distinctBy { it.key }.sortedByDescending { it.date }
+    }
+
+    fun headers(mail: Mail, use: (String) -> Unit) = io(spinner = false) {
+        use(net { MailClient.headers(acc(mail.account), mail.box, mail.uid) })
     }
 
     // Suche: Treffer laufen seitenweise in Sortierrichtung ein, damit unten angehängt wird statt dazwischen

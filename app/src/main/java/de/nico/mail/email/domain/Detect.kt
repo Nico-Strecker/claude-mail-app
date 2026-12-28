@@ -77,6 +77,14 @@ object Events {
     )
 
     /** Kalender nur anbieten, wenn die Mail nach einem Termin aussieht. */
+    /** Warum die Mail nach einem Termin aussieht; null, wenn nicht. */
+    fun why(subject: String, text: String): String? {
+        val all = subject + "\n" + text.take(5000)
+        val what = word.find(all)?.value ?: return null
+        val time = whenever.find(all)?.value ?: return null
+        return "„$what“ und dazu „${time.trim()}“"
+    }
+
     fun looksLikeEvent(subject: String, text: String): Boolean {
         val all = subject + "\n" + text.take(5000)
         return word.containsMatchIn(all) && whenever.containsMatchIn(all)

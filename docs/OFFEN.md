@@ -205,11 +205,13 @@ Umbau (Plan freigegeben)
 - [x] F2 Anmeldecode auch erkennen, wenn er erst nach längerem Satz mit Doppelpunkt kommt
 - [x] F3 "In Kalender" übernimmt Datum und Uhrzeit aus der Mail statt "heute"
 - [x] F4 Kalender lädt weiter als bis Februar
-- [ ] F5 Debug: erklären, wie Adressen und der Kalender-Knopf zustande kommen
+- [x] F5 Debug: erklären, wie Adressen und der Kalender-Knopf zustande kommen
 - [x] F6 Einstellen, für welche Mails nicht benachrichtigt wird
 - [x] F7 Kategorien nach x Tagen automatisch als gelesen markieren, mit Ausnahmen für Absender
 - [x] F8 Benachrichtigung mit Knöpfen Antworten, Gelesen, Löschen
 - [x] F9 Tippen auf eine Benachrichtigung öffnet die Mail in der App
 - [x] F10 Aufräumen: Abmelden und Alle löschen in einheitlicher Reihenfolge
 - [x] F11 Links hervorgehoben und anklickbar
+- [x] F13 E-Mail-Kopfzeilen im Debug, aufklappbar
+- [x] F14 Spam und andere Ordner laden in Stücken
 - [ ] F12 Liste zum Prüfen aller bisherigen Wünsche im neuen (umgebauten) Stand, dann abarbeiten

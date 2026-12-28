@@ -532,7 +532,10 @@ fun BoxScreen(model: AppModel, box: Mailbox) {
         PullBar(model.busy, { model.loadBox(box) }) {
             val sort = model.sort
             val mails = model.boxMails
-            MailList(model, remember(mails, sort) { sort.apply(mails) }, swipeable = false)
+            MailList(
+                model, remember(mails, sort) { sort.apply(mails) }, swipeable = false,
+                onEnd = { model.loadOlderBox(box) }, loading = model.loadingBox,
+            )
         }
     }
 }
