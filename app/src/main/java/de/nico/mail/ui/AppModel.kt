@@ -323,7 +323,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 delay(150)
             }
             saveCache()
-        }.also { job -> job.invokeOnCompletion { loadingOlder = false } }
+        }.also { job ->
+            job.invokeOnCompletion {
+                loadingOlder = false
+                // Erst jetzt sind genug alte Mails da, um die Mindestzahl offline zu halten
+                if (!job.isCancelled && settings.offlineMin > 0) keepOffline()
+            }
+        }
     }
 
     private var caching: Job? = null
@@ -472,9 +478,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val days = settings.offlineDays
         val cutoff = if (days == 0) Long.MAX_VALUE else System.currentTimeMillis() - days * 86_400_000L
         val owners = accounts.map { it.email }
-        val wanted = mails.filter { it.date >= cutoff }.take(300)
+        val minimum = mails.filter { Rules.relevant(settings.rules, it) }.take(settings.offlineMin)
+        val wanted = (mails.filter { it.date >= cutoff }.take(300) + minimum).distinctBy { it.key }
         offline = io(spinner = false) {
-            net { store.pruneBodies(cutoff, owners) }
+            net { store.pruneBodies(cutoff, owners, minimum) }
             for (m in wanted) {
                 if (net { store.hasBody(m) }) continue
                 // Ohne Netz hier aufhören; beim nächsten Laden geht es weiter
@@ -582,6 +589,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun addToBox(page: List<Mail>) {
         boxMails = (boxMails + page.filterNot { it.key in gone }).distinctBy { it.key }.sortedByDescending { it.date }
     }
+
+    fun offlineUsage() = store.textUsage()
 
     fun headers(mail: Mail, use: (String) -> Unit) = io(spinner = false) {
         use(net { MailClient.headers(acc(mail.account), mail.box, mail.uid) })
@@ -991,7 +1000,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val checkChanged = s.spamCheck != settings.spamCheck
         settings = s
         if (checkChanged) updateBlocklist()
-        val offlineChanged = s.offlineDays != store.settings().offlineDays
+        val offlineChanged = s.offlineDays != store.settings().offlineDays || s.offlineMin != store.settings().offlineMin
         store.saveSettings(s)
         if (offlineChanged) keepOffline()
         store.configChanged = System.currentTimeMillis()

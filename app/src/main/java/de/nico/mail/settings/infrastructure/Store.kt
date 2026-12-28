@@ -182,16 +182,20 @@ class Store(private val context: Context) {
         )
     }.getOrNull()
 
+    /** Anzahl und Größe der offline gespeicherten Mailtexte. */
+    fun textUsage(): Pair<Int, Long> = textDir.listFiles().orEmpty().let { files -> files.size to files.sumOf { it.length() } }
+
     fun forgetBody(m: Mail) {
         textFile(m).delete()
     }
 
     /** Löscht Texte, die älter als [cutoff] sind oder zu keinem Konto in [accounts] gehören. */
-    fun pruneBodies(cutoff: Long, accounts: List<String>) {
+    fun pruneBodies(cutoff: Long, accounts: List<String>, keep: List<Mail> = emptyList()) {
+        val kept = keep.map { textFile(it).name }.toSet()
         val own = accounts.map(::short).toSet()
         textDir.listFiles()?.forEach { f ->
             val parts = f.name.split('_')
-            if (parts.size != 3 || (parts[0].toLongOrNull() ?: 0) < cutoff || parts[1] !in own) f.delete()
+            if (parts.size != 3 || ((parts[0].toLongOrNull() ?: 0) < cutoff && f.name !in kept) || parts[1] !in own) f.delete()
         }
     }
 

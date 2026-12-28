@@ -1,5 +1,9 @@
 package de.nico.mail.ui.settings
 
+import de.nico.mail.shared.formatSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.NotificationsOff
 import de.nico.mail.email.domain.AutoRead
@@ -105,7 +109,7 @@ import de.nico.mail.ui.components.rememberContactPhotos
 /** Unterseiten der Einstellungen. */
 enum class SettingsPage(val title: String) {
     FOLDERS("Virtuelle Ordner"), BLOCKED("Blockierte Absender"), LOOK("Aussehen"), MAIL("Mail-Ansicht"),
-    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Sync über Drive"), AUTOREAD("Automatisch gelesen"), LICENSES("Verwendete Bibliotheken")
+    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Sync über Drive"), AUTOREAD("Automatisch gelesen"), LICENSES("Verwendete Bibliotheken"), OFFLINE("Offline")
 }
 
 /** Eine Gruppe zusammengehöriger Zeilen mit Überschrift. */
@@ -264,9 +268,14 @@ fun SettingsScreen(model: AppModel) {
             Divider()
             Entry(Icons.Outlined.DoneAll, "Automatisch gelesen", if (s.autoRead.isEmpty()) "Aus" else s.autoRead.entries.joinToString { (k, v) -> "${k.ifEmpty { "Relevant" }} nach $v Tagen" }, { open(SettingsPage.AUTOREAD) })
             Divider()
-            Choice("Offline lesen (Texte, ohne Anhänge)", listOf(0, 3, 7, 14, 30), s.offlineDays, { if (it == 0) "Aus" else "$it Tage" }) {
-                model.saveSettings(s.copy(offlineDays = it))
-            }
+            Entry(
+                Icons.Outlined.CloudOff, "Offline",
+                listOfNotNull(
+                    if (s.offlineDays > 0) "${s.offlineDays} Tage" else null,
+                    if (s.offlineMin > 0) "mindestens ${s.offlineMin} Mails" else null,
+                ).joinToString(", ").ifEmpty { "Aus" },
+                { open(SettingsPage.OFFLINE) },
+            )
             Divider()
             Entry(Icons.Outlined.Draw, "Signatur", s.footer.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: "Keine", { open(SettingsPage.SIGNATURE) })
             Divider()
@@ -341,6 +350,33 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
                 }
             }
             SettingsPage.LICENSES -> Licenses()
+            SettingsPage.OFFLINE -> {
+                // Jede Sekunde neu zählen, solange im Hintergrund geladen wird
+                var usage by remember { mutableStateOf(model.offlineUsage()) }
+                LaunchedEffect(s.offlineDays, s.offlineMin) {
+                    while (true) {
+                        usage = model.offlineUsage()
+                        kotlinx.coroutines.delay(1000)
+                    }
+                }
+                val (count, bytes) = usage
+                // Aus dem Gespeicherten geschätzt, anfangs ein üblicher Wert
+                val each = if (count >= 10) bytes / count else 60_000L
+                Group("Immer behalten: die neuesten relevanten Mails") {
+                    Choice("Mindestens", listOf(0, 50, 100, 250), s.offlineMin, { if (it == 0) "Keine" else "$it · ≈ ${formatSize(it * each)}" }) {
+                        save(s.copy(offlineMin = it))
+                    }
+                }
+                Group("Zusätzlich alles aus den letzten Tagen") {
+                    Choice("Zeitraum", listOf(0, 3, 7, 14, 30), s.offlineDays, { if (it == 0) "Aus" else "$it Tage" }) {
+                        save(s.copy(offlineDays = it))
+                    }
+                }
+                Group("Belegt") {
+                    Entry(Icons.Outlined.Storage, "$count Mailtexte", "${formatSize(bytes)}, verschlüsselt auf dem Handy")
+                }
+                Text("Gespeichert werden Texte, keine Anhänge. Die MB-Angaben sind Schätzungen.", Modifier.padding(8.dp), color = Grey, fontSize = 12.sp)
+            }
             SettingsPage.AUTOREAD -> {
                 Group("Nach wie vielen Tagen") {
                     AutoRead.categories.forEach { (key, name) ->
