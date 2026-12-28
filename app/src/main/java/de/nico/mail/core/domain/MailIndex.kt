@@ -1,5 +1,8 @@
 package de.nico.mail.core.domain
 
+import de.nico.mail.core.model.Mail
+import de.nico.mail.core.model.SearchQuery
+
 /** Worte einer Mail, getrennt nach Feldern. Liegt nur im Arbeitsspeicher, nie im Klartext auf dem Gerät. */
 class IndexedMail(val key: String, val sender: Set<String>, val subject: Set<String>, val body: Set<String>, val full: Boolean) {
     companion object {
