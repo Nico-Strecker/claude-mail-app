@@ -5,6 +5,9 @@ import de.nico.mail.core.storage.Storage
 import de.nico.mail.core.model.SelectionAction
 import de.nico.mail.core.model.RuleAction
 import de.nico.mail.core.storage.FileSync
+import de.nico.mail.core.network.MailClient
+import de.nico.mail.core.domain.IndexedMail
+import de.nico.mail.core.domain.MailIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -89,6 +92,11 @@ class LogicTest {
     }
 
     @Test fun codes() {
+        assertEquals("048213", Detect.code("048213 – Anmelden bei Beispielshop", "diese E-Mail gibt es nur als HTML"))
+        assertNull(Detect.code("2027 Anmeldung zum Lauf", ""))
+        assertNull(Detect.code("Bestellung 4711555 bestätigt", ""))
+        assertTrue(MailClient.onlyHtml("Hallo, diese E-Mail wird ausschließlich in einer HTML-Version versendet."))
+        assertFalse(MailClient.onlyHtml("Hallo, dein Paket ist da."))
         assertEquals("482 913", Detect.code("Dein Code", "Dein Bestätigungscode lautet 482 913."))
         assertEquals("55012", Detect.code("Login", "Einmalpasswort: 55012"))
         assertNull(Detect.code("Hallo", "Wir sehen uns 2026, ruf 12345 an"))
@@ -443,5 +451,23 @@ class LogicTest {
         assertTrue(runCatching { FileSync.decide("Einkaufsliste", 9, false) }.isFailure)
         assertTrue(runCatching { FileSync.decide("{}", 9, false) }.isFailure)
         assertTrue(runCatching { FileSync.decide("", 9, true) }.isFailure)
+    }
+
+    @Test fun localIndexForgivesTypos() {
+        val offer = Mail("a@b.de", 1, "Lena Müller", "lena@example.com", "Angebot Gartenzaun", 0, false, false)
+        val bill = Mail("a@b.de", 2, "Shop", "shop@example.com", "Rechnung 4711", 0, false, false)
+        val index = MailIndex(listOf(IndexedMail.of(offer, "Der Termin ist am Montag"), IndexedMail.of(bill, null)))
+        fun find(text: String) = index.search(SearchQuery(text = text))
+        assertEquals(setOf(offer.key), find("zaun"))
+        assertEquals(setOf(offer.key), find("Gartenzuan"))
+        assertEquals(setOf(offer.key), find("mueller montag"))
+        assertEquals(setOf(offer.key), find("Muller"))
+        assertEquals(setOf(offer.key), find("Temrin"))
+        assertEquals(setOf(bill.key), find("rechnnug"))
+        assertEquals(setOf(bill.key), find("4711"))
+        assertEquals(emptySet<String>(), find("4712"))
+        assertEquals(emptySet<String>(), find("lena rechnung"))
+        assertEquals(emptySet<String>(), index.search(SearchQuery(subject = "montag")))
+        assertNull(index.search(SearchQuery(unread = true)))
     }
 }

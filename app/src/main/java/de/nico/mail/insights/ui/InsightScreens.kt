@@ -341,7 +341,7 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
                 if (boxes.isEmpty()) "Nein" else boxes.joinToString { it.title.substringBefore(" ·") },
                 boxes.map { "Weil ${it.reason}." } + when {
                     boxes.isEmpty() -> listOf("Nichts in Betreff oder Vorschau passt eindeutig.")
-                    !shownInbox || verdict.risk != Risk.NONE -> listOf("Wird aber nicht gezeigt: nur für unauffällige Mails in Relevant oder Updates.")
+                    (!shownInbox && boxes.none { it.kind == "code" }) || verdict.risk != Risk.NONE -> listOf("Wird aber nicht gezeigt: nur für unauffällige Mails, außer Codes nur in Relevant oder Updates.")
                     else -> listOf("Gezeigt wird je Art nur die neueste, und nur eine Zeit lang.")
                 },
             )

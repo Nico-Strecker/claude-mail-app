@@ -58,6 +58,8 @@ import de.nico.mail.App
 import de.nico.mail.NewMailWorker
 import de.nico.mail.core.network.PushService
 import de.nico.mail.core.storage.FileSync
+import de.nico.mail.core.domain.IndexedMail
+import de.nico.mail.core.domain.MailIndex
 
 sealed interface Screen {
     data object Welcome : Screen
@@ -513,6 +515,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var shown by mutableIntStateOf(RESULT_STEP)
     var sort by mutableStateOf(SortMode.NEWEST)
 
+    /** Worte der Mails auf dem Gerät; bleibt für die nächste Suche im Speicher. */
+    private val indexed = java.util.concurrent.ConcurrentHashMap<String, IndexedMail>()
+    private var index: MailIndex? = null
+
+    private fun buildIndex(mails: List<Mail>): MailIndex {
+        indexed.keys.retainAll(mails.mapTo(HashSet()) { it.key })
+        return MailIndex(mails.map { m ->
+            val known = indexed[m.key]
+            // Kam inzwischen der Offline-Text dazu, die Mail neu aufnehmen
+            if (known != null && (known.full || !store.hasBody(m))) known else {
+                val body = store.savedBody(m)
+                val text = body?.let { it.text.ifBlank { IndexedMail.plain(it.html.orEmpty()) } }
+                IndexedMail.of(m, text).also { indexed[m.key] = it }
+            }
+        })
+    }
+
     fun search(query: SearchQuery) {
         val oldestFirst = sort == SortMode.OLDEST
         // Zurück aus einer Mail: Ergebnisse behalten
@@ -523,11 +542,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         searcher.clear()
         // Ohne Eingabe erscheint alles: erst das Geladene, dann Archiv und Gesendet vom Server
         // Schon Gefundenes behalten, soweit es noch passt
-        results = (visibleMails + results).filter { query.matchesLocally(it) && it.key !in gone }
+        val known = index?.search(query).orEmpty()
+        results = (visibleMails + results).filter { (query.matchesLocally(it) || it.key in known && query.accepts(it)) && it.key !in gone }
             .distinctBy { Triple(it.account, it.date, it.subject) }.sortedByDescending { it.date }
         shown = RESULT_STEP
         searching = true
         searchJob = viewModelScope.launch {
+            // Zuerst das Gerät: auch Offline-Texte, mit verziehenen Tippfehlern
+            if (!query.isEmpty) {
+                val mails = visibleMails
+                val fresh = withContext(Dispatchers.Default) { buildIndex(mails) }
+                index = fresh
+                val hits = fresh.search(query).orEmpty()
+                addResults(mails.filter { it.key in hits && query.accepts(it) && it.key !in gone })
+            }
             // Erst suchen, wenn kurz nicht mehr getippt wird
             if (!query.isEmpty) delay(350)
             try {

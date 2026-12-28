@@ -191,3 +191,10 @@ Umbau (Plan freigegeben)
 - [x] H15 Regel "immer in Relevant" (z. B. Absender enthält …) (12:06)
 - [x] H16 Kalender: Tagesleiste zieht beim wilden Scrollen ruhiger nach (28.12. 12:27)
 - [x] H17 Buchstabenleiste beginnt oben buendig mit dem Buchstaben der Gruppenueberschrift (28.12. 12:30)
+
+## Wünsche vom 28.12. (13:33)
+
+- [x] Mails auf dem Handy sehr schnell über einen Index durchsuchen (auch Offline-Texte)
+- [x] Einfache Tippfehler in der Suche verzeihen
+- [x] Anmeldecode vorn im Betreff (nur-HTML-Mail) wird erkannt
+- [x] Geöffnete Mail zeigt den Code oben als Leiste zum Kopieren
