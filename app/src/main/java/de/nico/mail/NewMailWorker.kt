@@ -1,5 +1,8 @@
 package de.nico.mail
 
+import de.nico.mail.core.network.MailAction
+import de.nico.mail.core.network.MailActionReceiver
+import de.nico.mail.core.network.MailRef
 import de.nico.mail.core.domain.AutoRead
 import android.net.Uri
 import de.nico.mail.MainActivity
