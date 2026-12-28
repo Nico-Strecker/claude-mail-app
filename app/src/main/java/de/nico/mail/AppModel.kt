@@ -52,7 +52,6 @@ import de.nico.mail.core.storage.Config
 import de.nico.mail.core.storage.Store
 import de.nico.mail.core.storage.saveToDownloads
 import de.nico.mail.search.data.SearchService
-import de.nico.mail.settings.data.DriveSync
 import de.nico.mail.settings.ui.SettingsPage
 import de.nico.mail.thread.data.ExportService
 import de.nico.mail.App
