@@ -217,10 +217,19 @@ object MailClient {
         if (p.isMimeType("text/html")) return if (p.size < 400_000) stripHtml(p.content.toString()) else null
         if (p.isMimeType("multipart/*")) {
             val mp = p.content as Multipart
-            for (i in 0 until mp.count) firstText(mp.getBodyPart(i), depth + 1)?.let { if (it.isNotBlank()) return it }
+            var stub: String? = null
+            for (i in 0 until mp.count) firstText(mp.getBodyPart(i), depth + 1)?.let {
+                if (it.isNotBlank()) if (onlyHtml(it)) stub = it else return it
+            }
+            return stub
         }
         return null
     }
+
+    /** Textfassungen wie "Diese Mail gibt es nur als HTML" sagen nichts; dann zählt die HTML-Fassung. */
+    fun onlyHtml(text: String) = text.length < 3000 && htmlOnly.containsMatchIn(text)
+
+    private val htmlOnly = Regex("(?i)(nur|ausschlie(ß|ss)lich)[^.]{0,40}HTML|HTML[- ](Version|Format|Ansicht)[^.]{0,20}(versendet|verschickt|verfügbar)|only[^.]{0,30}HTML")
 
     fun stripHtml(html: String) = html
         .replace(Regex("(?is)<(style|script|head)[^>]*>.*?</\\1>"), " ")

@@ -206,7 +206,8 @@ private fun InfoBar(model: AppModel, mails: List<Mail>) {
     val hidden = model.settings.hiddenInfos
     val off = model.settings.offInfos
     val infos = remember(mails, hidden, off) {
-        Detect.infos(mails.filter { (it.relevant || it.category == "Updates") && model.verdict(it).risk == Risk.NONE }, System.currentTimeMillis(), hidden)
+        val now = System.currentTimeMillis()
+        Detect.infos(mails.filter { now - it.date < 21 * 86_400_000L && model.verdict(it).risk == Risk.NONE }, now, hidden)
             .filter { it.kind !in off }
     }
     var explain by remember { mutableStateOf<Info?>(null) }

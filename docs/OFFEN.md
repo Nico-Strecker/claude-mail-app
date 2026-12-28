@@ -196,3 +196,4 @@ Umbau (Plan freigegeben)
 
 - [x] Mails auf dem Handy sehr schnell über einen Index durchsuchen (auch Offline-Texte)
 - [x] Einfache Tippfehler in der Suche verzeihen
+- [x] Anmeldecode vorn im Betreff (nur-HTML-Mail) wird erkannt

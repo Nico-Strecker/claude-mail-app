@@ -1,6 +1,7 @@
 package de.nico.mail
 
 
+import de.nico.mail.email.infrastructure.MailClient
 import de.nico.mail.email.domain.IndexedMail
 import de.nico.mail.email.domain.MailIndex
 import de.nico.mail.settings.infrastructure.FileSync
@@ -91,6 +92,11 @@ class LogicTest {
     }
 
     @Test fun codes() {
+        assertEquals("048213", Detect.code("048213 – Anmelden bei Beispielshop", "diese E-Mail gibt es nur als HTML"))
+        assertNull(Detect.code("2027 Anmeldung zum Lauf", ""))
+        assertNull(Detect.code("Bestellung 4711555 bestätigt", ""))
+        assertTrue(MailClient.onlyHtml("Hallo, diese E-Mail wird ausschließlich in einer HTML-Version versendet."))
+        assertFalse(MailClient.onlyHtml("Hallo, dein Paket ist da."))
         assertEquals("482 913", Detect.code("Dein Code", "Dein Bestätigungscode lautet 482 913."))
         assertEquals("55012", Detect.code("Login", "Einmalpasswort: 55012"))
         assertNull(Detect.code("Hallo", "Wir sehen uns 2026, ruf 12345 an"))

@@ -19,11 +19,19 @@ object Detect {
     private val dateSubject = Regex("(?i)\\b(termin\\p{L}*|einladung|appointment)\\b")
     private val dateText = Regex("(?i)\\b(dein|ihr|unser) termin\\b|\\btermin am\\b")
 
+    // "482913 – Anmelden bei …": die Zahl steht vorn im Betreff, das Wort "Code" nur im HTML der Mail
+    private val loginSubject = Regex("(?i)anmeld|log[ -]?in|sign[ -]?in|verifi")
+    private val leading = Regex("^\\W{0,3}(\\d{4,8})(?![\\w/-]|[.,]\\d)")
+    private val year = Regex("20[2-4]\\d")
+
     fun code(subject: String, text: String): String? {
+        if (loginSubject.containsMatchIn(subject)) {
+            leading.find(subject)?.groupValues?.get(1)?.takeIf { !it.matches(year) }?.let { return it }
+        }
         val all = "$subject\n$text"
         val hint = codeHint.find(all) ?: return null
         val window = all.substring(maxOf(0, hint.range.first - 80), minOf(all.length, hint.range.last + 160))
-        return codeValue.findAll(window).map { it.value }.firstOrNull { !it.matches(Regex("20[2-4]\\d")) }
+        return codeValue.findAll(window).map { it.value }.firstOrNull { !it.matches(year) }
     }
 
     private fun why(subject: Regex, text: Regex, m: Mail): String? =
@@ -34,7 +42,7 @@ object Detect {
     fun of(m: Mail): List<Info> = buildList {
         val all = m.subject + " " + m.preview
         code(m.subject, m.preview)?.let {
-            add(Info("code", "Code · ${m.from}", it, m, "„${codeHint.find(all)?.value}“ und daneben die Zahl $it"))
+            add(Info("code", "Code · ${m.from}", it, m, "„${(codeHint.find(all) ?: loginSubject.find(all))?.value}“ und daneben die Zahl $it"))
         }
         why(parcelSubject, parcelText, m)?.let { add(Info("paket", "Paket · ${m.from}", date.find(all)?.value ?: "unterwegs", m, it)) }
         why(dateSubject, dateText, m)?.let { reason ->
@@ -51,7 +59,9 @@ object Detect {
         for (m in mails.sortedByDescending { it.date }) {
             val age = now - m.date
             if (age >= 21 * 86_400_000L) break
-            of(m).forEach { if (age < maxAge.getValue(it.kind) * 3_600_000L && "${it.kind}:${m.key}" !in hidden) result.getOrPut(it.kind) { it } }
+            // Einen Anmeldecode braucht man sofort, egal wo die Mail einsortiert ist
+            val sorted = m.relevant || m.category == "Updates"
+            of(m).forEach { if ((sorted || it.kind == "code") && age < maxAge.getValue(it.kind) * 3_600_000L && "${it.kind}:${m.key}" !in hidden) result.getOrPut(it.kind) { it } }
         }
         return result.values.toList()
     }
