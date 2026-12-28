@@ -242,7 +242,7 @@ fun SettingsScreen(model: AppModel) {
             Entry(Icons.Outlined.ViewDay, "Ordner-Ticker", "„Neu“ gilt ${days(s.days)}", { open(SettingsPage.TICKER) })
         }
         Group("SONSTIGES") {
-            Toggle("Benachrichtigungen", "Neue relevante Mails: etwa alle 5 Min.", s.notifications, Icons.Outlined.Notifications) {
+            Toggle("Benachrichtigungen", "Neue relevante Mails: etwa alle 2,5 Min.", s.notifications, Icons.Outlined.Notifications) {
                 model.saveSettings(s.copy(notifications = it))
             }
             if (s.notifications) {

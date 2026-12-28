@@ -106,7 +106,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
          */
         fun next(context: Context, policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE) {
             val request = OneTimeWorkRequestBuilder<NewMailWorker>()
-                .setInitialDelay(5, TimeUnit.MINUTES)
+                .setInitialDelay(150, TimeUnit.SECONDS)
                 .setInputData(Data.Builder().putBoolean(CHAINED, true).build())
                 .setConstraints(online()).build()
             WorkManager.getInstance(context).enqueueUniqueWork(CHAIN, policy, request)
