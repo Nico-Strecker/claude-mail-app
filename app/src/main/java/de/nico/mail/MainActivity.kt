@@ -103,7 +103,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Immer dunkle Systemleisten, passend zum schwarzen Design
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
-        NewMailWorker.appOpen = true
         NewMailWorker.schedule(this, model.settings.notifications)
         // Auch nach dem Hinzufügen von Konten: beim nächsten Start werden alle beobachtet
         if (model.settings.notifications && model.settings.push) PushService.apply(this, true)
@@ -121,10 +120,6 @@ class MainActivity : ComponentActivity() {
         if (model.settings.notifications) NewMailWorker.next(this)
     }
 
-    override fun onDestroy() {
-        if (isFinishing) NewMailWorker.appOpen = false
-        super.onDestroy()
-    }
 }
 
 @Composable

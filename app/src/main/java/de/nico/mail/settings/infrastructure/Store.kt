@@ -84,6 +84,10 @@ class Store(private val context: Context) {
         get() = prefs.getLong("lastCheck", 0)
         set(v) = prefs.edit().putLong("lastCheck", v).apply()
 
+    var lastCheckInfo: String
+        get() = prefs.getString("lastCheckInfo", "") ?: ""
+        set(v) = prefs.edit().putString("lastCheckInfo", v).apply()
+
     var lastCheckFailed: Int
         get() = prefs.getInt("lastCheckFailed", 0)
         set(v) = prefs.edit().putInt("lastCheckFailed", v).apply()

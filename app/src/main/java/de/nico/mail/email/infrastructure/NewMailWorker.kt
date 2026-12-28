@@ -45,10 +45,6 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
         private const val CHAINED = "chained"
         private val lock = Any()
 
-        /** Solange die App offen ist (auch im Hintergrund), wird öfter geprüft. */
-        @Volatile
-        var appOpen = false
-
         /** Einmal nachsehen und melden; auch von der Dauerverbindung aus. */
         fun run(context: Context) = synchronized(lock) { check(context.applicationContext) }
 
@@ -87,12 +83,15 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
                 store.notifiedUntil = maxOf(now, fresh.maxOfOrNull { it.date } ?: 0)
                 return
             }
+            // Damit man in den Einstellungen sieht, warum nichts gemeldet wurde
+            store.lastCheckInfo = if (fresh.isEmpty()) "nichts Neues" else "${fresh.size} neu, nichts davon gemeldet (Werbung oder verdächtig)"
             if (fresh.isEmpty()) return
             store.notifiedUntil = fresh.maxOf { it.date }
             // Nur für relevante Mails, nicht für Werbung
             val relevant = fresh.filter { it.relevant }
                 .filter { !settings.spamCheck || Spam.check(it, it.fromAddress.lowercase() in settings.trusted, listed = Blocklist::contains).risk == Risk.NONE }.sortedByDescending { it.date }
             if (relevant.isEmpty()) return
+            store.lastCheckInfo = "${relevant.size} gemeldet"
             val first = relevant.first()
             val title = if (relevant.size == 1) first.from else "${relevant.size} neue Mails"
             val text = if (relevant.size == 1) first.subject else relevant.joinToString { it.from }
@@ -107,7 +106,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
          */
         fun next(context: Context, policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE) {
             val request = OneTimeWorkRequestBuilder<NewMailWorker>()
-                .setInitialDelay(if (appOpen) 5L else 10L, TimeUnit.MINUTES)
+                .setInitialDelay(5, TimeUnit.MINUTES)
                 .setInputData(Data.Builder().putBoolean(CHAINED, true).build())
                 .setConstraints(online()).build()
             WorkManager.getInstance(context).enqueueUniqueWork(CHAIN, policy, request)

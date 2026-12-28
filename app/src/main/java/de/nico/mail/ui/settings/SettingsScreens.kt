@@ -124,6 +124,7 @@ private fun NotificationStatus() {
         val failed = store.lastCheckFailed
         if (at == 0L) "Noch nie"
         else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(at)) +
+            (if (store.lastCheckInfo.isNotEmpty()) " · ${store.lastCheckInfo}" else "") +
             if (failed > 0) " · $failed Konto(en) nicht erreichbar" else ""
     }
     Divider()
@@ -241,7 +242,7 @@ fun SettingsScreen(model: AppModel) {
             Entry(Icons.Outlined.ViewDay, "Ordner-Ticker", "„Neu“ gilt ${days(s.days)}", { open(SettingsPage.TICKER) })
         }
         Group("SONSTIGES") {
-            Toggle("Benachrichtigungen", "Neue relevante Mails: offen alle 5, sonst alle 10 Min.", s.notifications, Icons.Outlined.Notifications) {
+            Toggle("Benachrichtigungen", "Neue relevante Mails: etwa alle 5 Min.", s.notifications, Icons.Outlined.Notifications) {
                 model.saveSettings(s.copy(notifications = it))
             }
             if (s.notifications) {
