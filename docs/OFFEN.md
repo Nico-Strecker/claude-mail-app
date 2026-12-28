@@ -216,4 +216,5 @@ Umbau (Plan freigegeben)
 - [x] F14 Spam und andere Ordner laden in Stücken
 - [x] F15 Reiter "Offline": mindestens 50/100/250 relevante Mails behalten, mit MB-Angabe
 - [x] F16 Debug-Fenster neu gegliedert; Kopfzeilen ganz unten, weiterleiten/teilen/kopieren
+- [x] F17 GPL-Liste ersetzt: nur noch MIT- und Unlicense-Listen
 - [ ] F12 Liste zum Prüfen aller bisherigen Wünsche im neuen (umgebauten) Stand, dann abarbeiten

@@ -8,22 +8,24 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * Phishing-Domains von github.com/phishdestroy/destroylist (MIT) und Bedrohungs-Domains von
- * github.com/hagezi/dns-blocklists (TIF mini, GPL-3.0). Die Listen werden geladen und lokal abgeglichen; Absender verlassen das Gerät nie. Gespeichert werden nur sortierte Prüfsummen.
+ * Phishing-Domains von github.com/phishdestroy/destroylist (MIT) sowie Betrugs- und Schadsoftware-Domains von
+ * github.com/ShadowWhisperer/BlockLists (Unlicense). Alle drei dürfen frei genutzt werden. Die Listen werden
+ * geladen und lokal abgeglichen; Absender verlassen das Gerät nie. Gespeichert werden nur sortierte Prüfsummen.
  */
 object Blocklist {
     private val lists = listOf(
         "https://raw.githubusercontent.com/phishdestroy/destroylist/main/list.txt",
-        "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt",
+        "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/Lists/Scam",
+        "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/Lists/Malware",
     )
     private const val MAX_BYTES = 30_000_000L
 
     @Volatile private var hashes = LongArray(0)
 
-    private fun file(context: Context) = File(context.filesDir, "blocklist2.bin")
+    private fun file(context: Context) = File(context.filesDir, "blocklist3.bin")
 
-    /** Stand mit nur einer Liste; gilt, bis die neue geladen ist. */
-    private fun old(context: Context) = File(context.filesDir, "blocklist.bin")
+    /** Stand aus früheren Listen; gilt, bis die neuen geladen sind. */
+    private fun old(context: Context) = File(context.filesDir, "blocklist2.bin")
 
     fun hash(domain: String): Long = domain.fold(-3750763034362895579L) { h, c -> (h xor c.code.toLong()) * 1099511628211L }
 
@@ -52,6 +54,7 @@ object Blocklist {
         }
         temp.renameTo(target)
         old(context).delete()
+        File(context.filesDir, "blocklist.bin").delete()
         hashes = result
         return true
     }
