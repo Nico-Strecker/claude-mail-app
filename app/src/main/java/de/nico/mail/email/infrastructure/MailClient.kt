@@ -40,6 +40,7 @@ import de.nico.mail.email.domain.Mailbox
 import de.nico.mail.email.domain.OutFile
 import de.nico.mail.email.domain.Outgoing
 import de.nico.mail.email.domain.SearchQuery
+import de.nico.mail.email.domain.SearchStage
 import de.nico.mail.email.domain.Unsubscribe
 import de.nico.mail.security.domain.Spam
 
@@ -298,9 +299,16 @@ object MailClient {
         }
     }
 
-    private fun term(q: SearchQuery): SearchTerm? {
+    private fun term(q: SearchQuery, stage: SearchStage?): SearchTerm? {
         val terms = mutableListOf<SearchTerm>()
-        if (q.text.isNotBlank()) q.text.trim().let { terms += OrTerm(arrayOf(FromStringTerm(it), SubjectTerm(it), BodyTerm(it))) }
+        if (q.text.isNotBlank()) q.text.trim().let {
+            terms += when (stage) {
+                SearchStage.SUBJECT -> SubjectTerm(it)
+                SearchStage.SENDER -> FromStringTerm(it)
+                SearchStage.BODY -> BodyTerm(it)
+                null -> OrTerm(arrayOf(FromStringTerm(it), SubjectTerm(it), BodyTerm(it)))
+            }
+        }
         if (q.from.isNotBlank()) terms += FromStringTerm(q.from.trim())
         if (q.subject.isNotBlank()) terms += SubjectTerm(q.subject.trim())
         if (q.body.isNotBlank()) terms += BodyTerm(q.body.trim())
@@ -311,8 +319,8 @@ object MailClient {
     }
 
     /** Sucht ordnerweise auf dem Server und meldet je Ordner die Treffer (UIDs, neueste zuerst). */
-    fun searchIds(a: Account, q: SearchQuery, found: (Mailbox, List<Long>) -> Unit) {
-        val term = term(q)
+    fun searchIds(a: Account, q: SearchQuery, stage: SearchStage? = null, found: (Mailbox, List<Long>) -> Unit) {
+        val term = term(q, stage)
         for (box in searched) {
             reading(a, box) { folder ->
                 val hits = if (term != null) folder.search(term) else {

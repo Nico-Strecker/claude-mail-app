@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.lerp
+import de.nico.mail.email.domain.SearchStage
 import de.nico.mail.ui.tint
 import androidx.compose.material3.ButtonDefaults
 import de.nico.mail.ui.Black
@@ -153,16 +154,41 @@ fun rememberContactPhotos(model: AppModel): (Boolean) -> Unit {
 
 /** Dünner Balken mit wanderndem Licht; überall derselbe statt eines Kreises. */
 @Composable
-fun LoadingBar(modifier: Modifier = Modifier, color: Color = lerp(Green, White, 0.3f), base: Color = GreenDark) {
+fun LoadingBar(modifier: Modifier = Modifier, color: Color = lerp(Green, White, 0.3f), base: Color = GreenDark) =
+    LoadingLine(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp).height(3.dp).clip(CircleShape), color, base)
+
+@Composable
+private fun LoadingLine(modifier: Modifier, color: Color, base: Color) {
     val x by rememberInfiniteTransition(label = "laden").animateFloat(
         -0.4f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing)), label = "licht",
     )
-    Canvas(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp).height(3.dp).clip(CircleShape)) {
+    Canvas(modifier) {
         drawRect(base)
         drawRect(
             Brush.horizontalGradient(listOf(Color.Transparent, color, Color.Transparent), x * size.width, (x + 0.4f) * size.width),
             topLeft = Offset(x * size.width, 0f), size = Size(size.width * 0.4f, size.height),
         )
+    }
+}
+
+/**
+ * Ladebalken der Stufensuche: fertige Stufen leuchten grün, in der laufenden wandert helles Licht,
+ * die übrigen sind noch dunkel.
+ */
+@Composable
+fun StageBar(done: Int) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(4.dp)) {
+        SearchStage.entries.forEachIndexed { i, stage ->
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                val line = Modifier.fillMaxWidth().padding(vertical = 2.dp).height(3.dp).clip(CircleShape)
+                if (i == done) {
+                    LoadingLine(line, lerp(Green, White, 0.6f), GreenDark)
+                } else {
+                    Box(line.background(if (i < done) Green else White.copy(alpha = 0.12f)))
+                }
+                Text(stage.label, color = if (i <= done) Green else White.copy(alpha = 0.4f), fontSize = 11.sp)
+            }
+        }
     }
 }
 
