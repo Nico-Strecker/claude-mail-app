@@ -90,6 +90,36 @@ object MailClient {
         }
     }
 
+    /**
+     * Hält eine eigene Verbindung zum Posteingang offen und meldet, sobald der Server etwas Neues schickt (IMAP IDLE).
+     * Kehrt nur mit einer Ausnahme zurück, etwa wenn die Verbindung abreißt oder [open] sie schließt.
+     */
+    fun watch(a: Account, open: (AutoCloseable) -> Unit, changed: () -> Unit) {
+        // Server beenden IDLE nach rund 29 Minuten; danach gilt die Verbindung als tot und wird neu aufgebaut
+        val props = imapProps().apply { put("mail.imaps.timeout", (28 * 60_000).toString()) }
+        val store = Session.getInstance(props).getStore("imaps") as IMAPStore
+        open(AutoCloseable { store.close() })
+        store.use {
+            it.connect(a.imapHost, a.imapPort, a.email, a.password)
+            val inbox = it.getFolder("INBOX") as IMAPFolder
+            inbox.open(ImapBox.READ_ONLY)
+            var arrived = true
+            inbox.addMessageCountListener(object : javax.mail.event.MessageCountAdapter() {
+                override fun messagesAdded(e: javax.mail.event.MessageCountEvent) {
+                    arrived = true
+                }
+            })
+            while (true) {
+                // Beim ersten Mal auch ohne Meldung prüfen: in der Lücke davor kann etwas gekommen sein
+                if (arrived) {
+                    arrived = false
+                    changed()
+                }
+                inbox.idle(true)
+            }
+        }
+    }
+
     fun disconnect() {
         pool.values.forEach { c -> runCatching { c.store?.close() } }
         pool.clear()

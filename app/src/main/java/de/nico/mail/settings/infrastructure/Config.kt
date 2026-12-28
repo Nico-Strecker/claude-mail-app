@@ -52,7 +52,7 @@ object Config {
     fun json(s: Settings): JSONObject = JSONObject()
         .put("days", s.days).put("swipeRight", s.swipeRight.name).put("swipeLeft", s.swipeLeft.name)
         .put("darkMails", s.darkMails).put("footer", s.footer)
-        .put("currentFirst", s.currentFirst).put("logos", s.logos).put("spamCheck", s.spamCheck).put("notifications", s.notifications)
+        .put("currentFirst", s.currentFirst).put("logos", s.logos).put("spamCheck", s.spamCheck).put("notifications", s.notifications).put("push", s.push)
         .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
         .put("suspects", JSONArray(s.suspects.toList())).put("inMenu", JSONArray(s.inMenu.toList()))
         .put("accountLooks", JSONObject(s.accountLooks)).put("offlineDays", s.offlineDays).put("replaceSearch", s.replaceSearch).put("selectionOrder", JSONArray(s.selectionOrder))
@@ -91,6 +91,7 @@ object Config {
             footer = o.optString("footer"),
             currentFirst = o.optBoolean("currentFirst", true), logos = o.optBoolean("logos", true),
             notifications = o.optBoolean("notifications", true),
+            push = o.optBoolean("push", false),
             defaultFrom = o.optString("defaultFrom"), blocked = List(blocked.length()) { blocked.getString(it) }.toSet(),
             trusted = List(trusted.length()) { trusted.getString(it) }.toSet(),
             darkMails = o.optBoolean("darkMails", true), spamCheck = o.optBoolean("spamCheck", true),

@@ -40,6 +40,7 @@ import de.nico.mail.email.domain.Unsubscribe
 import de.nico.mail.email.domain.SortMode
 import de.nico.mail.email.infrastructure.MailClient
 import de.nico.mail.email.infrastructure.NewMailWorker
+import de.nico.mail.email.infrastructure.PushService
 import de.nico.mail.email.infrastructure.saveToDownloads
 import de.nico.mail.folder.domain.Folder
 import de.nico.mail.folder.domain.Rule
@@ -836,6 +837,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun saveSettings(s: Settings) {
         val notificationsChanged = s.notifications != settings.notifications
+        val pushChanged = notificationsChanged || s.push != settings.push
         val checkChanged = s.spamCheck != settings.spamCheck
         settings = s
         if (checkChanged) updateBlocklist()
@@ -844,6 +846,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (offlineChanged) keepOffline()
         store.configChanged = System.currentTimeMillis()
         if (notificationsChanged) NewMailWorker.schedule(getApplication(), s.notifications)
+        if (pushChanged) PushService.apply(getApplication(), s.notifications && s.push)
     }
 
     fun saveFolders(list: List<Folder>) {

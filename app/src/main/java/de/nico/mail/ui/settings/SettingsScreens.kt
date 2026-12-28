@@ -244,7 +244,12 @@ fun SettingsScreen(model: AppModel) {
             Toggle("Benachrichtigungen", "Neue relevante Mails: offen alle 5, sonst alle 10 Min.", s.notifications, Icons.Outlined.Notifications) {
                 model.saveSettings(s.copy(notifications = it))
             }
-            if (s.notifications) NotificationStatus()
+            if (s.notifications) {
+                Toggle("Sofort benachrichtigen", "Hält eine Verbindung offen: etwas mehr Akku und eine stille Dauer-Mitteilung", s.push) {
+                    model.saveSettings(s.copy(push = it))
+                }
+                NotificationStatus()
+            }
             Divider()
             Choice("Offline lesen (Texte, ohne Anhänge)", listOf(0, 3, 7, 14, 30), s.offlineDays, { if (it == 0) "Aus" else "$it Tage" }) {
                 model.saveSettings(s.copy(offlineDays = it))

@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import de.nico.mail.email.domain.Mailbox
 import de.nico.mail.email.infrastructure.NewMailWorker
+import de.nico.mail.email.infrastructure.PushService
 import de.nico.mail.ui.AppModel
 import de.nico.mail.ui.Black
 import de.nico.mail.ui.Green
@@ -104,6 +105,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         NewMailWorker.appOpen = true
         NewMailWorker.schedule(this, model.settings.notifications)
+        // Auch nach dem Hinzufügen von Konten: beim nächsten Start werden alle beobachtet
+        if (model.settings.notifications && model.settings.push) PushService.apply(this, true)
         setContent {
             val accent = model.settings.accent
             androidx.compose.runtime.SideEffect { de.nico.mail.ui.Accent = androidx.compose.ui.graphics.Color(accent) }
