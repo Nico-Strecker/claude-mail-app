@@ -83,9 +83,9 @@ Gestaltung
 - [x] G3 Gesetzte Bedingungen antippen und ändern (z. B. Adresse auf "@xyz.de" kürzen)
 
 Umbau (Plan freigegeben)
-- [ ] U1 Versionen anheben
-- [ ] U2 Tests für das heutige Verhalten
-- [ ] U3 core anlegen
+- [x] U1 Versionen anheben
+- [x] U2 Tests für das heutige Verhalten
+- [x] U3 core anlegen
 - [ ] U4 Domänen einzeln: accounts, settings, folders, calendar, compose, thread, search, insights, inbox
 - [ ] U5 Emulator-Lauf, ADRs aktualisieren
 
@@ -155,7 +155,7 @@ Umbau (Plan freigegeben)
 
 ## Später
 - [ ] Mails in einer Datenbank mit Suchindex, seitenweise geladen (auch wenn mehr kommt als in den RAM passt)
-- [ ] Suche in Stufen (Betreff, Absender, Inhalt) mit zweifarbigem Ladebalken
+- [x] Suche in Stufen (Betreff, Absender, Inhalt) mit zweifarbigem Ladebalken
 - [x] Regeln: weitere Aktionen (Archiv, Papierkorb, Spam; Ordner sind die virtuellen Ordner)
 - [ ] Sync der Einstellungen über eine Datei in Google Drive ohne Cloud-Projekt
 

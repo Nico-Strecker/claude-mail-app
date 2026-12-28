@@ -22,3 +22,6 @@ data class SearchQuery(
             has(from, m.from, m.fromAddress) && has(subject, m.subject) && has(body, m.preview)
     }
 }
+
+/** Eine freie Suche läuft in Stufen: das Schnelle zuerst, der Mailtext zuletzt. */
+enum class SearchStage(val label: String) { SUBJECT("Betreff"), SENDER("Absender"), BODY("Inhalt") }

@@ -65,6 +65,8 @@ import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.SearchQuery
 import de.nico.mail.inbox.ui.SelectionBar
 import de.nico.mail.inbox.ui.SortMenu
+import de.nico.mail.core.designsystem.StageBar
+import de.nico.mail.core.model.SearchStage
 
 private enum class Range(val label: String, val days: Int) {
     YEAR("Dieses Jahr", 0), DAY("Letzter Tag", 1), WEEK("Letzte Woche", 7), MONTH("Letzter Monat", 31), LAST_YEAR("Letztes Jahr", 365);
@@ -187,7 +189,9 @@ fun SearchScreen(model: AppModel, start: String = "") {
                 }
             }
         }
-        if (model.searching) LoadingBar()
+        if (model.searching) {
+            if (query.text.isNotBlank() && model.searchStage < SearchStage.entries.size) StageBar(model.searchStage) else LoadingBar()
+        }
         val sort = model.sort
         val all = remember(model.results, sort) { sort.apply(model.results) }
         // Kommen während der Suche Treffer dazu, darf die gerade gelesene Stelle nicht hinten herausfallen
