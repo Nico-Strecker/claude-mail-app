@@ -14,10 +14,9 @@ In PowerShell (Java nötig), außerhalb des Repos:
 Dann unter GitHub > Settings > Secrets and variables > Actions anlegen:
 `SIGNING_KEYSTORE` (Zwischenablage) und `SIGNING_PASSWORD` (dein Keystore-Passwort). Die Datei sicher aufheben.
 
-## Google-Sync (optional)
-Google-Cloud-Projekt anlegen, **Drive API** aktivieren, OAuth-Client vom Typ *Android* mit Paketname `de.nico.mail`
-und dem SHA-1 deines Schlüssels (`keytool -list -v -keystore mail.keystore`), dich als Testnutzer eintragen.
-Genutzt wird nur `drive.appdata`.
+## Sync (optional)
+In den Einstellungen eine Sync-Datei anlegen und dabei Google Drive wählen; auf dem zweiten Gerät dieselbe Datei
+übernehmen. Kein Cloud-Projekt nötig. Die Datei enthält Ordner, Regeln und Einstellungen, nie Passwörter.
 
 ## Aufbau
 - `domain/` Datenmodell und Regeln (ohne Android, getestet)

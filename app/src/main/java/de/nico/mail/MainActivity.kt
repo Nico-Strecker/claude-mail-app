@@ -94,7 +94,6 @@ import de.nico.mail.ui.settings.SettingsScreen
 import de.nico.mail.ui.settings.SetupScreen
 import de.nico.mail.ui.settings.TrustedScreen
 import de.nico.mail.ui.settings.WelcomeScreen
-import de.nico.mail.ui.settings.rememberSync
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
@@ -125,7 +124,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App(model: AppModel) {
     val context = LocalContext.current
-    val sync = rememberSync(model)
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(model.accounts.isNotEmpty()) {
         if (model.accounts.isNotEmpty() && model.settings.notifications && Build.VERSION.SDK_INT >= 33) {
@@ -134,7 +132,7 @@ fun App(model: AppModel) {
     }
     // Beim Start und nach Änderungen still synchronisieren
     LaunchedEffect(model.folders, model.settings) {
-        if (model.syncEnabled) sync(true)
+        if (model.syncEnabled) model.sync(quiet = true)
     }
     LaunchedEffect(model.settings.contactPhotos) { contactPhotos = model.settings.contactPhotos }
     LaunchedEffect(model.notice) {

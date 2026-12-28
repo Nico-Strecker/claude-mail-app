@@ -1,6 +1,7 @@
 package de.nico.mail
 
 
+import de.nico.mail.settings.infrastructure.FileSync
 import de.nico.mail.folder.domain.RuleAction
 import de.nico.mail.settings.domain.SelectionAction
 import de.nico.mail.shared.Storage
@@ -430,5 +431,17 @@ class LogicTest {
         assertTrue(Rules.pinned(listOf(rule), m))
         assertFalse(Rules.pinned(listOf(rule), mail("a@b.de", "Hallo")))
         assertTrue(Rules.hits(listOf(rule), listOf(m), emptySet()).isEmpty())
+    }
+
+    @Test fun syncFileNeverOverwritesForeignContent() {
+        val file = """{"changed":5,"folders":[],"settings":{}}"""
+        assertEquals(FileSync.Step.WRITE, FileSync.decide("", 1, false).first)
+        assertEquals(FileSync.Step.APPLY, FileSync.decide(file, 1, false).first)
+        assertEquals(FileSync.Step.NOTHING, FileSync.decide(file, 5, false).first)
+        assertEquals(FileSync.Step.WRITE, FileSync.decide(file, 9, false).first)
+        assertEquals(FileSync.Step.APPLY, FileSync.decide(file, 9, true).first)
+        assertTrue(runCatching { FileSync.decide("Einkaufsliste", 9, false) }.isFailure)
+        assertTrue(runCatching { FileSync.decide("{}", 9, false) }.isFailure)
+        assertTrue(runCatching { FileSync.decide("", 9, true) }.isFailure)
     }
 }
