@@ -27,6 +27,8 @@ import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
 import android.content.ClipData
+import de.nico.mail.email.domain.Detect
+import androidx.compose.material.icons.outlined.ContentCopy
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
@@ -205,6 +207,11 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             else -> "<div style='white-space:pre-wrap;font-family:sans-serif;color:#222;background:#fff'>" + Html.of(plain, emptyMap()).replace("<br>", "\n") + "</div>"
         }
     }
+    // Einmalcode der Mail zum Kopieren, nur wenn nichts an ihr verdächtig ist
+    val code = remember(mail.key, plain, spam, verdict.risk) {
+        if (spam || verdict.risk != Risk.NONE) null
+        else Detect.code(mail.subject, (if (MailClient.onlyHtml(plain)) MailClient.stripHtml(body?.html.orEmpty()) else plain.ifBlank { mail.preview }).take(2000))
+    }
     fun openUrl(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
@@ -345,6 +352,18 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     }
                     // "Bilder laden" als unterster Knopf, am nächsten an der Mail
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { beside.sortedBy { it.first == "images" }.forEach { SideButton(it.second) } }
+                }
+                if (code != null) Row(
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth().panel(14)
+                        .clickable {
+                            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Code", code))
+                            model.notice = "Code kopiert"
+                        }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Code", color = Grey, fontSize = 13.sp)
+                    Text(code, Modifier.weight(1f).padding(start = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Icon(Icons.Outlined.ContentCopy, "Code kopieren", Modifier.size(20.dp), tint = Green)
                 }
                 VerdictBanner(
                     verdict,
