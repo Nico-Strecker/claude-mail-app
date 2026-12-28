@@ -117,9 +117,9 @@ fun CalendarScreen(model: AppModel) {
     var from by rememberSaveable { mutableStateOf(NOT_PICKED) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var page by remember { mutableStateOf(YearMonth.now()) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
     val zone = ZoneId.systemDefault()
     val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
     val owner = LocalLifecycleOwner.current
     // Nach Rückkehr aus der Kalender-App neu laden, offen jede Minute
