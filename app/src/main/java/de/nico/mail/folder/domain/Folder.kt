@@ -1,5 +1,6 @@
 package de.nico.mail.folder.domain
 
+import de.nico.mail.email.domain.Mailbox
 import de.nico.mail.App
 import de.nico.mail.email.domain.Mail
 
@@ -33,7 +34,13 @@ data class Folder(
 }
 
 /** Markiert passende neue Mails als gelesen. [since] = 0 gilt auch für vorhandene. */
-data class Rule(val name: String, val groups: List<List<Condition>>, val since: Long = 0) {
+/** Was eine Regel mit passenden Mails tut; [move] ist das Ziel auf dem Server. */
+enum class RuleAction(val label: String, val move: Mailbox? = null) {
+    READ("Als gelesen markieren"), ARCHIVE("Archivieren", Mailbox.ARCHIVE),
+    TRASH("In den Papierkorb", Mailbox.TRASH), SPAM("Als Spam ablegen", Mailbox.SPAM)
+}
+
+data class Rule(val name: String, val groups: List<List<Condition>>, val since: Long = 0, val action: RuleAction = RuleAction.READ) {
     // "Älter als" meint immer auch vorhandene Mails
     fun matches(m: Mail) = groups.any { g ->
         g.isNotEmpty() && (m.date >= since || g.any { it.field == Field.AGE }) && g.all { it.matches(m) }

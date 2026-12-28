@@ -1,6 +1,7 @@
 package de.nico.mail
 
 
+import de.nico.mail.folder.domain.RuleAction
 import de.nico.mail.settings.domain.SelectionAction
 import de.nico.mail.shared.Storage
 import org.junit.Assert.assertEquals
@@ -409,5 +410,17 @@ class LogicTest {
         assertFalse(Spam.lookalike("Messung in \u03BCm"))
         assertEquals(3, Spam.redirect("<a href=\"https://www.google.xy/share.google?q=abc\">x</a>", "a@beispiel.de"))
         assertEquals(0, Spam.redirect("<a href=\"https://share.google/abc\">x</a>", "a@beispiel.de"))
+    }
+
+    @Test fun rulesCanMove() {
+        val all = listOf(listOf(Condition(Field.SUBJECT, "angebot")))
+        val read = Rule("a", all)
+        val trash = Rule("b", all, action = RuleAction.TRASH)
+        val m = mail("a@b.de", "Angebot")
+        assertNull(Rules.target(listOf(read), m))
+        assertEquals(de.nico.mail.email.domain.Mailbox.TRASH, Rules.target(listOf(read, trash), m))
+        assertNull(Rules.target(listOf(trash), mail("a@b.de", "Hallo")))
+        val back = Config.settings(Config.json(Settings(rules = listOf(trash))))
+        assertEquals(RuleAction.TRASH, back.rules.single().action)
     }
 }

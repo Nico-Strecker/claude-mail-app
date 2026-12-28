@@ -1,5 +1,6 @@
 package de.nico.mail.settings.infrastructure
 
+import de.nico.mail.folder.domain.RuleAction
 import org.json.JSONArray
 import org.json.JSONObject
 import de.nico.mail.folder.domain.Condition
@@ -59,7 +60,7 @@ object Config {
         .put("unsubscribed", JSONObject(s.unsubscribed)).put("accent", s.accent).put("offInfos", JSONArray(s.offInfos.toList())).put("marquee", s.marquee).put("dot", s.unreadDot).put("hiddenInfos", JSONArray(s.hiddenInfos.toList().takeLast(100))).put("contactPhotos", s.contactPhotos)
         .put("rules", JSONArray().also { a ->
             s.rules.forEach { r ->
-                a.put(JSONObject().put("name", r.name).put("since", r.since).put("groups", JSONArray(r.groups.map { conditions(it) })))
+                a.put(JSONObject().put("name", r.name).put("since", r.since).put("action", r.action.name).put("groups", JSONArray(r.groups.map { conditions(it) })))
             }
         })
 
@@ -83,7 +84,8 @@ object Config {
             rules = List(rules.length()) { i ->
                 val r = rules.getJSONObject(i)
                 val groups = r.getJSONArray("groups")
-                Rule(r.getString("name"), List(groups.length()) { conditions(groups.getJSONArray(it)) }, r.optLong("since"))
+                Rule(r.getString("name"), List(groups.length()) { conditions(groups.getJSONArray(it)) }, r.optLong("since"),
+                    RuleAction.entries.firstOrNull { it.name == r.optString("action") } ?: RuleAction.READ)
             },
             days = o.optInt("days", d.days),
             swipeRight = SwipeAction.valueOf(o.optString("swipeRight", d.swipeRight.name)),

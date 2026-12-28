@@ -68,8 +68,13 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
                     val hits = Rules.hits(settings.rules, unread, done)
                     val marked = hits.groupBy { it.account }.flatMap { (email, list) ->
                         val account = store.accounts().firstOrNull { it.email == email } ?: return@flatMap emptyList<Mail>()
-                        runCatching { MailClient.setRead(account, Mailbox.INBOX, list.map { it.uid }, true, background = true); list }
-                            .getOrDefault(emptyList())
+                        runCatching {
+                            MailClient.setRead(account, Mailbox.INBOX, list.map { it.uid }, true, background = true)
+                            list.groupBy { Rules.target(settings.rules, it) }.forEach { (to, moving) ->
+                                if (to != null) MailClient.move(account, Mailbox.INBOX, moving.map { it.uid }, to)
+                            }
+                            list
+                        }.getOrDefault(emptyList())
                     }
                     if (marked.isNotEmpty()) store.ruleDone = done + marked.map { it.key }
                     unread - marked.toSet()

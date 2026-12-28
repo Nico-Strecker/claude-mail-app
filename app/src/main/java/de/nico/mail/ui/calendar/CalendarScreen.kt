@@ -294,7 +294,7 @@ fun CalendarScreen(model: AppModel) {
         ) {
             Box(Modifier.background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Black))) { BottomBar(model, true) }
         }
-        if (allowed) FloatingActionButton(
+        if (allowed && !(choosing && cramped)) FloatingActionButton(
             { runCatching { Calendars.add(context, "") }.onFailure { model.fail("Keine Kalender-App gefunden") } },
             Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = fabBottom),
             containerColor = Green, contentColor = Black,

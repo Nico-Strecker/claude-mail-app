@@ -1,5 +1,11 @@
 package de.nico.mail.ui.settings
 
+import de.nico.mail.ui.White
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.outlined.Report
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Archive
+import de.nico.mail.folder.domain.RuleAction
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.ui.text.input.KeyboardType
@@ -231,7 +237,7 @@ fun RulesScreen(model: AppModel) {
     Column(Modifier.fillMaxSize()) {
         Header("Regeln", { model.back() })
         Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 14.dp)) {
-            Text("Neue Mails, die passen, werden sofort als gelesen markiert.", color = Grey, fontSize = 13.sp)
+            Text("Was mit neuen Mails passiert, die passen, legst du je Regel fest.", color = Grey, fontSize = 13.sp)
             model.settings.rules.forEach { rule ->
                 Column(
                     Modifier.fillMaxWidth().padding(vertical = 6.dp).panel(20).clickable { model.go(Screen.RuleEdit(rule.name)) }.padding(14.dp),
@@ -241,6 +247,7 @@ fun RulesScreen(model: AppModel) {
                         rule.groups.joinToString("  ODER  ") { g -> g.joinToString(" UND ", transform = ::describe) },
                         color = Grey, fontSize = 13.sp,
                     )
+                    Text("→ ${rule.action.label}", color = Green, fontSize = 13.sp)
                 }
             }
             SaveButton("+ Neue Regel", true) { model.go(Screen.RuleEdit(null)) }
@@ -255,6 +262,7 @@ fun RuleEditScreen(model: AppModel, original: String?) {
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var groups by remember { mutableStateOf(existing?.groups ?: listOf(emptyList())) }
     var old by remember { mutableStateOf(existing != null && existing.since == 0L) }
+    var action by remember { mutableStateOf(existing?.action ?: RuleAction.READ) }
     val duplicate = rules.any { it.name.equals(name.trim(), true) && it.name != original }
     val filled = groups.filter { it.isNotEmpty() }
     val senders = rememberSenders(model)
@@ -280,15 +288,33 @@ fun RuleEditScreen(model: AppModel, original: String?) {
             if (groups.last().isNotEmpty()) TextButton({ groups = groups + listOf(emptyList()) }) { Text("+ ODER-Gruppe") }
             Text("DANN", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp, top = 6.dp))
             Card {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.DoneAll, null, tint = Green)
-                    Text("Als gelesen markieren", Modifier.padding(start = 12.dp), fontWeight = FontWeight.Bold)
+                RuleAction.entries.forEach { option ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(CircleShape).background(if (option == action) GreenDark else Color.Transparent)
+                            .clickable { action = option }.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            when (option) {
+                                RuleAction.READ -> Icons.Outlined.DoneAll
+                                RuleAction.ARCHIVE -> Icons.Outlined.Archive
+                                RuleAction.TRASH -> Icons.Outlined.Delete
+                                RuleAction.SPAM -> Icons.Outlined.Report
+                            },
+                            null, tint = if (option == action) Green else Grey,
+                        )
+                        Text(option.label, Modifier.padding(start = 12.dp), fontWeight = FontWeight.Bold, color = if (option == action) Green else White)
+                    }
                 }
             }
             Switched("Auch vorhandene ungelesene", "Sonst nur Mails, die ab jetzt ankommen", old) { old = it }
+            if (old && action.move != null) Text(
+                "Achtung: verschiebt beim Speichern auch alle vorhandenen ungelesenen Mails, die passen.",
+                color = Red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp),
+            )
             SaveButton("Regel speichern", name.isNotBlank() && !duplicate && filled.isNotEmpty()) {
                 val since = if (old) 0L else existing?.since?.takeIf { it > 0 } ?: System.currentTimeMillis()
-                model.saveRules(rules.filterNot { it.name == original } + Rule(name.trim(), filled, since))
+                model.saveRules(rules.filterNot { it.name == original } + Rule(name.trim(), filled, since, action))
                 model.back()
             }
             if (existing != null) TextButton({

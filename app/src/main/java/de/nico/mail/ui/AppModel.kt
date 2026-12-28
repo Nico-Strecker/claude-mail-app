@@ -378,12 +378,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         store.ruleDone = done + keys
         keys.forEach { readState[it] = true }
         update(keys) { it.copy(unread = false) }
+        // Verschobene Mails verschwinden gleich aus der Liste; vorher gelesen, damit Zurückholen sie nicht erneut trifft
+        val away = hits.mapNotNull { m -> Rules.target(settings.rules, m)?.let { m.key to it } }.toMap()
+        if (away.isNotEmpty()) {
+            gone += away.keys
+            mails = mails.filterNot { it.key in away }
+            notice = if (away.size == 1) "Eine Mail durch Regeln verschoben" else "${away.size} Mails durch Regeln verschoben"
+        }
         io(spinner = false) {
             try {
                 grouped(hits).forEach { (k, v) -> net { MailClient.setRead(acc(k.first), k.second, v.map { it.uid }, true, background = true) } }
+                hits.filter { it.key in away }.groupBy { Triple(it.account, it.box, away.getValue(it.key)) }.forEach { (k, v) ->
+                    net { MailClient.move(acc(k.first), k.second, v.map { it.uid }, k.third) }
+                }
             } catch (e: Exception) {
                 // Beim nächsten Laden erneut versuchen
                 store.ruleDone = store.ruleDone - keys
+                gone -= away.keys
                 throw e
             } finally {
                 keys.forEach { readState.remove(it) }
