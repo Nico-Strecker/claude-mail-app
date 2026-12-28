@@ -1,5 +1,6 @@
 package de.nico.mail.ui.inbox
 
+import androidx.compose.ui.platform.LocalConfiguration
 import de.nico.mail.ui.HeaderTop
 import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.slideOutVertically
@@ -334,7 +335,9 @@ fun InboxScreen(model: AppModel) {
     var listTop by remember { mutableFloatStateOf(0f) }
     // Relevant/Sonstige ist nur ganz oben groß; der Wechsel läuft immer in Ruhe, egal wie schnell gewischt wird
     var small by remember { mutableStateOf(false) }
-    val shrink = animateFloatAsState(if (small) 1f else 0f, tween(280, easing = FastOutSlowInEasing), label = "shrink")
+    // Im geteilten Bildschirm zählt jede Zeile
+    val cramped = LocalConfiguration.current.screenHeightDp < 560
+    val shrink = animateFloatAsState(if (small || cramped) 1f else 0f, tween(280, easing = FastOutSlowInEasing), label = "shrink")
     // Der Umschalter unten geht beim Runterlesen weg und kommt beim Zurückwischen wieder
     var down by remember { mutableStateOf(false) }
     val hideBar = down && small

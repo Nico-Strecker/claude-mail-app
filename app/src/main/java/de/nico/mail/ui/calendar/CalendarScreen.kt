@@ -63,6 +63,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.rotate
 import java.time.YearMonth
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import android.Manifest
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -165,12 +166,23 @@ fun CalendarScreen(model: AppModel) {
         if (at >= 0) strip.animateScrollToItem((at - 3).coerceAtLeast(0))
     }
     var hidden by remember { mutableStateOf(false) }
+    // Wird die Tagesleiste selbst gewischt, zeigt der Kopf den Monat, der gerade zu sehen ist
+    var stripDriven by remember { mutableStateOf(false) }
+    val dragged by strip.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) stripDriven = true }
+    val middle by remember {
+        derivedStateOf { strip.layoutInfo.visibleItemsInfo.let { it.getOrNull(it.size / 2)?.index ?: 0 } }
+    }
+    val shownDay = if (stripDriven) anchor.plusDays(middle.toLong()) else selected
     val scroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (available.y > 4f) hidden = false
                 // Wer selbst blättert, bestimmt wieder den Tag
-                if (source == NestedScrollSource.UserInput) picked = null
+                if (source == NestedScrollSource.UserInput) {
+                    picked = null
+                    stripDriven = false
+                }
                 return Offset.Zero
             }
 
@@ -184,8 +196,11 @@ fun CalendarScreen(model: AppModel) {
     val fabBottom by animateDpAsState(if (hidden) 20.dp else 80.dp, label = "fab")
 
     fun jump(day: LocalDate) {
-        if (day.toEpochDay() != from) events = null
-        from = if (day == today) NOT_PICKED else day.toEpochDay()
+        val next = if (day == today) NOT_PICKED else day.toEpochDay()
+        // Nur leeren, wenn wirklich neu geladen wird; sonst bliebe die Liste eine Minute lang leer
+        if (next != from) events = null
+        from = next
+        stripDriven = false
         picked = day
         choosing = false
         scope.launch { list.scrollToItem(0) }
@@ -201,7 +216,7 @@ fun CalendarScreen(model: AppModel) {
         val cramped = maxHeight < 620.dp
         Column(Modifier.fillMaxSize()) {
             Header("Kalender", { model.home() }) {
-                if (selected != today) Text(
+                if (shownDay != today) Text(
                     "Heute", Modifier.clip(CircleShape).clickable { jump(today) }.padding(horizontal = 12.dp, vertical = 8.dp),
                     color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 )
@@ -209,14 +224,14 @@ fun CalendarScreen(model: AppModel) {
                 Row(
                     Modifier.padding(end = 10.dp).clip(CircleShape).background(GreenDark).border(1.dp, Green.copy(alpha = 0.45f), CircleShape)
                         .clickable(onClickLabel = "Datum wählen") {
-                            if (!choosing) page = YearMonth.from(selected)
+                            if (!choosing) page = YearMonth.from(shownDay)
                             choosing = !choosing
                         }
                         .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        selected.format(DateTimeFormatter.ofPattern("LLL yyyy", Locale.GERMANY)),
+                        shownDay.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY)),
                         color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     )
                     val turned by animateFloatAsState(if (choosing) 180f else 0f, label = "auf")
@@ -243,6 +258,7 @@ fun CalendarScreen(model: AppModel) {
                         val day = anchor.plusDays(offset.toLong())
                         DayChip(day, day == selected, day == today, days[day].orEmpty()) {
                             picked = day
+                            stripDriven = false
                             // Ohne Termine an dem Tag zum nächsten, der welche hat
                             val to = starts.entries.firstOrNull { it.key >= day }?.value
                             if (to != null) scope.launch { list.animateScrollToItem(to) }
