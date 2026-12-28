@@ -56,8 +56,8 @@ class MailClientTest {
     }
 
     @Test fun searchRunsInStages() {
-        MailClient.send(account, Outgoing("me@test.de", "", "", "Angebot Zaun", "Viele Grüße"))
-        MailClient.send(account, Outgoing("me@test.de", "", "", "Termin", "Der Zaun kommt Montag"))
+        MailClient.send(account, Outgoing("me@test.de", "", "", "Angebot Zaun", "Viele Grüße", emptyList()))
+        MailClient.send(account, Outgoing("me@test.de", "", "", "Termin", "Der Zaun kommt Montag", emptyList()))
         fun hits(stage: SearchStage): List<String> {
             val ids = mutableMapOf<Mailbox, List<Long>>()
             MailClient.searchIds(account, SearchQuery(text = "Zaun"), stage) { box, list -> ids[box] = list }
