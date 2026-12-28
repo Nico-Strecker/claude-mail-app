@@ -1,5 +1,8 @@
 package de.nico.mail.ui.mail
 
+import de.nico.mail.email.domain.EventTime
+import java.time.ZoneId
+import java.time.Instant
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
@@ -204,7 +207,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             body == null -> null
             body.html != null && !spam -> body.html
             // Reiner Text (und alles aus Spam) ohne Links und Bilder
-            else -> "<div style='white-space:pre-wrap;font-family:sans-serif;color:#222;background:#fff'>" + Html.of(plain, emptyMap()).replace("<br>", "\n") + "</div>"
+            else -> "<div style='white-space:pre-wrap;font-family:sans-serif;color:#222;background:#fff'>" + Html.of(plain, emptyMap(), links = !spam).replace("<br>", "\n") + "</div>"
         }
     }
     // Einmalcode der Mail zum Kopieren, nur wenn nichts an ihr verdächtig ist
@@ -353,18 +356,6 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     // "Bilder laden" als unterster Knopf, am nächsten an der Mail
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { beside.sortedBy { it.first == "images" }.forEach { SideButton(it.second) } }
                 }
-                if (code != null) Row(
-                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth().panel(14)
-                        .clickable {
-                            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Code", code))
-                            model.notice = "Code kopiert"
-                        }.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Code", color = Grey, fontSize = 13.sp)
-                    Text(code, Modifier.weight(1f).padding(start = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Icon(Icons.Outlined.ContentCopy, "Code kopieren", Modifier.size(20.dp), tint = Green)
-                }
                 VerdictBanner(
                     verdict,
                     trust = {
@@ -380,7 +371,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     "Spam: Links sind deaktiviert und Bilder werden nicht geladen.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
                 )
-                if (body != null && !spam) AttachmentBar(model, mail, body, plain) { confirmUnsubscribe = true }
+                if (body != null && !spam) AttachmentBar(model, mail, body, plain, code) { confirmUnsubscribe = true }
             }
         }
 
@@ -523,7 +514,7 @@ private fun RouteButtons(addresses: List<String>, route: (String) -> Unit) {
  */
 @OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String, unsubscribe: () -> Unit) {
+private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String, code: String?, unsubscribe: () -> Unit) {
     val context = LocalContext.current
     val event = remember(body) {
         body.attachments.any { "calendar" in it.type || it.name.endsWith(".ics", true) } || Events.looksLikeEvent(mail.subject, plain)
@@ -543,7 +534,10 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
         },
         dismissButton = { TextButton({ leaving = false }) { Text("Abbrechen") } },
     )
-    if (files.isEmpty() && !canLeave && !event && addresses.isEmpty()) return
+    val slot = remember(plain) {
+        EventTime.find("${mail.subject}\n$plain", Instant.ofEpochMilli(mail.date).atZone(ZoneId.systemDefault()).toLocalDate())
+    }
+    if (files.isEmpty() && !canLeave && !event && addresses.isEmpty() && code == null) return
     val scroll = rememberScrollState()
     val more by remember { derivedStateOf { scroll.value < scroll.maxValue } }
     var open by remember(mail.key) { mutableStateOf(false) }
@@ -580,7 +574,7 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
     }
     val many = files.size > 1
     // Schmaler als der Bildschirm, damit man sieht, dass dahinter noch etwas kommt
-    val others = addresses.isNotEmpty() || canLeave || event
+    val others = addresses.isNotEmpty() || canLeave || event || code != null
     val widest = (LocalConfiguration.current.screenWidthDp - 32 - if (others) 48 else 0).dp
     val unfolded = many && open
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).animateContentSize()) {
@@ -634,11 +628,18 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
                 }
                 if (many && !open) ActionButton(Icons.Outlined.FolderCopy, "${files.size} Anhänge") { open = true }
                 if (files.size == 1) Row(framed, verticalAlignment = Alignment.CenterVertically) { File(files[0]) }
+                if (code != null) ActionButton(Icons.Outlined.ContentCopy, "Code $code") {
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Code", code))
+                    model.notice = "Code kopiert"
+                }
                 if (addresses.isNotEmpty()) RouteButtons(addresses) { address ->
                     runCatching { showRoute(context, address) }.onFailure { model.fail("Keine Karten-App gefunden") }
                 }
                 if (canLeave) ActionButton(Icons.Outlined.UnsubscribeIcon, "Abmelden") { if (link != null) leaving = true else unsubscribe() }
-                if (event) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") { Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}") }
+                if (event) ActionButton(Icons.Outlined.CalendarMonth, "Kalender") {
+                    val span = slot?.millis(ZoneId.systemDefault())
+                    Calendars.add(context, mail.subject, "Aus Mail von ${mail.from}", span?.first, span?.second, slot?.allDay == true)
+                }
             }
             if (more) Box(
                 Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd,

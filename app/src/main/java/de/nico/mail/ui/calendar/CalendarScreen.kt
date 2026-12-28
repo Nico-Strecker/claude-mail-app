@@ -113,6 +113,9 @@ import de.nico.mail.ui.components.Header
 import de.nico.mail.ui.components.panel
 import de.nico.mail.ui.inbox.BottomBar
 
+/** So viele Tage lädt und zeigt der Kalender ab dem gewählten Tag. */
+private const val SPAN = 400
+
 private const val NOT_PICKED = Long.MIN_VALUE
 
 @Composable
@@ -134,9 +137,9 @@ fun CalendarScreen(model: AppModel) {
             while (true) {
                 events = withContext(Dispatchers.IO) {
                     runCatching {
-                        if (from == NOT_PICKED || from == today.toEpochDay()) Calendars.upcoming(context)
+                        if (from == NOT_PICKED || from == today.toEpochDay()) Calendars.upcoming(context, SPAN, 1500)
                         else LocalDate.ofEpochDay(from).atStartOfDay(zone).toInstant().toEpochMilli()
-                            .let { Calendars.range(context, it, it + 60 * 86_400_000L) }
+                            .let { Calendars.range(context, it, it + SPAN * 86_400_000L, 1500) }
                     }.getOrDefault(emptyList())
                 }
                 now = System.currentTimeMillis()
@@ -276,7 +279,7 @@ fun CalendarScreen(model: AppModel) {
                     contentPadding = PaddingValues(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(60) { offset ->
+                    items(SPAN) { offset ->
                         val day = anchor.plusDays(offset.toLong())
                         DayChip(day, day == selected, day == today, days[day].orEmpty()) {
                             picked = day
@@ -302,7 +305,7 @@ fun CalendarScreen(model: AppModel) {
                             EventCard(model, e, if (next == e.id to e.begin) Agenda.soon(e.begin, e.end, now) else null)
                         }
                     }
-                    if (events?.isEmpty() == true) item { Text("Keine Termine in den 60 Tagen danach.", Modifier.padding(12.dp), color = Grey) }
+                    if (events?.isEmpty() == true) item { Text("Keine Termine im Jahr danach.", Modifier.padding(12.dp), color = Grey) }
                 }
             }
         }

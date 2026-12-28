@@ -1,6 +1,9 @@
 package de.nico.mail
 
 
+import java.time.LocalTime
+import java.time.LocalDate
+import de.nico.mail.email.domain.EventTime
 import de.nico.mail.email.infrastructure.MailClient
 import de.nico.mail.email.domain.IndexedMail
 import de.nico.mail.email.domain.MailIndex
@@ -469,5 +472,32 @@ class LogicTest {
         assertEquals(emptySet<String>(), find("lena rechnung"))
         assertEquals(emptySet<String>(), index.search(SearchQuery(subject = "montag")))
         assertNull(index.search(SearchQuery(unread = true)))
+    }
+
+    @Test fun codeAfterLongSentence() {
+        assertEquals("069173", Detect.code("Confirmation code to log in to your Example Account", "Hi, here is the one-time code to confirm your email address and log in to your Example Account:\n\n069173\n\nValid for 10 minutes."))
+    }
+
+    @Test fun eventTimes() {
+        val day = LocalDate.of(2026, 11, 18)
+        fun find(text: String) = EventTime.find(text, day)
+        val parcel = find("Ihre Sendung kommt heute. Sie wird Ihnen heute zwischen 12:05 - 13:35 Uhr zugestellt.")!!
+        assertEquals(day, parcel.date)
+        assertEquals(LocalTime.of(12, 5), parcel.from)
+        assertEquals(LocalTime.of(13, 35), parcel.to)
+        val meeting = find("Bestellt am 01.11.2026. Dein Termin ist am 3. Dezember um 14:30 Uhr.")!!
+        assertEquals(LocalDate.of(2026, 12, 3), meeting.date)
+        assertEquals(LocalTime.of(14, 30), meeting.from)
+        assertEquals(LocalDate.of(2027, 1, 5), find("Treffen am 05.01. von 10 bis 12 Uhr")!!.date)
+        assertEquals(day.plusDays(1), find("Wir sehen uns morgen")!!.date)
+        assertTrue(find("Konzert am 24.11.2026")!!.allDay)
+        assertNull(find("Hallo, alles gut?"))
+    }
+
+    @Test fun plainTextLinks() {
+        val html = Html.of("Siehe https://example.org/a?b=1&c=2. <b>", emptyMap(), links = true)
+        assertTrue("href=\"https://example.org/a?b=1&amp;c=2\"" in html)
+        assertTrue("</a>. &lt;b&gt;" in html)
+        assertFalse("<a " in Html.of("https://example.org", emptyMap()))
     }
 }
