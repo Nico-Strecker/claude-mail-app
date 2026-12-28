@@ -9,6 +9,7 @@ import de.nico.mail.core.network.MailClient
 import de.nico.mail.core.domain.IndexedMail
 import de.nico.mail.core.domain.MailIndex
 import de.nico.mail.core.domain.AutoRead
+import de.nico.mail.core.domain.Headers
 import java.time.LocalTime
 import java.time.LocalDate
 import de.nico.mail.core.domain.EventTime
@@ -512,5 +513,12 @@ class LogicTest {
         val quiet = Rule("still", listOf(listOf(Condition(Field.FROM, "shop"))), since = 5 * day, action = RuleAction.SILENT)
         assertTrue(Rules.muted(listOf(quiet), ad))
         assertTrue(Rules.hits(listOf(quiet), listOf(ad), emptySet()).isEmpty())
+    }
+
+    @Test fun headerFields() {
+        val raw = "Authentication-Results: mx.example; spf=pass\n dkim=fail; dmarc=pass\nSubject: Hallo\nAuthentication-Results: faked; dkim=pass"
+        val fields = Headers.parse(raw)
+        assertEquals("Hallo", fields.first { it.first == "Subject" }.second)
+        assertEquals(listOf("SPF" to "pass", "DKIM" to "fail", "DMARC" to "pass"), Headers.checks(fields))
     }
 }

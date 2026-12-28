@@ -43,6 +43,8 @@ data class Settings(
     val offInfos: Set<String> = emptySet(),
     /** So viele Tage zurück liegen Mailtexte verschlüsselt auf dem Handy; 0 = aus. */
     val offlineDays: Int = 7,
+    /** So viele neueste relevante Mails bleiben immer offline, egal wie alt. */
+    val offlineMin: Int = 0,
     /** Darstellung je Konto, wenn ein eigenes Bild gewählt ist (Adresse -> AccountLook). */
     val accountLooks: Map<String, String> = emptyMap(),
     val spamCheck: Boolean = true,

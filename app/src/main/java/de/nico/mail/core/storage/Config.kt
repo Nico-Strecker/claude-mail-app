@@ -57,7 +57,7 @@ object Config {
         .put("autoRead", JSONObject(s.autoRead)).put("autoReadExcept", JSONArray(s.autoReadExcept.toList()))
         .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
         .put("suspects", JSONArray(s.suspects.toList())).put("inMenu", JSONArray(s.inMenu.toList()))
-        .put("accountLooks", JSONObject(s.accountLooks)).put("offlineDays", s.offlineDays).put("replaceSearch", s.replaceSearch).put("selectionOrder", JSONArray(s.selectionOrder))
+        .put("accountLooks", JSONObject(s.accountLooks)).put("offlineDays", s.offlineDays).put("offlineMin", s.offlineMin).put("replaceSearch", s.replaceSearch).put("selectionOrder", JSONArray(s.selectionOrder))
         .put("unsubscribed", JSONObject(s.unsubscribed)).put("accent", s.accent).put("offInfos", JSONArray(s.offInfos.toList())).put("marquee", s.marquee).put("dot", s.unreadDot).put("hiddenInfos", JSONArray(s.hiddenInfos.toList().takeLast(100))).put("contactPhotos", s.contactPhotos)
         .put("rules", JSONArray().also { a ->
             s.rules.forEach { r ->
@@ -76,6 +76,7 @@ object Config {
             marquee = o.optBoolean("marquee", true), unreadDot = o.optBoolean("dot", true),
             accountLooks = o.optJSONObject("accountLooks")?.let { j -> j.keys().asSequence().associateWith { j.getString(it) } } ?: emptyMap(),
             offlineDays = o.optInt("offlineDays", 7),
+            offlineMin = o.optInt("offlineMin", 0),
             accent = o.optLong("accent", 0xFF94B872L),
             offInfos = o.optJSONArray("offInfos")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(),
             replaceSearch = o.optBoolean("replaceSearch", true),
