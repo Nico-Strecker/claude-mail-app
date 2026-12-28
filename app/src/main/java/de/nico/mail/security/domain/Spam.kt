@@ -33,6 +33,17 @@ object Spam {
     private val bingRedirect = Regex("(?i)href\\s*=\\s*[\"']https?://(www\\.)?bing\\.com/ck/a\\?")
     private val googleRedirect = Regex("(?i)href\\s*=\\s*[\"']https?://(www\\.)?google\\.[a-z.]{2,6}/(url\\?|amp/s/)")
 
+    private val letters = Regex("\\p{L}{4,}")
+
+    /** Ein Wort aus lateinischen und kyrillischen oder griechischen Buchstaben sieht nur aus wie das echte. */
+    fun lookalike(s: String): Boolean = letters.findAll(s).any { found ->
+        val scripts = found.value.map { Character.UnicodeScript.of(it.code) }.toSet()
+        Character.UnicodeScript.LATIN in scripts &&
+            (Character.UnicodeScript.CYRILLIC in scripts || Character.UnicodeScript.GREEK in scripts)
+    }
+
+    private val googleShare = Regex("(?i)href\\s*=\\s*[\"']https?://(www\\.)?google\\.[a-z.]{2,6}/share\\.google\\?")
+
     /** Punkte für Links, deren wahres Ziel hinter einer Suchmaschine versteckt ist; 0 = keiner. */
     fun redirect(html: String, sender: String): Int {
         val head = html.take(300_000)
@@ -40,6 +51,7 @@ object Spam {
         fun from(name: String) = domain.split('.').dropLast(1).lastOrNull() == name
         return when {
             !from("bing") && !from("microsoft") && bingRedirect.containsMatchIn(head) -> 3
+            !from("google") && googleShare.containsMatchIn(head) -> 3
             !from("google") && googleRedirect.containsMatchIn(head) -> 2
             else -> 0
         }
@@ -69,6 +81,7 @@ object Spam {
     fun signals(m: Mail, html: String? = null, text: String? = null): List<Step> {
         val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
         return listOf(
+            Step("Name oder Betreff tarnen sich mit fremden Buchstaben (z. B. kyrillisch statt lateinisch)", lookalike(m.from) || lookalike(m.subject), 4),
             Step("Dein Anbieter hält die Mail für Spam", m.serverSpam, 3),
             Step("Der Server durfte nicht für diese Domain senden (SPF)", m.spfFail, 2),
             Step("Ungewöhnliche Domain-Endung .${labels.last()}", labels.last() in cheapEndings, 2),

@@ -2,6 +2,10 @@ package de.nico.mail.ui.inbox
 
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -119,18 +123,32 @@ fun TickerStrip(model: AppModel, counts: List<Count>, events: List<Event>, open:
         events.map { Slide(whenToday(it), it.title, null, it.id) } + Ticker.ticks(counts).map { Slide(it.folder, it.text, it.folder, null) }
     }
     var index by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(open, ticks) {
-        while (!open && ticks.size > 1) {
-            delay(3800)
-            index++
+    val tick = if (ticks.isEmpty()) null else ticks[index % ticks.size]
+    // Jeder Eintrag hat seinen eigenen Stand, damit der alte beim Hinausgleiten nicht zurückspringt
+    val scroll = remember(tick) { ScrollState(0) }
+    val speed = with(LocalDensity.current) { 40.dp.toPx() }
+    // Zu lange Texte laufen einmal ganz durch, erst danach kommt der nächste Eintrag
+    LaunchedEffect(open, scroll, ticks.size) {
+        if (open || tick == null) return@LaunchedEffect
+        while (true) {
+            scroll.scrollTo(0)
+            delay(1500)
+            val far = scroll.maxValue.takeIf { it != Int.MAX_VALUE } ?: 0
+            if (far > 0) {
+                scroll.animateScrollTo(far, tween((far / speed * 1000).toInt(), easing = LinearEasing))
+                delay(1500)
+            } else delay(2300)
+            if (ticks.size > 1) {
+                index++
+                break
+            }
         }
     }
-    val tick = if (ticks.isEmpty()) null else ticks[index % ticks.size]
     LaunchedEffect(tick) { current(tick?.folder, tick?.event) }
     val rotation by animateFloatAsState(if (open) 90f else 0f, label = "chevron")
     Row(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(44.dp).panel(12), verticalAlignment = Alignment.CenterVertically) {
         AnimatedContent(
-            targetState = if (open) null to true else tick to false,
+            targetState = if (open) Triple(null, true, scroll) else Triple(tick, false, scroll),
             modifier = Modifier.weight(1f).fillMaxHeight().clickable {
                 val folder = tick?.folder
                 val event = tick?.event
@@ -145,13 +163,15 @@ fun TickerStrip(model: AppModel, counts: List<Count>, events: List<Event>, open:
                 (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
             },
             label = "tick",
-        ) { (shown, expanded) ->
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        ) { (shown, expanded, position) ->
+            Row(Modifier.fillMaxSize().padding(start = 16.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 when {
                     expanded -> Text("${counts.sumOf { it.new }} neu · ${counts.sumOf { it.unread }} ungelesen", color = Grey)
                     shown != null -> {
                         Text(shown.label + "  ", fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text(shown.text, color = Green, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box(Modifier.weight(1f, fill = false).horizontalScroll(position, enabled = false)) {
+                            Text(shown.text, color = Green, maxLines = 1, softWrap = false)
+                        }
                     }
                     else -> Text("Nichts Neues", color = Grey)
                 }

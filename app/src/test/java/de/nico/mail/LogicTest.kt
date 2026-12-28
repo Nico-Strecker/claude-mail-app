@@ -387,4 +387,14 @@ class LogicTest {
         assertEquals("A &unbekannt; B", de.nico.mail.shared.decodeEntities("A &unbekannt; B"))
         assertTrue(de.nico.mail.shared.friendly("[abcdef]").startsWith("Der Mail-Server"))
     }
+
+    @Test fun lookalikeNamesAndShareRedirects() {
+        assertTrue(Spam.lookalike("B\u0435ispiel Bank"))
+        assertTrue(Spam.lookalike("\u0392eispiel"))
+        assertFalse(Spam.lookalike("Beispiel Bank Müller"))
+        assertFalse(Spam.lookalike("Пример Банк GmbH"))
+        assertFalse(Spam.lookalike("Messung in \u03BCm"))
+        assertEquals(3, Spam.redirect("<a href=\"https://www.google.xy/share.google?q=abc\">x</a>", "a@beispiel.de"))
+        assertEquals(0, Spam.redirect("<a href=\"https://share.google/abc\">x</a>", "a@beispiel.de"))
+    }
 }
