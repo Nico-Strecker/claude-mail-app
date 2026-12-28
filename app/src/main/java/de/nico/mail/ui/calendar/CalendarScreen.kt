@@ -142,9 +142,15 @@ fun CalendarScreen(model: AppModel) {
     val scroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -4f) hidden = true else if (available.y > 4f) hidden = false
+                if (available.y > 4f) hidden = false
                 // Wer selbst blättert, bestimmt wieder den Tag
                 if (source == NestedScrollSource.UserInput) picked = null
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // Nur ausblenden, wenn die Liste wirklich rollt; kurze Listen behalten den Umschalter
+                if (consumed.y < -4f) hidden = true
                 return Offset.Zero
             }
         }

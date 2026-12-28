@@ -94,6 +94,10 @@ for minutes, length, title, place in [
 adb("shell", "am", "start", "-W", "-n", "de.nico.mail/.DemoActivity")
 time.sleep(20)
 shot("posteingang")
+# Der Ticker läuft durch Termine und Ordner
+for n in (1, 2, 3):
+    time.sleep(3)
+    shot(f"ticker{n}")
 # Gescrollt: unter Relevant/Sonstige darf keine harte Kante entstehen
 adb("shell", "input", "swipe", "540", "1500", "540", "1150", "600")
 time.sleep(2)
