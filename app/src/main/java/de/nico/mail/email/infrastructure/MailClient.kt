@@ -393,6 +393,20 @@ object MailClient {
 
     private fun fileName(p: Part) = p.fileName?.let { runCatching { MimeUtility.decodeText(it) }.getOrDefault(it) }
 
+    /** Sucht eine gemerkte Mail wieder (ihre Nummer ändert sich beim Verschieben) und liefert sie im Original. */
+    fun original(a: Account, address: String, date: Long, subject: String): ByteArray? {
+        for (box in listOf(Mailbox.SPAM, Mailbox.INBOX, Mailbox.ARCHIVE, Mailbox.TRASH)) {
+            val found = reading(a, box) { folder ->
+                folder.search(FromStringTerm(address)).takeLast(50).firstOrNull { m ->
+                    val mail = toMail(a, box, folder, m, "")
+                    mail.date == date && mail.subject == subject
+                }?.let { m -> if (m.size > 5_000_000) null else ByteArrayOutputStream().also { m.writeTo(it) }.toByteArray() }
+            }
+            if (found != null) return found
+        }
+        return null
+    }
+
     /** Die Mail im Originalformat (.eml, RFC 822) samt Anhängen. */
     fun raw(a: Account, box: Mailbox, uid: Long): ByteArray = withBox(a, box) { _, folder ->
         val m = folder.getMessageByUID(uid) ?: error("Mail nicht mehr vorhanden")

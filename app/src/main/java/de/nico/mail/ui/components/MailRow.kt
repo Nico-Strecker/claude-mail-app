@@ -377,6 +377,8 @@ fun MailList(
     onSeen: ((String) -> Unit)? = null,
     /** Meldet, ob die Liste von ganz oben weggerollt ist. */
     collapsed: ((Boolean) -> Unit)? = null,
+    /** Kleine Zeile unter einer Karte, etwa warum die Suche sie gefunden hat. */
+    note: ((Mail) -> Pair<String, Color>?)? = null,
 ) {
     val state = rememberLazyListState()
     if (onSeen != null) {
@@ -520,7 +522,12 @@ fun MailList(
             // Nur die Mails weichen der Laufleiste aus; Ticker und Hinweise behalten die volle Breite
             item(key = mail.key, contentType = "mail") {
                 Box(Modifier.padding(end = if (indexed) 34.dp else 0.dp)) {
-                    MailRow(model, mail, swipeable, scrolling = { state.isScrollInProgress })
+                    Column {
+                        MailRow(model, mail, swipeable, scrolling = { state.isScrollInProgress })
+                        note?.invoke(mail)?.let { (text, color) ->
+                            Text(text, Modifier.padding(start = 26.dp, end = 16.dp, top = 1.dp, bottom = 6.dp), color = color, fontSize = 11.sp, lineHeight = 15.sp)
+                        }
+                    }
                 }
             }
         }

@@ -536,6 +536,7 @@ fun BoxScreen(model: AppModel, box: Mailbox) {
     Column(Modifier.fillMaxSize()) {
         if (model.selected.isNotEmpty()) SelectionBar(model, model.boxMails)
         else Header(box.label, { model.back() })
+        if (box == Mailbox.SPAM && model.selected.isEmpty()) SpamExport(model)
         PullBar(model.busy, { model.loadBox(box) }) {
             val sort = model.sort
             val mails = model.boxMails
@@ -545,6 +546,27 @@ fun BoxScreen(model: AppModel, box: Mailbox) {
             )
         }
     }
+}
+
+/** Von Hand Eingestuftes gesammelt speichern, um die Filter daran zu verbessern. */
+@Composable
+private fun SpamExport(model: AppModel) {
+    var ask by remember { mutableStateOf(false) }
+    val count = model.spamMarks.size
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (count == 0) "Was du ab jetzt als Spam markierst, kannst du hier exportieren." else "Von dir markiert: $count",
+            Modifier.weight(1f), color = Grey, fontSize = 13.sp,
+        )
+        if (count > 0) TextButton({ ask = true }, enabled = !model.busy) { Text("Exportieren") }
+    }
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        title = { Text("$count Mails exportieren?") },
+        text = { Text("Es entsteht spam-beispiele.zip in Downloads: die Originalmails und ein Bericht. Darin stehen deine Adresse und Mailinhalte. Gib die Datei nur gezielt weiter und lade sie nicht öffentlich hoch.") },
+        confirmButton = { TextButton({ ask = false; model.exportSpam() }) { Text("Exportieren") } },
+        dismissButton = { TextButton({ ask = false }) { Text("Abbrechen") } },
+    )
 }
 
 /** Erstes Feld in der Pille: so breit wie hoch, gezeichnet wie ein nicht gewählter Reiter, nur in der Akzentfarbe. */

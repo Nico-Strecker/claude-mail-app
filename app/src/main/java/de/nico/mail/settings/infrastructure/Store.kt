@@ -1,5 +1,6 @@
 package de.nico.mail.settings.infrastructure
 
+import de.nico.mail.email.domain.SpamMark
 import de.nico.mail.security.domain.Risk
 import de.nico.mail.security.domain.Verdict
 import de.nico.mail.email.domain.Body
@@ -128,6 +129,22 @@ class Store(private val context: Context) {
                 a.put(JSONObject().put("k", it.key).put("v", it.value.risk.name).put("r", JSONArray(it.value.reasons)))
             }
             prefs.edit().putString("warned", a.toString()).apply()
+        }
+
+    var spamMarks: List<SpamMark>
+        get() = runCatching {
+            val a = JSONArray(Vault.decrypt(prefs.getString("spamMarks", null) ?: return emptyList()))
+            List(a.length()) { a.getJSONObject(it) }.map { o ->
+                val seen = o.getJSONArray("seen")
+                SpamMark(o.getString("a"), o.getString("f"), o.getString("s"), o.getLong("d"), o.getString("k"), List(seen.length()) { seen.getString(it) })
+            }
+        }.getOrDefault(emptyList())
+        set(list) {
+            val a = JSONArray()
+            list.takeLast(100).forEach {
+                a.put(JSONObject().put("a", it.account).put("f", it.address).put("s", it.subject).put("d", it.date).put("k", it.kind).put("seen", JSONArray(it.seen)))
+            }
+            prefs.edit().putString("spamMarks", Vault.encrypt(a.toString())).apply()
         }
 
     /** Verschiebungen, die der Server noch nicht bestätigt hat (nur Konto, Ordner und Nummer). */

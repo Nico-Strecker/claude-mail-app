@@ -1,5 +1,8 @@
 package de.nico.mail.ui.search
 
+import de.nico.mail.ui.Yellow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -192,22 +195,51 @@ fun SearchScreen(model: AppModel, start: String = "") {
         val all = remember(model.results, sort) { sort.apply(model.results) }
         // Kommen während der Suche Treffer dazu, darf die gerade gelesene Stelle nicht hinten herausfallen
         val seen = remember(query, sort) { arrayOfNulls<String>(1) }
-        val list = remember(all, model.shown) {
-            val at = seen[0]?.let { key -> all.indexOfFirst { it.key == key } } ?: -1
-            all.take(maxOf(model.shown, at + 200))
+        var only by rememberSaveable { mutableStateOf(0) }
+        var debug by rememberSaveable { mutableStateOf(false) }
+        var choosing by remember { mutableStateOf(false) }
+        // Ähnliche Treffer lassen sich ausblenden oder allein ansehen
+        val similar = remember(all, model.searching) { all.filter(model::fuzzy).mapTo(HashSet()) { it.key } }
+        val kind = if (similar.isEmpty()) 0 else only
+        val matching = remember(all, similar, kind) { if (kind == 0) all else all.filter { (it.key in similar) == (kind == 2) } }
+        val list = remember(matching, model.shown) {
+            val at = seen[0]?.let { key -> matching.indexOfFirst { it.key == key } } ?: -1
+            matching.take(maxOf(model.shown, at + 200))
         }
         // "Alle" meint alle Treffer, nicht nur die gerade angezeigten
-        if (model.selected.isNotEmpty()) SelectionBar(model, all, model.hasMoreResults, model::searchMore)
+        if (model.selected.isNotEmpty()) SelectionBar(model, matching, model.hasMoreResults, model::searchMore)
         else Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${all.size} Mails", Modifier.weight(1f), color = Grey, fontSize = 13.sp)
+            Text("${matching.size} Mails", color = Grey, fontSize = 13.sp)
+            if (similar.isNotEmpty()) Box {
+                TextButton({ choosing = true }) {
+                    Text(listOf("≈ ${similar.size} ähnlich", "nur genaue", "nur ähnliche")[kind] + " ▾", color = Yellow, fontSize = 13.sp)
+                }
+                DropdownMenu(choosing, { choosing = false }) {
+                    listOf("Alle Treffer", "Nur genaue", "Nur ähnliche (${similar.size})").forEachIndexed { i, label ->
+                        DropdownMenuItem({ Text(label, color = if (i == kind) Green else White) }, { only = i; choosing = false })
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton({ debug = !debug }) {
+                Icon(Icons.Outlined.BugReport, "Warum gefunden?", Modifier.size(18.dp), tint = if (debug) Green else Grey)
+            }
             Box {
                 TextButton({ sorting = true }) { Text(model.sort.label + " ▾", fontSize = 13.sp) }
                 SortMenu(model, sorting) { sorting = false }
             }
         }
-        Box(Modifier.weight(1f).nestedScroll(collapse)) { MailList(model, list, swipeable = false, onEnd = model::searchMore, loading = model.searching, pin = "$query ${model.sort}", onSeen = { seen[0] = it }) }
-        if (all.size > list.size) TextButton({ model.shown += 1000 }, Modifier.fillMaxWidth()) {
-            Text("Mehr anzeigen (${all.size - list.size} weitere)")
+        Box(Modifier.weight(1f).nestedScroll(collapse)) { MailList(model, list, swipeable = false, onEnd = model::searchMore, loading = model.searching, pin = "$query ${model.sort} $kind", onSeen = { seen[0] = it },
+            note = { mail ->
+                when {
+                    debug -> model.why(mail) to (if (mail.key in similar) Yellow else Grey)
+                    mail.key in similar -> model.similar(mail) to Yellow
+                    else -> null
+                }
+            },
+        ) }
+        if (matching.size > list.size) TextButton({ model.shown += 1000 }, Modifier.fillMaxWidth()) {
+            Text("Mehr anzeigen (${matching.size - list.size} weitere)")
         }
     }
 }

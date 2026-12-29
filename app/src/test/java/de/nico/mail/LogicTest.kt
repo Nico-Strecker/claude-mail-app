@@ -618,5 +618,15 @@ class LogicTest {
         check(agent.complete("nein lies die Mail", "Was kostet der Vertrag") == "Was kostet der Vertrag (nein lies die Mail)")
         check(agent.complete("Kommt ein Paket?", "Was kostet der Vertrag") == "Kommt ein Paket?")
     }
+
+    @Test
+    fun searchExplainsItsHits() {
+        val index = de.nico.mail.email.domain.IndexedMail("k", setOf("boote"), setOf("gutschein"), setOf("doeners"), false)
+        val explain = { text: String -> de.nico.mail.email.domain.MailIndex.explain(de.nico.mail.email.domain.SearchQuery(text = text), index).single() }
+        check(explain("gutschein").let { !it.fuzzy && it.field == "Betreff" })
+        check(explain("döner").let { !it.fuzzy && it.found == "doeners" })
+        check(explain("gutschien").fuzzy)
+        check(explain("festnetz").found == null)
+    }
 }
 

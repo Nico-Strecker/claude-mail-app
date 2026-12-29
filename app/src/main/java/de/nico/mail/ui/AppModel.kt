@@ -1,5 +1,6 @@
 package de.nico.mail.ui
 
+import de.nico.mail.email.domain.SpamMark
 import de.nico.mail.ai.infrastructure.AnswerNotification
 import de.nico.mail.email.infrastructure.MailActionReceiver
 import de.nico.mail.email.infrastructure.MailAction
@@ -753,11 +754,38 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // Suche: Treffer laufen seitenweise in Sortierrichtung ein, damit unten angehängt wird statt dazwischen
 
     private val searcher = SearchService(
-        onPage = ::addResults,
+        onPage = { page -> fromServer += page.map(::identity); addResults(page) },
         nothingShown = { results.isEmpty() },
         visible = { it.key !in gone && it.fromAddress.lowercase() !in settings.blocked },
         problem = ::note,
     )
+    /** Was der Anbieter selbst gefunden hat; er durchsucht den ganzen Text und gilt als genau. */
+    private val fromServer = mutableSetOf<Triple<String, Long, String>>()
+    private fun identity(m: Mail) = Triple(m.account, m.date, m.subject)
+
+    private fun matches(mail: Mail): List<MailIndex.Match> {
+        val query = lastQuery?.first ?: return emptyList()
+        return indexed[mail.key]?.let { MailIndex.explain(query, it) }.orEmpty()
+    }
+
+    /** Nur wegen eines ähnlichen Worts gefunden? */
+    fun fuzzy(mail: Mail) = identity(mail) !in fromServer && matches(mail).any { it.fuzzy }
+
+    /** Kurze Begründung eines Treffers für die Debug-Ansicht. */
+    fun why(mail: Mail): String {
+        val source = if (identity(mail) in fromServer) "Anbieter" else "nur Handy"
+        val words = matches(mail).joinToString(" · ") {
+            when {
+                it.found == null -> "„${it.typed}“: nicht in Absender, Betreff, Vorschau"
+                it.fuzzy -> "„${it.typed}“ ≈ „${it.found}“ (${it.field})"
+                else -> "„${it.typed}“ in „${it.found}“ (${it.field})"
+            }
+        }
+        return "$source · ${words.ifEmpty { "nur Filter, kein Suchwort" }}"
+    }
+
+    fun similar(mail: Mail) = matches(mail).filter { it.fuzzy }.joinToString(" · ") { "≈ „${it.found}“ statt „${it.typed}“" }
+
     private var searchJob: Job? = null
     private var lastQuery: Pair<SearchQuery, Boolean>? = null
     var searching by mutableStateOf(false); private set
@@ -790,6 +818,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         lastQuery = key
         searchJob?.cancel()
         searcher.clear()
+        fromServer.clear()
         // Ohne Eingabe erscheint alles: erst das Geladene, dann Archiv und Gesendet vom Server
         // Schon Gefundenes behalten, soweit es noch passt
         val known = index?.search(query).orEmpty()
@@ -859,6 +888,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun move(list: List<Mail>, to: Mailbox) {
         val moving = list.filter { it.box != to }
         if (moving.isEmpty()) return
+        if (to == Mailbox.SPAM) noteSpam(moving.filter { m -> spamMarks.none { it.date == m.date && it.subject == m.subject } }, "Spam")
+        else if (to == Mailbox.INBOX) forgetSpam(moving.filter { it.box == Mailbox.SPAM })
         val keys = moving.map { it.key }.toSet()
         io(spinner = false) { net { moving.forEach(store::forgetBody) } }
         val before = Triple(mails, boxMails, results)
@@ -1140,8 +1171,58 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             trusted = if (on) settings.trusted - a else settings.trusted))
     }
 
+    var spamMarks by mutableStateOf(store.spamMarks); private set
+
+    /** Merkt sich von Hand Eingestuftes, damit man es gesammelt ansehen und die Filter verbessern kann. */
+    fun noteSpam(list: List<Mail>, kind: String) {
+        val new = list.map { m ->
+            val seen = verdict(m).reasons + signals(m).filter { it.hit }.map { it.title }
+            SpamMark(m.account, m.fromAddress, m.subject, m.date, kind, seen.distinct())
+        }
+        saveMarks(spamMarks.filterNot { old -> new.any { it.date == old.date && it.subject == old.subject } } + new)
+    }
+
+    fun forgetSpam(list: List<Mail>) = saveMarks(spamMarks.filterNot { old -> list.any { it.date == old.date && it.subject == old.subject } })
+
+    private fun saveMarks(list: List<SpamMark>) {
+        if (list == spamMarks) return
+        spamMarks = list
+        store.spamMarks = list
+    }
+
+    fun exportSpam() = io(quiet = false) {
+        val marks = spamMarks
+        var missing = 0
+        val zip = net {
+            val bytes = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(bytes).use { out ->
+                val report = StringBuilder()
+                marks.forEachIndexed { i, mark ->
+                    val raw = runCatching { MailClient.original(acc(mark.account), mark.address, mark.date, mark.subject) }.getOrNull()
+                    if (raw == null) missing++
+                    else {
+                        out.putNextEntry(java.util.zip.ZipEntry("${i + 1}.eml"))
+                        out.write(raw)
+                        out.closeEntry()
+                    }
+                    report.append("${i + 1}. ${mark.kind}\nVon: ${mark.address}\nBetreff: ${mark.subject}\n")
+                    report.append("Prüfung sah: ${mark.seen.joinToString("; ").ifEmpty { "nichts" }}\n")
+                    if (raw == null) report.append("(Original nicht mehr gefunden)\n")
+                    report.append('\n')
+                }
+                out.putNextEntry(java.util.zip.ZipEntry("bericht.txt"))
+                out.write(report.toString().toByteArray())
+                out.closeEntry()
+            }
+            bytes.toByteArray()
+        }
+        net { saveToDownloads(getApplication(), "spam-beispiele.zip", "application/zip", zip) }
+        notice = if (missing == 0) "spam-beispiele.zip liegt in Downloads" else "In Downloads gespeichert, $missing ohne Original"
+    }
+
     fun block(mail: Mail) {
         val a = mail.fromAddress.lowercase()
+        noteSpam(listOf(mail), "Blockiert")
         saveSettings(settings.copy(blocked = settings.blocked + a, trusted = settings.trusted - a))
         move(listOf(mail), Mailbox.SPAM)
     }

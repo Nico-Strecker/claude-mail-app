@@ -1,5 +1,6 @@
 package de.nico.mail.ui.mail
 
+import androidx.compose.foundation.text.KeyboardOptions
 import de.nico.mail.ui.Green
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
@@ -87,6 +88,17 @@ private fun Suggestions(model: AppModel, field: String, set: (String) -> Unit) {
             color = Green, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** Adressfeld: setzt ein Vorschlag den Text, steht der Cursor danach am Ende. */
+@Composable
+private fun AddressInput(label: String, value: String, onChange: (String) -> Unit) {
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
+    OutlinedTextField(
+        shown, { field = it; if (it.text != value) onChange(it.text) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+    )
 }
 
 @Composable
@@ -177,12 +189,12 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
                             }
                         }
                     }
-                    Input("An", to, type = KeyboardType.Email) { to = it }
+                    AddressInput("An", to) { to = it }
                     Suggestions(model, to) { to = it }
                     if (more) {
-                        Input("Cc", cc, type = KeyboardType.Email) { cc = it }
+                        AddressInput("Cc", cc) { cc = it }
                         Suggestions(model, cc) { cc = it }
-                        Input("Bcc", bcc, type = KeyboardType.Email) { bcc = it }
+                        AddressInput("Bcc", bcc) { bcc = it }
                         Suggestions(model, bcc) { bcc = it }
                     } else TextButton({ more = true }) { Text("Cc / Bcc") }
                     Input("Betreff", subject) { subject = it }

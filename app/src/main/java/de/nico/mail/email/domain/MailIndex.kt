@@ -67,7 +67,23 @@ class MailIndex(mails: List<IndexedMail>) {
         return collect { close(wanted, it, allowed) }
     }
 
+    /** Warum ein Wort eine Mail trifft. [found] ist null, wenn auf dem Gerät nichts davon zu sehen ist. */
+    data class Match(val typed: String, val found: String?, val field: String, val fuzzy: Boolean)
+
     companion object {
+        fun explain(q: SearchQuery, m: IndexedMail): List<Match> = listOf(q.text to -1, q.from to SENDER, q.subject to SUBJECT, q.body to BODY)
+            .flatMap { (input, only) ->
+                val places = listOf(Triple(SENDER, "Absender", m.sender), Triple(SUBJECT, "Betreff", m.subject), Triple(BODY, "Text", m.body))
+                    .filter { only < 0 || it.first == only }
+                words(input).map { wanted ->
+                    fun first(test: (String) -> Boolean) = places.firstNotNullOfOrNull { (_, name, set) -> set.firstOrNull(test)?.let { it to name } }
+                    first { wanted in it }?.let { Match(wanted, it.first, it.second, false) }
+                        ?: (if (wanted.length < 4 || wanted.any { it.isDigit() }) null else first { close(wanted, it, if (wanted.length >= 8) 2 else 1) })
+                            ?.let { Match(wanted, it.first, it.second, true) }
+                        ?: Match(wanted, null, "", false)
+                }
+            }
+
         private const val FIELDS = 3
         private const val SENDER = 0
         private const val SUBJECT = 1

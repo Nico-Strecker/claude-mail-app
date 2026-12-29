@@ -326,7 +326,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         leave { model.move(listOf(mail), Mailbox.INBOX) }
                     }) else {
                         val marked = address in model.settings.suspects
-                        item(Action(Icons.Outlined.GppMaybe, if (marked) "Markierung entfernen" else "Vermutlich Spam", Yellow) { model.suspect(address, !marked) })
+                        item(Action(Icons.Outlined.GppMaybe, if (marked) "Markierung entfernen" else "Vermutlich Spam", Yellow) { model.suspect(address, !marked); if (marked) model.forgetSpam(listOf(mail)) else model.noteSpam(listOf(mail), "Vermutlich Spam") })
                         item(Action(Icons.Outlined.GppBad, "Spam", Red) { leave { model.move(listOf(mail), Mailbox.SPAM) } })
                         item(Action(Icons.Outlined.Block, "Blockieren", Red) { leave { model.block(mail) } })
                     }
