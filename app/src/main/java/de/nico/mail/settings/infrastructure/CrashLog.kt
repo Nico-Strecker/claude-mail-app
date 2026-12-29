@@ -10,6 +10,12 @@ import java.io.File
 object CrashLog {
     private var installed = false
 
+    /**
+     * Für Bibliotheken, die Fehler in eigenen Hintergrund-Threads werfen, wo sie niemand abfangen kann:
+     * gibt der Prüfer true zurück, läuft die App weiter. Auf dem Haupt-Thread geht das nicht.
+     */
+    @Volatile var survive: ((Throwable) -> Boolean)? = null
+
     private fun file(context: Context) = File(context.filesDir, "absturz.txt")
 
     fun describe(error: Throwable): String = buildString {
@@ -28,6 +34,8 @@ object CrashLog {
         val target = file(context.applicationContext)
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            val main = thread === android.os.Looper.getMainLooper().thread
+            if (!main && runCatching { survive?.invoke(error) == true }.getOrDefault(false)) return@setDefaultUncaughtExceptionHandler
             runCatching { target.writeText(describe(error)) }
             before?.uncaughtException(thread, error)
         }

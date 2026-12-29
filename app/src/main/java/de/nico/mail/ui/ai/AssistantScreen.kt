@@ -103,7 +103,7 @@ fun AssistantScreen(model: AppModel) {
                     Tile("Ungelesen", digest.unread, White, Modifier.weight(1f))
                     Tile("Verdächtig", digest.suspicious, if (digest.suspicious > 0) Yellow else Grey, Modifier.weight(1f))
                 }
-                Summary(ai, days) { ai.summarize(Prompts.summary(digest.readable, label)) }
+                Summary(ai, days) { ai.summarize(Prompts.summaries(digest.readable, label)) }
                 if (digest.infos.isNotEmpty()) {
                     Title("AUF EINEN BLICK")
                     digest.infos.forEach { InfoCard(model, it) }
@@ -145,7 +145,7 @@ fun AssistantScreen(model: AppModel) {
                 )
             }
             if (ai.state == OnDeviceAi.State.READY) Ask(ai) { question ->
-                ai.question(question, Prompts.question(question, digest.readable.ifEmpty { model.mails }) { model.savedText(it) })
+                ai.question(question, Prompts.questions(question, digest.readable.ifEmpty { model.mails }) { model.savedText(it) })
             }
         }
     }

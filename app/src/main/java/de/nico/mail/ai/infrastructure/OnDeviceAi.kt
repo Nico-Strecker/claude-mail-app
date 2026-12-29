@@ -3,8 +3,14 @@ package de.nico.mail.ai.infrastructure
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import com.google.mlkit.genai.common.GenAiException
+import de.nico.mail.settings.infrastructure.CrashLog
 
 /** Das Sprachmodell, das Android selbst mitbringt (AICore, Gemini Nano). Rechnet auf dem Gerät. */
 object OnDeviceAi {
@@ -37,6 +43,35 @@ object OnDeviceAi {
         }
     }
 
-    /** Die Antwort kommt in Stücken. */
-    fun answer(prompt: String): Flow<String> = model.generateContentStream(prompt).map { it.candidates.firstOrNull()?.text.orEmpty() }
+    /** Wird von der gerade laufenden Anfrage gesetzt, damit ein verirrter Fehler bei ihr ankommt. */
+    @Volatile private var waiting: CompletableDeferred<String>? = null
+
+    init {
+        // Die Bibliothek wirft Ablehnungen teils in ihrem eigenen Thread; das darf die App nicht beenden
+        CrashLog.survive = { error ->
+            val ours = generateSequence(error) { it.cause }.take(5).any { it is GenAiException }
+            if (ours) waiting?.completeExceptionally(error)
+            ours
+        }
+    }
+
+    private val calls = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Die ganze Antwort auf einmal; Fehler kommen als Ausnahme beim Aufrufer an. */
+    suspend fun answer(prompt: String): String {
+        val result = CompletableDeferred<String>()
+        waiting = result
+        val call = calls.launch {
+            try {
+                result.complete(model.generateContent(prompt).candidates.firstOrNull()?.text.orEmpty())
+            } catch (e: Throwable) {
+                result.completeExceptionally(e)
+            }
+        }
+        return try {
+            withTimeout(60_000) { result.await() }
+        } finally {
+            call.cancel()
+        }
+    }
 }

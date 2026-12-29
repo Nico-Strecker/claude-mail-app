@@ -53,28 +53,42 @@ class Assistant(private val scope: CoroutineScope) {
         }
     }
 
-    fun summarize(prompt: String) {
+    /** [prompts] vom vollständigen zum sparsamsten: lehnt Android einen ab, kommt der nächste. */
+    fun summarize(prompts: List<String>) {
         val period = days
-        ask(prompt) { text -> summaries = summaries + (period to text) }
+        ask(prompts) { text -> summaries = summaries + (period to text) }
     }
 
-    fun question(question: String, prompt: String) {
+    fun question(question: String, prompts: List<String>) {
+        val at = chat.size
         chat += Exchange(question, "")
-        val at = chat.lastIndex
-        ask(prompt) { text -> if (at < chat.size) chat[at] = Exchange(question, text) }
+        ask(prompts) { text -> if (at < chat.size) chat[at] = Exchange(question, text) }
     }
 
-    private fun ask(prompt: String, show: (String) -> Unit) {
+    private fun ask(prompts: List<String>, show: (String) -> Unit) {
         job?.cancel()
         thinking = true
         problem = null
         job = scope.launch {
-            val answer = StringBuilder()
-            run {
-                OnDeviceAi.answer(prompt).collect {
-                    answer.append(it)
-                    show(Prompts.tidy(answer.toString()))
+            var failure: Throwable? = null
+            for (prompt in prompts) {
+                try {
+                    show(Prompts.tidy(OnDeviceAi.answer(prompt)))
+                    failure = null
+                    break
+                } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                    failure = e
+                    break
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    failure = e
                 }
+            }
+            failure?.let {
+                val text = "Android hat diese Anfrage nicht beantwortet. Das passiert, wenn die Inhaltsprüfung des Modells anschlägt oder zu viel auf einmal gefragt wurde."
+                problem = "$text (${it.message.orEmpty().take(100)})"
+                show("Keine Antwort erhalten.")
             }
             thinking = false
         }
@@ -85,9 +99,7 @@ class Assistant(private val scope: CoroutineScope) {
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Throwable) {
-        // Auch Fehler aus der Bibliothek selbst sollen die App nicht beenden
-        // Android begrenzt, wie viel eine App am Stück fragen darf
-        problem = "Das Modell konnte gerade nicht antworten. Versuch es gleich noch einmal. (${e.message.orEmpty().take(120)})"
+        problem = "Das Modell ließ sich nicht laden. (${e.message.orEmpty().take(120)})"
     }
 
     companion object {
