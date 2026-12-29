@@ -312,6 +312,7 @@ fun Segmented(
             }
         }
     }
+}
 
 @Composable
 fun Input(label: String, value: String, modifier: Modifier = Modifier, type: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) =
@@ -367,6 +368,5 @@ fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40, contac
     Box(Modifier.size(size.dp).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = if (photo) ContentScale.Crop else ContentScale.Fit)
         else Text(name.trim('"', '\'', ' ').take(1).uppercase(), color = tint, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp)
-    }
     }
 }

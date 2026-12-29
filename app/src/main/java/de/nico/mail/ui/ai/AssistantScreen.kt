@@ -101,7 +101,7 @@ private fun Modifier.glow(radius: Int = 22): Modifier {
 fun AssistantScreen(model: AppModel) {
     val ai = model.assistant
     val days = ai.days
-    val digest = remember(model.mails, days, model.settings.rules, model.blocklist) {
+    val digest = remember(model.mails, days, model.settings.rules, model.verdictStamp) {
         Digest.of(
             model.mails, System.currentTimeMillis() - days * 86_400_000L,
             { Rules.relevant(model.settings.rules, it) }, { model.verdict(it).risk != Risk.NONE },

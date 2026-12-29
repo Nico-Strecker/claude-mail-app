@@ -633,6 +633,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun offlineUsage() = store.textUsage()
 
+    /** Ändert sich, wenn eine neue Sperrliste da ist. */
+    val verdictStamp get() = blocklist
+
     /** KI auf dem Gerät; ohne passendes Modell bleibt alles davon unsichtbar. */
     val assistant = de.nico.mail.ui.ai.Assistant(viewModelScope).also { it.check() }
 
