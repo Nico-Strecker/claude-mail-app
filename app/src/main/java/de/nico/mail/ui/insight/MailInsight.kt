@@ -240,7 +240,7 @@ private fun HeaderSource(fields: List<Pair<String, String>>) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width = maxWidth
             SelectionContainer {
-                Column((if (wrap) Modifier else Modifier.horizontalScroll(scroll)).padding(vertical = 4.dp).width(if (wrap) width else IntrinsicSize.Max)) {
+                Column((if (wrap) Modifier.width(width) else Modifier.horizontalScroll(scroll).width(IntrinsicSize.Max)).padding(vertical = 4.dp)) {
                     fields.forEachIndexed { i, (name, value) ->
                         val line = buildAnnotatedString {
                             withStyle(SpanStyle(color = Green, fontWeight = FontWeight.Bold)) { append("$name: ") }
