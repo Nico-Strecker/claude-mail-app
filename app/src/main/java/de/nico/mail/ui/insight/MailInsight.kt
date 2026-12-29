@@ -3,6 +3,20 @@ package de.nico.mail.ui.insight
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.outlined.WrapText
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import de.nico.mail.ui.components.linked
+import de.nico.mail.ui.components.rememberLeave
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -98,13 +112,14 @@ private fun Answer(
     checks: List<Pair<String, Boolean>> = emptyList(), startOpen: Boolean = false,
 ) {
     var open by rememberSaveable(question) { mutableStateOf(startOpen) }
+    val leave = rememberLeave()
     val more = because.isNotEmpty() || checks.isNotEmpty()
     Fold(icon, question, answer, color, open && more, if (more) ({ open = !open }) else null) {
-        because.forEach { Text(it, Modifier.padding(top = 4.dp), color = White, fontSize = 13.sp, lineHeight = 18.sp) }
+        because.forEach { Text(linked(AnnotatedString(it), leave), Modifier.padding(top = 4.dp), color = White, fontSize = 13.sp, lineHeight = 18.sp) }
         checks.forEach { (text, hit) ->
             Row(Modifier.padding(top = 6.dp)) {
                 Text(if (hit) "✓" else "–", color = if (hit) Green else Grey, fontSize = 13.sp)
-                Text(text, Modifier.padding(start = 8.dp), color = if (hit) White else Grey, fontSize = 13.sp)
+                Text(linked(AnnotatedString(text), leave), Modifier.padding(start = 8.dp), color = if (hit) White else Grey, fontSize = 13.sp)
             }
         }
     }
@@ -183,9 +198,7 @@ private fun HeaderCard(model: AppModel, mail: Mail) {
             Modifier.padding(top = 8.dp).clip(CircleShape).clickable { all = !all }.padding(vertical = 6.dp),
             color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold,
         )
-        if (all) SelectionContainer {
-            Text(text, color = Grey, fontSize = 11.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace)
-        }
+        if (all) HeaderSource(fields)
         androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton(Icons.AutoMirrored.Outlined.Forward, "Weiterleiten") {
                 model.go(Screen.Compose("", "Kopfzeilen: ${mail.subject}", text.take(30_000), mail.account))
@@ -197,6 +210,49 @@ private fun HeaderCard(model: AppModel, mail: Mail) {
             ActionButton(Icons.Outlined.ContentCopy, "Kopieren") {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Kopfzeilen", text))
                 model.notice = "Kopfzeilen kopiert"
+            }
+        }
+    }
+}
+
+/**
+ * Alle Kopfzeilen wie in einem Editor: Namen farbig, Zeilen abwechselnd hinterlegt. Standardmäßig wird
+ * umgebrochen; der Knopf oben rechts schaltet wie in den JetBrains-Werkzeugen auf seitliches Schieben.
+ */
+@Composable
+private fun HeaderSource(fields: List<Pair<String, String>>) {
+    var wrap by rememberSaveable { mutableStateOf(true) }
+    val leave = rememberLeave()
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(shape).background(Color(0xFF0C0C0C)).border(1.dp, Line, shape)) {
+        Row(Modifier.fillMaxWidth().background(Color(0xFF191919)).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Quelltext · ${fields.size} Felder", Modifier.weight(1f), color = Grey, fontSize = 12.sp)
+            IconButton({ wrap = !wrap }) {
+                Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (wrap) GreenDark else Color.Transparent), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.WrapText, if (wrap) "Umbruch ausschalten" else "Zeilen umbrechen",
+                        Modifier.size(18.dp), tint = if (wrap) Green else Grey,
+                    )
+                }
+            }
+        }
+        val scroll = rememberScrollState()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val width = maxWidth
+            SelectionContainer {
+                Column((if (wrap) Modifier else Modifier.horizontalScroll(scroll)).padding(vertical = 4.dp).width(if (wrap) width else IntrinsicSize.Max)) {
+                    fields.forEachIndexed { i, (name, value) ->
+                        val line = buildAnnotatedString {
+                            withStyle(SpanStyle(color = Green, fontWeight = FontWeight.Bold)) { append("$name: ") }
+                            append(value)
+                        }
+                        Text(
+                            linked(line, leave),
+                            Modifier.fillMaxWidth().then(if (i % 2 == 0) Modifier else Modifier.background(Color(0xFF141414))).padding(horizontal = 12.dp, vertical = 3.dp),
+                            color = White, fontSize = 11.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, softWrap = wrap,
+                        )
+                    }
+                }
             }
         }
     }

@@ -67,6 +67,10 @@ class MailClientTest {
         assertEquals(listOf("notiz.txt"), mail.attachments)
 
         val body = MailClient.body(account, Mailbox.INBOX, mail.uid)
+        // Der Sammelabruf fürs Offline-Lesen liefert dasselbe
+        val bulk = mutableMapOf<Long, String>()
+        MailClient.bodies(account, Mailbox.INBOX, listOf(mail.uid, 999_999L)) { uid, b -> bulk[uid] = b.text }
+        assertEquals(mapOf(mail.uid to body.text), bulk)
         assertTrue(body.text.contains("Hallo"))
         assertTrue(body.html!!.contains("Hallo du<br>"))
         assertTrue(body.html!!.contains("data:image/png;base64,"))

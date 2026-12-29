@@ -472,21 +472,57 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private var offline: Job? = null
 
+    data class OfflinePlan(val days: Int, val total: Int)
+
+    /** Wie viele Mails aus dem Zeitraum offline gehalten würden. */
+    fun offlineDays(days: Int): Int {
+        val cutoff = System.currentTimeMillis() - days * 86_400_000L
+        return mails.count { it.date >= cutoff }.coerceAtMost(OFFLINE_MAX)
+    }
+
+    private fun minimum() = mails.filter { Rules.relevant(settings.rules, it) }.take(settings.offlineMin)
+
+    private fun wanted(): List<Mail> {
+        val days = if (settings.offlineDays == 0) emptyList()
+        else (System.currentTimeMillis() - settings.offlineDays * 86_400_000L).let { cutoff -> mails.filter { it.date >= cutoff }.take(OFFLINE_MAX) }
+        return (days + minimum()).distinctBy { it.key }
+    }
+
+    fun offlinePlan() = OfflinePlan(if (settings.offlineDays == 0) 0 else offlineDays(settings.offlineDays), wanted().size)
+
+    /** So viele Texte fehlen noch auf dem Handy. */
+    var offlineLeft by mutableStateOf(0); private set
+
     /** Holt die Texte der letzten Tage auf das Handy und wirft ältere weg. */
     private fun keepOffline() {
         offline?.cancel()
         val days = settings.offlineDays
         val cutoff = if (days == 0) Long.MAX_VALUE else System.currentTimeMillis() - days * 86_400_000L
         val owners = accounts.map { it.email }
-        val minimum = mails.filter { Rules.relevant(settings.rules, it) }.take(settings.offlineMin)
-        val wanted = (mails.filter { it.date >= cutoff }.take(300) + minimum).distinctBy { it.key }
+        val minimum = minimum()
+        val wanted = wanted()
         offline = io(spinner = false) {
             net { store.pruneBodies(cutoff, owners, minimum) }
-            for (m in wanted) {
-                if (net { store.hasBody(m) }) continue
-                // Ohne Netz hier aufhören; beim nächsten Laden geht es weiter
-                val body = runCatching { net { MailClient.body(acc(m.account), m.box, m.uid, markRead = false, background = true) } }.getOrNull() ?: break
-                net { store.saveBody(m, body) }
+            val missing = net { wanted.filterNot(store::hasBody) }
+            offlineLeft = missing.size
+            try {
+                // Je Ordner in Paketen: der Ordner wird nur einmal geöffnet statt für jede Mail
+                for ((from, group) in missing.groupBy { it.account to it.box }) {
+                    for (part in group.chunked(20)) {
+                        val done = runCatching {
+                            net {
+                                MailClient.bodies(acc(from.first), from.second, part.map { it.uid }) { uid, body ->
+                                    store.saveBody(part.first { it.uid == uid }, body)
+                                }
+                            }
+                        }
+                        // Ohne Netz hier aufhören; beim nächsten Laden geht es weiter
+                        if (done.isFailure) return@io
+                        offlineLeft = (offlineLeft - part.size).coerceAtLeast(0)
+                    }
+                }
+            } finally {
+                offlineLeft = 0
             }
         }
     }
@@ -730,7 +766,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         waiting += hurry
         lateinit var job: Job
         job = viewModelScope.launch {
-            withTimeoutOrNull(4000) { hurry.await() }
+            withTimeoutOrNull(2500) { hurry.await() }
             waiting -= hurry
             held -= keys
             if (undo?.job === job) undo = null
@@ -1079,5 +1115,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         saveSettings(newSettings)
         saveFolders(newFolders)
         store.configChanged = remote.getLong("changed")
+    }
+
+    companion object {
+        const val OFFLINE_MAX = 300
     }
 }

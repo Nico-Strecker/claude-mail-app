@@ -77,6 +77,39 @@ object Spam {
         return shown.size <= 30 && image.findAll(html).count() <= 2 && linkedImage.containsMatchIn(html)
     }
 
+    private val cloudPage = Regex(
+        "(?i)href\\s*=\\s*[\"']https?://(?:(?:[a-z0-9.-]+\\.)?s3[a-z0-9.-]*\\.amazonaws\\.com|storage\\.googleapis\\.com|storage\\.cloud\\.google\\.com|" +
+            "[a-z0-9-]+\\.(?:blob|z\\d+\\.web)\\.core\\.windows\\.net|[a-z0-9-]+\\.r2\\.dev)/[^\"'?#]*\\.html?(?![a-z0-9])",
+    )
+
+    /** Ein Link führt auf eine Webseite, die einfach als Datei in einem Cloud-Speicher liegt. */
+    fun linksToCloudPage(html: String) = cloudPage.containsMatchIn(html.take(300_000))
+
+    private val styled = Regex("(?i)<(?:div|span|td|table|p|font)\\b[^>]*?\\sstyle\\s*=\\s*\"([^\"]*)\"[^>]*>")
+    private val textColor = Regex("(?i)(?:^|;)\\s*color\\s*:\\s*(#[0-9a-f]{3,6}|white|black)")
+    private val backColor = Regex("(?i)(?:^|;)\\s*background(?:-color)?\\s*:\\s*(#[0-9a-f]{3,6}|white|black)")
+
+    private fun color(value: String) = when (val c = value.lowercase()) {
+        "white", "#fff" -> "#ffffff"
+        "black", "#000" -> "#000000"
+        else -> c
+    }
+
+    /** Viel Text in derselben Farbe wie der Hintergrund: für Menschen unsichtbar, gedacht für den Spamfilter. */
+    fun invisibleText(html: String): Boolean {
+        val head = html.take(300_000)
+        return styled.findAll(head).any { found ->
+            val style = found.groupValues[1]
+            val front = textColor.find(style)?.groupValues?.get(1) ?: return@any false
+            val back = backColor.find(style)?.groupValues?.get(1) ?: return@any false
+            if (color(front) != color(back)) return@any false
+            val after = head.substring(found.range.last + 1).take(3000).replace(hidden, " ").replace(tag, " ")
+            word.findAll(after).count() >= 40
+        }
+    }
+
+    private val pressure = Regex("(?i)letzte (erinnerung|mahnung|aufforderung|warnung)|sofort handeln|dringend|(konto|account).{0,30}(gesperrt|eingeschr[aä]nkt|verifizier|best[aä]tig)|verifizierung|final (notice|warning)|urgent|suspended")
+
     /** Die Punkte-Prüfungen einzeln, damit man nachsehen kann, was angeschlagen hat. [html] erst nach dem Laden. */
     fun signals(m: Mail, html: String? = null, text: String? = null): List<Step> {
         val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
@@ -85,6 +118,10 @@ object Spam {
             Step("Dein Anbieter hält die Mail für Spam", m.serverSpam, 3),
             Step("Der Server durfte nicht für diese Domain senden (SPF)", m.spfFail, 2),
             Step("Ungewöhnliche Domain-Endung .${labels.last()}", labels.last() in cheapEndings, 2),
+            Step("Die Domain ahmt mit .com.de eine .com-Adresse nach", labels.size >= 3 && labels.takeLast(2) == listOf("com", "de"), 2),
+            Step("Der Betreff macht Druck (z. B. letzte Erinnerung, Konto bestätigen)", pressure.containsMatchIn(m.subject), 1),
+            Step("Ein Link führt auf eine Seite, die nur als Datei in einem Cloud-Speicher liegt", html != null && linksToCloudPage(html), 3),
+            Step("Langer unsichtbarer Text (Schrift in Hintergrundfarbe)", html != null && invisibleText(html), 2),
             Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2),
             Step("Absender nicht nachweisbar (kein SPF, kein DMARC, keine gültige Signatur)", m.unverified, 2),
             Step("Die digitale Signatur (DKIM) ist kaputt", m.brokenSignature, 1),

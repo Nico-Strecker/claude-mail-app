@@ -387,6 +387,21 @@ object MailClient {
 
     fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true, background: Boolean = false): Body = withBox(a, box, lane = background) { _, folder ->
         val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
+        read(m).also { if (markRead) folder.setFlags(arrayOf<Message>(m), Flags(Flags.Flag.SEEN), true) }
+    }
+
+    /** Viele Texte auf einmal fürs Offline-Lesen: Ordner und Aufbau der Mails werden nur einmal abgefragt. */
+    fun bodies(a: Account, box: Mailbox, uids: List<Long>, each: (Long, Body) -> Unit) = withBox(a, box, lane = true) { _, folder ->
+        val found = messages(folder, uids)
+        folder.fetch(found, FetchProfile().apply { add(FetchProfile.Item.CONTENT_INFO); add(UIDFolder.FetchProfileItem.UID) })
+        for (m in found) {
+            // Eine kaputte Mail soll die übrigen nicht aufhalten
+            val body = try { read(m as MimeMessage) } catch (e: javax.mail.MessagingException) { if (!folder.isOpen) throw e else continue } catch (e: java.io.IOException) { if (!folder.isOpen) throw e else continue }
+            each(folder.getUID(m), body)
+        }
+    }
+
+    private fun read(m: MimeMessage): Body {
         val parts = mutableListOf<Part>().also { leaves(m, it) }
         var text = ""
         var html: String? = null
@@ -408,8 +423,7 @@ object MailClient {
             }
         }
         inline.forEach { (cid, data) -> html = html?.replace("cid:$cid", data) }
-        if (markRead) folder.setFlags(arrayOf<Message>(m), Flags(Flags.Flag.SEEN), true)
-        Body(
+        return Body(
             text, html, files,
             m.getHeader("List-Unsubscribe", " "),
             m.getHeader("List-Unsubscribe-Post", " ")?.contains("One-Click", true) == true,

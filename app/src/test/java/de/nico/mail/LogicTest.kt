@@ -521,4 +521,19 @@ class LogicTest {
         assertEquals("Hallo", fields.first { it.first == "Subject" }.second)
         assertEquals(listOf("SPF" to "pass", "DKIM" to "fail", "DMARC" to "pass"), Headers.checks(fields))
     }
+
+    @Test fun phishingTricks() {
+        val link = "<a href=\"https://s3.amazonaws.com/abc/1/x.htm\">Start</a>"
+        assertTrue(Spam.linksToCloudPage(link))
+        assertTrue(Spam.linksToCloudPage("<a href='https://demo.blob.core.windows.net/a/login.html#x'>x</a>"))
+        assertFalse(Spam.linksToCloudPage("<a href=\"https://s3.amazonaws.com/abc/rechnung.pdf\">PDF</a>"))
+        val words = List(60) { "Fülltext" }.joinToString(" ")
+        assertTrue(Spam.invisibleText("<div style=\"color:#fff !important;background:#fff !important\"><p>$words</p></div>"))
+        assertFalse(Spam.invisibleText("<div style=\"color:#ffffff;background-color:#000\">$words</div>"))
+        assertFalse(Spam.invisibleText("<div style=\"color:#fff;background:#fff\">kurz</div>"))
+        val fake = mail("service@konto.beispiel.com.de", "LETZTE ERINNERUNG: Kontoverifizierung offen")
+        assertEquals(Risk.SUSPECT, Spam.check(fake, false) { false }.risk)
+        assertEquals(Risk.SUSPECT, Spam.check(mail("info@beispiel.de", "Hallo"), false, link) { false }.risk)
+        assertEquals(Risk.NONE, Spam.check(mail("info@beispiel.de", "Letzte Erinnerung: Elternabend"), false) { false }.risk)
+    }
 }
