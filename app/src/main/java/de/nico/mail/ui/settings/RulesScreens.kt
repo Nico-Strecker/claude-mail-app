@@ -150,7 +150,7 @@ private fun Conditions(conditions: List<Condition>, joiner: String, senders: Lis
             if (field == Field.ATTACHMENT) add("") else if (value.isNotBlank()) add(value.trim())
         }) { Icon(if (editing == null) Icons.Outlined.Add else Icons.Outlined.Check, if (editing == null) "Bedingung hinzufügen" else "Änderung fertig", tint = Green) }
     }
-    // Vorschläge aus den eigenen Mails: "datev" findet benachrichtigungen@datev.de
+    // Vorschläge aus den eigenen Mails: "muster" findet benachrichtigungen@muster.example
     if (field == Field.FROM && value.length >= 2) {
         senders.asSequence().filter { it.contains(value.trim(), true) }.take(5).forEach { address ->
             Text(

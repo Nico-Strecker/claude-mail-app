@@ -32,6 +32,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.nico.mail.ui.Accents
+import de.nico.mail.ui.Line
+import de.nico.mail.ui.HeaderTop
+import de.nico.mail.ui.GreenDark
+import de.nico.mail.ui.Green
+import de.nico.mail.ui.Accent
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxWidth
 import de.nico.mail.ui.Black
 import de.nico.mail.ui.Grey
 import de.nico.mail.ui.White
@@ -55,21 +65,49 @@ fun AccentPicker(accent: Long, pick: (Long) -> Unit) = Column(Modifier.padding(1
     TextButton({ designing = !designing }) { Text(if (designing) "Farbmischer schließen" else "Eigene Farbe mischen") }
     if (designing) {
         // Farbton, Sättigung, Helligkeit; die Helligkeit bleibt so hoch, dass alles auf Schwarz lesbar ist
-        val hsv = remember(accent) { FloatArray(3).also { colorToHSV(accent.toInt(), it) } }
+        var hsv by remember(accent) { mutableStateOf(FloatArray(3).also { colorToHSV(accent.toInt(), it) }) }
+        fun mixed(values: FloatArray) = HSVToColor(values).toLong() and 0xFFFFFFFFL
+        // Wird die Seite mitten im Ziehen verlassen, gilt wieder die gespeicherte Farbe
+        DisposableEffect(accent) { onDispose { Accent = Color(accent) } }
+        Preview()
+
         @Composable
         fun channel(label: String, index: Int, range: ClosedFloatingPointRange<Float>) {
-            var value by remember(accent) { mutableStateOf(hsv[index].coerceIn(range.start, range.endInclusive)) }
             Text(label, color = Grey, fontSize = 12.sp)
             Slider(
-                value, { value = it }, valueRange = range,
-                onValueChangeFinished = {
-                    val next = hsv.copyOf().also { it[index] = value }
-                    pick(HSVToColor(next).toLong() and 0xFFFFFFFFL)
+                hsv[index].coerceIn(range.start, range.endInclusive),
+                { value ->
+                    hsv = hsv.copyOf().also { it[index] = value }
+                    // Sofort überall zeigen, gespeichert wird erst beim Loslassen
+                    Accent = Color(mixed(hsv))
                 },
+                valueRange = range,
+                onValueChangeFinished = { pick(mixed(hsv)) },
             )
         }
         channel("Farbton", 0, 0f..360f)
         channel("Sättigung", 1, 0.15f..0.85f)
         channel("Helligkeit", 2, 0.6f..1f)
+    }
+}
+
+/** Ausschnitt der App in der gerade gemischten Farbe: Umschalter, eine Mail und ein Knopf. */
+@Composable
+private fun Preview() {
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(shape).background(Brush.verticalGradient(listOf(HeaderTop, Black))).border(1.dp, Line, shape).padding(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Relevant", Modifier.clip(CircleShape).background(GreenDark).border(1.dp, Green.copy(alpha = 0.4f), CircleShape).padding(horizontal = 14.dp, vertical = 5.dp), color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("Sonstige", Modifier.padding(horizontal = 14.dp, vertical = 5.dp), color = Grey, fontSize = 13.sp)
+        }
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(GreenDark), contentAlignment = Alignment.Center) { Text("M", color = Green, fontWeight = FontWeight.Bold) }
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text("Max Muster", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = White)
+                Text("So sieht eine neue Mail aus", fontSize = 12.sp, color = Grey)
+            }
+            Box(Modifier.size(9.dp).clip(CircleShape).background(Green))
+        }
+        Text("Antworten", Modifier.padding(top = 10.dp).align(Alignment.End).clip(CircleShape).background(Green).padding(horizontal = 16.dp, vertical = 6.dp), color = Black, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }

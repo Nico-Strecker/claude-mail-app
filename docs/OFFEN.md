@@ -238,3 +238,5 @@ Umbau (Plan freigegeben)
 - [x] N15 Update-Knopf in den Einstellungen
 - [x] N16 Version ganz unten in den Einstellungen, beim Antippen ein kleines Easter Egg
 - [x] N17 Je Kategorie wählen: sofort benachrichtigen oder gesammelt alle 10 Minuten
+- [x] N18 Die Farbe heißt "Hellgrün"
+- [x] N19 Eigene Farbe: wirkt sofort beim Ziehen, mit kleiner Vorschau
