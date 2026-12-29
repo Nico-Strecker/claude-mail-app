@@ -1,6 +1,7 @@
 package de.nico.mail
 
 
+import de.nico.mail.ui.ai.AssistantScreen
 import de.nico.mail.email.infrastructure.MailActionReceiver
 import de.nico.mail.email.infrastructure.MailRef
 import android.content.Intent
@@ -235,6 +236,7 @@ private fun Navigation(model: AppModel) {
                     Screen.Trusted -> TrustedScreen(model)
                     Screen.Stats -> StatsScreen(model)
                     Screen.Messages -> MessagesScreen(model)
+                    Screen.Assistant -> AssistantScreen(model)
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.SettingsView -> SettingsScreen(model)
                     is Screen.SettingsDetail -> SettingsDetailScreen(model, s.page)

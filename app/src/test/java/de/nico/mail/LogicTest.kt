@@ -1,5 +1,7 @@
 package de.nico.mail
 
+import de.nico.mail.ai.domain.Digest
+import de.nico.mail.ai.domain.Prompts
 import de.nico.mail.settings.infrastructure.Updater
 import de.nico.mail.settings.infrastructure.Release
 import de.nico.mail.settings.domain.notifyMode
@@ -555,5 +557,20 @@ class LogicTest {
         assertEquals(Release(7, url, 5), Updater.parse(json(url)))
         assertEquals(null, Updater.parse(json("https://example.org/mail.apk")))
         assertEquals(null, Updater.parse("kaputt"))
+    }
+
+    @Test fun digestAndQuestions() {
+        val day = 86_400_000L
+        val code = mail("a@shop.de", "Dein Anmeldecode 482913", date = 10 * day)
+        val old = mail("b@shop.de", "Alt", date = day)
+        val bad = mail("c@boese.de", "Konto", date = 10 * day)
+        val d = Digest.of(listOf(code, old, bad), 9 * day, { true }, { it == bad })
+        assertEquals(2, d.total)
+        assertEquals(1, d.suspicious)
+        assertEquals(listOf(code), d.readable)
+        assertEquals("482913", d.infos.first().value)
+        assertEquals(listOf(code), Prompts.relevantFor("Wie ist mein Anmeldecode?", listOf(old, code)) { "" })
+        assertTrue(Prompts.summary(List(500) { code }, "24 Stunden").length < 6200)
+        assertEquals("• eins\n• zwei", Prompts.tidy("* **eins**\n- zwei"))
     }
 }

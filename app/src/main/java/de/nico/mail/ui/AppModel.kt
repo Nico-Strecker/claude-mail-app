@@ -90,6 +90,7 @@ sealed interface Screen {
     data object Trusted : Screen
     data object Stats : Screen
     data object Messages : Screen
+    data object Assistant : Screen
     data object Calendar : Screen
     data object SettingsView : Screen
     data class SettingsDetail(val page: SettingsPage) : Screen
@@ -631,6 +632,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun offlineUsage() = store.textUsage()
+
+    /** KI auf dem Gerät; ohne passendes Modell bleibt alles davon unsichtbar. */
+    val assistant = de.nico.mail.ui.ai.Assistant(viewModelScope).also { it.check() }
+
+    /** Text einer offline gespeicherten Mail, sonst leer; für Fragen an die KI. */
+    fun savedText(mail: Mail): String = (bodies[mail.key] ?: store.savedBody(mail))?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html.orEmpty()) } }.orEmpty().take(4000)
 
     /** Stand des Update-Knopfs. */
     data class Update(val text: String, val release: Release? = null, val percent: Int? = null, val busy: Boolean = false)

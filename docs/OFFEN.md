@@ -223,8 +223,8 @@ Umbau (Plan freigegeben)
 
 - [x] N1 Kopfzeilen brechen um; Knopf wie in JetBrains schaltet auf seitliches Scrollen; deutlich schönere Darstellung
 - [x] N2 Links im Debug (z. B. Favicon) anklickbar, mit Hinweis, dass eine externe Seite geöffnet wird
-- [ ] N3 KI auf dem Gerät (AICore): quadratischer KI-Knopf ganz vorn in der Relevant/Sonstige-Leiste, nur wenn vorhanden
-- [ ] N4 KI: Fragen zu Mails; Zusammenfassung 24 h / 7 Tage; wichtigste Infos richtig cool dargestellt
+- [x] N3 KI auf dem Gerät (AICore): KI-Knopf als erstes Element in der Relevant/Sonstige-Pille, so breit wie hoch, nur wenn vorhanden
+- [x] N4 KI: Fragen zu Mails; Zusammenfassung 24 h / 7 Tage; wichtigste Infos richtig cool dargestellt
 - [ ] N5 Kalender durchsuchen
 - [ ] N6 Regeln und virtuelle Ordner anlegen: Ablauf und Oberfläche neu, Name erst am Ende
 - [x] N7 Offline: besser erklären; MB-Schätzung auch je Tage; erst Zeitraum ("so viel belegen die letzten 7 Tage, so viele Mails"), darunter Mindestmenge

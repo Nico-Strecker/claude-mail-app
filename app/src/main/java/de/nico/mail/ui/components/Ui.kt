@@ -1,5 +1,6 @@
 package de.nico.mail.ui.components
 
+import androidx.compose.ui.unit.Dp
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
@@ -235,8 +236,13 @@ fun ActionRow(content: @Composable () -> Unit) = Row(
  * ziehen nimmt sie mit; losgelassen rastet sie auf der nächsten Seite ein.
  */
 @Composable
-fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, shrink: () -> Float = { 0f }, pick: (Int) -> Unit) =
-    BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Panel).border(1.5.dp, tint(0.36f), CircleShape).padding(4.dp - 1.dp * shrink())) {
+fun Segmented(
+    options: List<String>, selected: Int, modifier: Modifier = Modifier, shrink: () -> Float = { 0f },
+    /** Quadratisches erstes Element innerhalb der Pille; bekommt seine Kantenlänge. */
+    leading: (@Composable (Dp) -> Unit)? = null, pick: (Int) -> Unit,
+) = Row(modifier.fillMaxWidth().clip(CircleShape).background(Panel).border(1.5.dp, tint(0.36f), CircleShape).padding(4.dp - 1.dp * shrink())) {
+    if (leading != null) leading(42.dp - 12.dp * shrink())
+    BoxWithConstraints(Modifier.weight(1f)) {
         // Folgt dem Finger Stück für Stück, ohne eigene Animation
         val small = shrink()
         val height = 42.dp - 12.dp * small
@@ -361,5 +367,6 @@ fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40, contac
     Box(Modifier.size(size.dp).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = if (photo) ContentScale.Crop else ContentScale.Fit)
         else Text(name.trim('"', '\'', ' ').take(1).uppercase(), color = tint, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp)
+    }
     }
 }

@@ -46,6 +46,7 @@ private val libraries = listOf(
     Library("AndroidX", APACHE, "https://github.com/androidx/androidx", APACHE_FILE, "Core, Activity, Lifecycle, WorkManager, WebKit"),
     Library("Kotlin und kotlinx.coroutines", APACHE, "https://github.com/JetBrains/kotlin", APACHE_FILE),
     Library("AndroidSVG", APACHE, "https://github.com/BigBadaboom/androidsvg", APACHE_FILE),
+    Library("ML Kit GenAI (KI auf dem Gerät)", "Google ML Kit Terms of Service", "https://developers.google.com/ml-kit/terms", "mlkit.txt", "Läuft über Android AICore"),
     Library("JavaMail und Activation für Android", "Eclipse Public License 2.0", "https://github.com/jakartaee/mail-api", "epl-2.0.txt", "Wahlweise GPL 2.0 mit Classpath-Ausnahme"),
 )
 

@@ -55,6 +55,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Sprachmodell auf dem Gerät (AICore); Google ML Kit, Mailinhalte bleiben auf dem Handy
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("com.sun.mail:android-mail:1.6.7")
     implementation("com.sun.mail:android-activation:1.6.7")
 }

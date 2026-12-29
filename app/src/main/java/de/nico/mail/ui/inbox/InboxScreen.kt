@@ -1,5 +1,14 @@
 package de.nico.mail.ui.inbox
 
+import de.nico.mail.ai.infrastructure.OnDeviceAi
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import de.nico.mail.ui.HeaderTop
 import androidx.compose.ui.unit.Dp
@@ -425,7 +434,10 @@ fun InboxScreen(model: AppModel) {
                 StatusLine(model.busy || model.loadingOlder) { pull }
                 Box(Modifier.weight(1f).onGloballyPositioned { areaTop = it.boundsInRoot().top }) {
                     Column(Modifier.fillMaxSize().nestedScroll(closeOnScroll)) {
-                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp), { shrink.value }) {
+                        Segmented(
+                            listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp), { shrink.value },
+                            leading = if (model.assistant.state == OnDeviceAi.State.NONE) null else { side -> AiButton(side) { tickerOpen = false; model.go(Screen.Assistant) } },
+                        ) {
                             if (other == (it == 1)) { if (other) topOther++ else topRelevant++ }
                             other = it == 1
                             tickerOpen = false
@@ -537,5 +549,23 @@ fun BoxScreen(model: AppModel, box: Mailbox) {
                 onEnd = { model.loadOlderBox(box) }, older = model.loadingBox,
             )
         }
+    }
+}
+
+/** Erstes Feld in der Pille: so breit wie hoch, mit langsam kreisendem Farbrand. */
+@Composable
+private fun AiButton(side: Dp, onClick: () -> Unit) {
+    val turn by rememberInfiniteTransition(label = "ki").animateFloat(0f, 360f, infiniteRepeatable(tween(4000, easing = LinearEasing)), label = "rand")
+    val accent = Green
+    Box(Modifier.padding(end = 3.dp).size(side).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            rotate(turn) {
+                drawCircle(
+                    Brush.sweepGradient(listOf(accent, Color(0xFF9D8CFF), Color(0xFF5BC8F5), accent)),
+                    size.minDimension / 2 - 1.5.dp.toPx(), style = Stroke(1.8.dp.toPx()),
+                )
+            }
+        }
+        Icon(Icons.Rounded.AutoAwesome, "KI-Überblick", Modifier.size(side * 0.5f), tint = White)
     }
 }
