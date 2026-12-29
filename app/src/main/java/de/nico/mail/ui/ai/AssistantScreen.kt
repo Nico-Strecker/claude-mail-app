@@ -134,7 +134,22 @@ fun AssistantScreen(model: AppModel) {
                             color = White, fontSize = 14.sp,
                         )
                         Column(Modifier.padding(end = 24.dp, bottom = 12.dp).fillMaxWidth().panel(18).animateContentSize().padding(12.dp)) {
-                            if (exchange.answer.isEmpty()) LoadingBar() else Text(exchange.answer, color = White, fontSize = 14.sp, lineHeight = 20.sp)
+                            if (exchange.answer.isEmpty()) {
+                                Text(exchange.step, Modifier.padding(bottom = 8.dp), color = Grey, fontSize = 13.sp)
+                                LoadingBar()
+                            } else {
+                                Text(exchange.answer, color = White, fontSize = 14.sp, lineHeight = 20.sp)
+                                // Die gelesenen Mails zum Nachsehen
+                                exchange.sources.forEach { m ->
+                                    Text(
+                                        "↗ ${m.from}: ${m.subject}",
+                                        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(GreenDark)
+                                            .clickable { model.open(m) }.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        color = Green, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (exchange.used.isNotEmpty()) Text(exchange.used, Modifier.padding(top = 8.dp), color = Grey, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
@@ -145,12 +160,12 @@ fun AssistantScreen(model: AppModel) {
                 )
             }
             if (ai.state == OnDeviceAi.State.READY) Ask(ai) { question ->
-                ai.question(question, Prompts.questions(question, digest.readable.ifEmpty { model.mails }) { model.savedText(it) })
+                ai.question(question, model.agentData())
             }
         }
     }
     // Nach einer neuen Frage ans Ende, damit die Antwort zu sehen ist
-    LaunchedEffect(ai.chat.size) { if (ai.chat.isNotEmpty()) scroll.animateScrollTo(scroll.maxValue) }
+    LaunchedEffect(ai.chat.size, ai.chat.lastOrNull()?.answer) { if (ai.chat.isNotEmpty()) scroll.animateScrollTo(scroll.maxValue) }
 }
 
 /** Die wichtigste Zahl groß, passend zu den übrigen Karten. */
@@ -192,7 +207,7 @@ private fun Summary(ai: Assistant, days: Int, again: () -> Unit) {
             }
             else -> {
                 if (!text.isNullOrEmpty()) Text(text, color = White, fontSize = 15.sp, lineHeight = 22.sp)
-                if (ai.thinking) LoadingBar(Modifier.padding(top = 8.dp))
+                if (ai.summarizing) LoadingBar(Modifier.padding(top = 8.dp))
                 else TextButton(again) { Text(if (text.isNullOrEmpty()) "Zusammenfassen" else "Neu zusammenfassen") }
             }
         }
@@ -252,7 +267,7 @@ private fun Spread(digest: Digest) {
 private fun Ask(ai: Assistant, send: (String) -> Unit) = Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Black)))) {
     var question by rememberSaveable { mutableStateOf("") }
     fun go(text: String) {
-        if (text.isBlank() || ai.thinking) return
+        if (text.isBlank() || ai.answering) return
         send(text.trim())
         question = ""
     }
@@ -268,8 +283,8 @@ private fun Ask(ai: Assistant, send: (String) -> Unit) = Column(Modifier.fillMax
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { go(question) }),
         )
         Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
-            IconButton({ go(question) }, enabled = question.isNotBlank() && !ai.thinking) {
-                Icon(Icons.AutoMirrored.Outlined.Send, "Fragen", tint = if (question.isNotBlank() && !ai.thinking) Green else Grey)
+            IconButton({ go(question) }, enabled = question.isNotBlank() && !ai.answering) {
+                Icon(Icons.AutoMirrored.Outlined.Send, "Fragen", tint = if (question.isNotBlank() && !ai.answering) Green else Grey)
             }
         }
     }

@@ -1,5 +1,6 @@
 package de.nico.mail.ui
 
+import de.nico.mail.ai.infrastructure.AnswerNotification
 import de.nico.mail.email.infrastructure.MailActionReceiver
 import de.nico.mail.email.infrastructure.MailAction
 import de.nico.mail.email.infrastructure.MailRef
@@ -643,7 +644,31 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val verdictStamp get() = blocklist
 
     /** KI auf dem Gerät; ohne passendes Modell bleibt alles davon unsichtbar. */
-    val assistant = de.nico.mail.ui.ai.Assistant(viewModelScope).also { it.check() }
+    val assistant = de.nico.mail.ui.ai.Assistant(viewModelScope).also { ai ->
+        ai.check()
+        ai.awaitForeground = { while (!inForeground()) kotlinx.coroutines.delay(1000) }
+        ai.onAnswer = { question ->
+            val watching = inForeground() && stack.last().screen == Screen.Assistant
+            if (!watching) {
+                if (inForeground()) notice = "Die KI-Antwort ist da"
+                AnswerNotification.show(getApplication(), question)
+            }
+        }
+    }
+
+    private fun inForeground() = android.app.ActivityManager.RunningAppProcessInfo()
+        .also(android.app.ActivityManager::getMyMemoryState).importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+
+    /** Was die KI nachschlagen darf: nur unverdächtige Mails, nur lesend. */
+    fun agentData() = de.nico.mail.ai.domain.Agent.Data(
+        mails.filter { verdict(it).risk == de.nico.mail.security.domain.Risk.NONE },
+        { if (Rules.relevant(settings.rules, it)) "Relevant" else it.category },
+        ::savedText, System.currentTimeMillis(),
+    )
+
+    fun openAssistant() {
+        if (accounts.isNotEmpty() && stack.last().screen != Screen.Assistant) go(Screen.Assistant)
+    }
 
     /** Text einer offline gespeicherten Mail, sonst leer; für Fragen an die KI. */
     fun savedText(mail: Mail): String = (bodies[mail.key] ?: store.savedBody(mail))?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html.orEmpty()) } }.orEmpty().take(4000)

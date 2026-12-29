@@ -55,6 +55,10 @@ object OnDeviceAi {
         }
     }
 
+    /** Lehnt Android ab, weil die App nicht vorn ist? */
+    fun background(error: Throwable) = generateSequence(error) { it.cause }.take(5)
+        .any { it is GenAiException && it.errorCode == GenAiException.ErrorCode.BACKGROUND_USE_BLOCKED }
+
     private val calls = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Die ganze Antwort auf einmal; Fehler kommen als Ausnahme beim Aufrufer an. */

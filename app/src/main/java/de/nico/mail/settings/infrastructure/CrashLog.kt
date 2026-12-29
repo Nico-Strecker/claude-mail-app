@@ -16,6 +16,9 @@ object CrashLog {
      */
     @Volatile var survive: ((Throwable) -> Boolean)? = null
 
+    /** Fehler aus Googles KI-Bibliothek in deren eigenen Threads sind nie ein Grund, die App zu beenden. */
+    fun harmless(error: Throwable) = generateSequence(error) { it.cause }.take(5).any { it.javaClass.name.startsWith("com.google.mlkit.genai") }
+
     private fun file(context: Context) = File(context.filesDir, "absturz.txt")
 
     fun describe(error: Throwable): String = buildString {
@@ -32,11 +35,14 @@ object CrashLog {
         if (installed) return
         installed = true
         val target = file(context.applicationContext)
+        val version = runCatching {
+            "Build " + context.packageManager.getPackageInfo(context.packageName, 0).let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) }
+        }.getOrDefault("")
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             val main = thread === android.os.Looper.getMainLooper().thread
-            if (!main && runCatching { survive?.invoke(error) == true }.getOrDefault(false)) return@setDefaultUncaughtExceptionHandler
-            runCatching { target.writeText(describe(error)) }
+            if (!main && runCatching { survive?.invoke(error) == true || harmless(error) }.getOrDefault(false)) return@setDefaultUncaughtExceptionHandler
+            runCatching { target.writeText("$version\n" + describe(error)) }
             before?.uncaughtException(thread, error)
         }
     }

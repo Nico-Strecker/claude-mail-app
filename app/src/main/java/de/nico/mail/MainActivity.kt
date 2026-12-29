@@ -125,6 +125,10 @@ class MainActivity : ComponentActivity() {
 
     // Die Activity ist exportiert: aus dem Intent zählt nur, welche Mail eines eigenen Kontos gemeint ist
     private fun fromNotification(intent: Intent) {
+        if (intent.getBooleanExtra(de.nico.mail.ai.infrastructure.AnswerNotification.EXTRA, false)) {
+            model.openAssistant()
+            return
+        }
         val mail = MailRef.from(intent) ?: return
         intent.getStringExtra("id")?.let { MailActionReceiver.dismiss(this, it) }
         model.openFromNotification(mail, intent.getBooleanExtra("reply", false))

@@ -4,8 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import de.nico.mail.ai.domain.Agent
 import de.nico.mail.ai.domain.Prompts
 import de.nico.mail.ai.infrastructure.OnDeviceAi
+import de.nico.mail.email.domain.Mail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -17,14 +19,21 @@ class Assistant(private val scope: CoroutineScope) {
 
     /** Zusammenfassung je Zeitraum (Tage), damit sie beim Zurückkommen noch da ist. */
     var summaries by mutableStateOf(mapOf<Int, String>()); private set
-    var thinking by mutableStateOf(false); private set
+    var summarizing by mutableStateOf(false); private set
     var problem by mutableStateOf<String?>(null); private set
     var loaded by mutableStateOf(0L); private set
 
-    data class Exchange(val question: String, val answer: String)
+    data class Exchange(val question: String, val answer: String = "", val step: String = "", val used: String = "", val sources: List<Mail> = emptyList())
     val chat = mutableStateListOf<Exchange>()
 
+    /** Die Antwort ist da; wer woanders in der App ist, soll es erfahren. */
+    var onAnswer: (String) -> Unit = {}
+
+    /** Wartet, bis die App wieder vorn ist: im Hintergrund rechnet das Modell nicht. */
+    var awaitForeground: suspend () -> Unit = {}
+
     private var job: Job? = null
+    private var asking: Job? = null
 
     fun check() = scope.launch {
         val demo = demoSummary
@@ -38,7 +47,7 @@ class Assistant(private val scope: CoroutineScope) {
     fun period(value: Int) {
         if (value == days) return
         job?.cancel()
-        thinking = false
+        summarizing = false
         problem = null
         days = value
     }
@@ -53,27 +62,29 @@ class Assistant(private val scope: CoroutineScope) {
         }
     }
 
+    private suspend fun model(prompt: String): String = try {
+        OnDeviceAi.answer(prompt)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        // Wurde die App gerade verlassen, nach der Rückkehr noch einmal versuchen
+        if (OnDeviceAi.background(e)) {
+            awaitForeground()
+            OnDeviceAi.answer(prompt)
+        } else throw e
+    }
+
     /** [prompts] vom vollständigen zum sparsamsten: lehnt Android einen ab, kommt der nächste. */
     fun summarize(prompts: List<String>) {
         val period = days
-        ask(prompts) { text -> summaries = summaries + (period to text) }
-    }
-
-    fun question(question: String, prompts: List<String>) {
-        val at = chat.size
-        chat += Exchange(question, "")
-        ask(prompts) { text -> if (at < chat.size) chat[at] = Exchange(question, text) }
-    }
-
-    private fun ask(prompts: List<String>, show: (String) -> Unit) {
         job?.cancel()
-        thinking = true
+        summarizing = true
         problem = null
         job = scope.launch {
             var failure: Throwable? = null
             for (prompt in prompts) {
                 try {
-                    show(Prompts.tidy(OnDeviceAi.answer(prompt)))
+                    summaries = summaries + (period to Prompts.tidy(model(prompt)))
                     failure = null
                     break
                 } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
@@ -85,14 +96,32 @@ class Assistant(private val scope: CoroutineScope) {
                     failure = e
                 }
             }
-            failure?.let {
-                val text = "Android hat diese Anfrage nicht beantwortet. Das passiert, wenn die Inhaltsprüfung des Modells anschlägt oder zu viel auf einmal gefragt wurde."
-                problem = "$text (${it.message.orEmpty().take(100)})"
-                show("Keine Antwort erhalten.")
-            }
-            thinking = false
+            summarizing = false
+            if (failure == null) onAnswer("Die Zusammenfassung ist da")
+            else problem = "Android hat diese Anfrage nicht beantwortet. Das passiert, wenn die Inhaltsprüfung des Modells " +
+                "anschlägt oder zu viel auf einmal gefragt wurde. (${failure.message.orEmpty().take(100)})"
         }
     }
+
+    fun question(question: String, data: Agent.Data) {
+        if (asking?.isActive == true) return
+        val history = chat.filter { it.answer.isNotEmpty() }.map { it.question to it.answer }
+        val at = chat.size
+        chat += Exchange(question)
+        asking = scope.launch {
+            val answer = try {
+                Agent.run(question, history, data, ::model) { step -> chat[at] = chat[at].copy(step = step) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Agent.Answer("Das hat nicht geklappt. (${e.message.orEmpty().take(100)})", "")
+            }
+            chat[at] = Exchange(question, answer.text, "", answer.used, answer.sources)
+            onAnswer(question)
+        }
+    }
+
+    val answering get() = chat.lastOrNull()?.answer?.isEmpty() == true
 
     private suspend fun run(block: suspend () -> Unit) = try {
         block()

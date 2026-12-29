@@ -163,9 +163,10 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
-        // Am gesperrten Handy erst nach dem Entsperren
-        private fun button(label: String, intent: PendingIntent) =
-            NotificationCompat.Action.Builder(0, label, intent).setAuthenticationRequired(true).build()
+        // [locked]: am gesperrten Handy erst nach dem Entsperren. Android klappt dafür die Leiste zu,
+        // deshalb nur dort, wo wirklich etwas passieren kann (nicht beim bloßen Gelesen-Markieren).
+        private fun button(label: String, intent: PendingIntent, locked: Boolean = true) =
+            NotificationCompat.Action.Builder(0, label, intent).setAuthenticationRequired(locked).build()
 
         /** Jede Mail ist eine eigene Meldung in einer Gruppe, die man wie bei Chats aufklappen kann. */
         private fun post(context: Context, channel: String, name: String, notes: List<Note>) {
@@ -185,7 +186,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
                     it.id, 10,
                     builder().setContentTitle(it.title).setContentText(it.text).setContentIntent(openIntent(context, it, false))
                         .addAction(button("Antworten", openIntent(context, it, true)))
-                        .addAction(button("Gelesen", actionIntent(context, it, MailAction.READ)))
+                        .addAction(button("Gelesen", actionIntent(context, it, MailAction.READ), locked = false))
                         .addAction(button("Löschen", actionIntent(context, it, MailAction.TRASH)))
                         .build(),
                 )

@@ -1,5 +1,6 @@
 package de.nico.mail
 
+import de.nico.mail.ai.domain.Agent
 import de.nico.mail.ai.domain.Digest
 import de.nico.mail.ai.domain.Prompts
 import de.nico.mail.settings.infrastructure.Updater
@@ -572,5 +573,27 @@ class LogicTest {
         assertEquals(listOf(code), Prompts.relevantFor("Wie ist mein Anmeldecode?", listOf(old, code)) { "" })
         assertTrue(Prompts.summary(List(500) { code }, "24 Stunden").length < 6200)
         assertEquals("• eins\n• zwei", Prompts.tidy("* **eins**\n- zwei"))
+    }
+
+    @Test fun agentPlansAndUsesTools() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val ads = (1..6).map { mail("angebot$it@shop.de", "Nur heute $it", date = (100 - it) * day) }
+        val parcel = mail("info@post.de", "Deine Sendung ist unterwegs", date = 99 * day)
+        val data = Agent.Data(ads + parcel, { if (it == parcel) "Relevant" else "Werbung" }, { "Inhalt" }, 100 * day)
+        // Zählen ohne Modell
+        val count = Agent.run("Wie oft bekomme ich Werbung?", emptyList(), data, { error("nicht fragen") }) {}
+        assertTrue(count.text, count.text.startsWith("Werbung: 6 in den letzten 6 Tagen"))
+        // Modell wählt das Werkzeug, liest dann die gewählten Mails
+        val asked = mutableListOf<String>()
+        val replies = ArrayDeque(listOf("SUCHEN|Sendung|30", "Deine Sendung kommt."))
+        val found = Agent.run("Wo ist mein Zeug?", emptyList(), data, { asked += it; replies.removeFirst() }) {}
+        assertEquals("Deine Sendung kommt.", found.text)
+        assertEquals(listOf(parcel), found.sources)
+        assertEquals(2, asked.size)
+        // Lehnt das Modell alles ab, bleiben die Treffer
+        val refused = Agent.run("Sendung?", emptyList(), data, { error("abgelehnt") }) {}
+        assertTrue(refused.text, "Deine Sendung" in refused.text)
+        assertEquals(Agent.Tool(Agent.Kind.LIST, "Werbung", 7), Agent.parse("Gern: LISTE|Werbung|7 Tage"))
+        assertEquals(listOf(1, 3), Agent.numbers("1, 3 und 9", 4))
     }
 }

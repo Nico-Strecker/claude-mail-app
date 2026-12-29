@@ -242,3 +242,8 @@ Umbau (Plan freigegeben)
 - [x] N19 Eigene Farbe: wirkt sofort beim Ziehen, mit kleiner Vorschau
 - [x] N20 Absturz beim Antippen des KI-Knopfs nach "Modell laden" (29.12. 04:28): Absicherungen eingebaut, am Gerät noch zu bestätigen
 - [x] N21 KI-Knopf und Überblick schlicht ins bestehende Aussehen einfügen (29.12. 04:28)
+- [x] N22 KI arbeitet mit Werkzeugen: erst planen, dann zählen/suchen/auswählen/lesen; kennt das Gespräch (29.12. 04:38)
+- [x] N23 Benachrichtigung, wenn die KI-Antwort da ist (29.12. 04:39). Einschränkung: Android rechnet nur, solange die App vorn ist
+- [x] N24 KI-Ablehnung darf die App nie beenden; Absturzbericht mit Build-Nummer (29.12. 14:05)
+- [x] N25 "Gelesen" in der Benachrichtigung schließt die Leiste nicht (29.12. 14:05), am Gerät zu bestätigen
+- [ ] N26 Unerkannte "Amtsgericht"-Mail; Absenderprüfung allgemeiner mit Punkten für Name vor und nach dem @ (29.12. 04:35, 14:05)
