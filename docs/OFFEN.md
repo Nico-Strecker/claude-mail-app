@@ -232,7 +232,7 @@ Umbau (Plan freigegeben)
 - [x] N9 Lizenztexte werden nicht angezeigt; schönere Knöpfe
 - [x] N10 Jede Sperrliste in eigener Box
 - [x] N11 "Sync über Drive" heißt "Sync über Datei"
-- [ ] N12 Klar unterscheidbar: Filter aktiv, Sortierung aktiv oder beides
+- [x] N12 Klar unterscheidbar: Filter aktiv, Sortierung aktiv oder beides
 - [x] N13 Phishing-Mail (Kontoverifizierung) allgemein erkennen, kein Filter nur für diese eine
 - [x] N14 Spam-Leiste beim Verschieben bleibt zu lange stehen
 - [x] N15 Update-Knopf in den Einstellungen
@@ -246,17 +246,19 @@ Umbau (Plan freigegeben)
 - [x] N23 Benachrichtigung, wenn die KI-Antwort da ist (29.12. 04:39). Einschränkung: Android rechnet nur, solange die App vorn ist
 - [x] N24 KI-Ablehnung darf die App nie beenden; Absturzbericht mit Build-Nummer (29.12. 14:05)
 - [x] N25 "Gelesen" in der Benachrichtigung schließt die Leiste nicht (29.12. 14:05), am Gerät zu bestätigen
-- [ ] N26 Unerkannte "Amtsgericht"-Mail; Absenderprüfung allgemeiner mit Punkten für Name vor und nach dem @ (29.12. 04:35, 14:05)
-- [ ] N27 Von Hand als Spam markierte Mails gesammelt exportieren (unter Spam), um die Filter zu verbessern (29.12. 19:03)
-- [ ] N28 Schreiben: nach Auswahl eines Adress-Vorschlags steht der Cursor am Ende
+- [x] N26 Unerkannte "Amtsgericht"-Mail; Absenderprüfung allgemeiner mit Punkten für Name vor und nach dem @ (29.12. 04:35, 14:05)
+- [x] N27 Von Hand als Spam markierte Mails gesammelt exportieren (unter Spam), um die Filter zu verbessern (29.12. 19:03)
+- [x] N28 Schreiben: nach Auswahl eines Adress-Vorschlags steht der Cursor am Ende
 - [ ] N29 Mail schreiben: Bedienung grundlegend neu
-- [ ] N30 "Vermutlich Spam" bleibt auch ohne Netz sichtbar (30.12. 00:10)
-- [ ] N31 Frage: Warum lädt April früher als der Rest?
-- [ ] N32 Unscharfe Treffer anders darstellen und filterbar machen, gut in die Oberfläche eingefügt
-- [ ] N33 Debug-Ansicht für Suchergebnisse (warum wurde etwas gefunden)
+- [x] N30 "Vermutlich Spam" bleibt auch ohne Netz sichtbar (30.12. 00:10)
+- [x] N31 Frage: Warum lädt April früher als der Rest? Antwort: vermutlich laden die Konten in 500er-Schritten; ein ruhiges Konto reicht damit viel weiter zurück
+- [x] N32 Unscharfe Treffer anders darstellen und filterbar machen, gut in die Oberfläche eingefügt
+- [x] N33 Debug-Ansicht für Suchergebnisse (warum wurde etwas gefunden)
 - [ ] N34 Kalender: ältere Termine sehen; hochscrollen bzw. Leiste nach rechts wischen und kurz halten, mit Animation
 - [ ] N35 KI: einzelne, getrennte Chats
 - [ ] N36 KI: bei unklarem Absender nachfragen ("Jürgen": welche Adresse?); bei Firmen wie Amazon alle Adressen zusammen, ohne Nachfrage
-- [ ] N37 Absturz beim Aufklappen der Header (Build 151)
-- [ ] N38 Fehler "BAD Could not parse command" bei der Suche mit Umlauten (Gmail)
-- [ ] N39 KI antwortet mit Paketen auf andere Fragen; findet genannte Adressen nicht; liest die Mail nicht
+- [x] N37 Absturz beim Aufklappen der Header (Build 151)
+- [x] N38 Fehler "BAD Could not parse command" bei der Suche mit Umlauten (Gmail)
+- [x] N39 KI antwortet mit Paketen auf andere Fragen; findet genannte Adressen nicht; liest die Mail nicht
+
+N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen.

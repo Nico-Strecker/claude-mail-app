@@ -628,5 +628,17 @@ class LogicTest {
         check(explain("gutschien").fuzzy)
         check(explain("festnetz").found == null)
     }
+
+    @Test
+    fun fakeAuthorityAndDisguisedSender() {
+        val spam = de.nico.mail.security.domain.Spam
+        check(spam.fakeAuthority("Amtsgericht Musterstadt", "4471902256@anbieter.com"))
+        check(!spam.fakeAuthority("Amtsgericht Musterstadt", "poststelle@justiz.bayern.de"))
+        check(spam.oddName("4471902256@anbieter.com") == 2)
+        check(spam.oddName("noreply-20261229@firma.de") == 0)
+        check(spam.oddName("max.mustermann1990@firma.de") == 0)
+        check(spam.disguisedLetters("&#72;&#97;&#108;&#108;&#111; ".repeat(4)))
+        check(!spam.disguisedLetters("Gr&#252;&#223;e &#38; mehr ".repeat(20)))
+    }
 }
 

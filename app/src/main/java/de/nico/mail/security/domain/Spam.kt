@@ -110,6 +110,36 @@ object Spam {
 
     private val pressure = Regex("(?i)letzte (erinnerung|mahnung|aufforderung|warnung)|sofort handeln|dringend|(konto|account).{0,30}(gesperrt|eingeschr[aä]nkt|verifizier|best[aä]tig)|verifizierung|final (notice|warning)|urgent|suspended")
 
+    private val authority = Regex("(?i)\\b(amtsgericht|landgericht|finanzamt|polizei|zollamt|hauptzollamt|staatsanwaltschaft|gerichtsvollzieher|bundeszentralamt|bundeskriminalamt)")
+    private val germanEndings = setOf("de", "at", "ch", "eu", "bayern", "berlin", "hamburg", "nrw")
+
+    /** Deutsche Behörden schreiben nicht von ausländischen Adressen. */
+    fun fakeAuthority(name: String, address: String) =
+        authority.containsMatchIn(name) && address.substringAfter('@').substringAfterLast('.').lowercase() !in germanEndings
+
+    private val robot = Regex("(?i)^(no-?reply|do-?not-?reply|bounce|reply|notification|news|info|service|mailer)")
+
+    /** Punkte für den Teil vor dem @, getrennt von der Domain: höchstens 2, allein reicht das nie. */
+    fun oddName(address: String): Int {
+        val name = address.substringBefore('@').lowercase()
+        if (name.length < 8 || robot.containsMatchIn(name)) return 0
+        val digits = name.count { it.isDigit() }
+        return when {
+            digits >= 8 && digits * 10 >= name.length * 6 -> 2
+            looksRandom(name.filter { it != '.' && it != '_' }) && digits >= 3 -> 1
+            else -> 0
+        }
+    }
+
+    private val entity = Regex("&#(x[0-9a-fA-F]{2}|\\d{2,3});")
+
+    /** Gewöhnliche Buchstaben als Zahlencodes geschrieben: damit Filter die Wörter nicht lesen. */
+    fun disguisedLetters(html: String) = entity.findAll(html.take(300_000)).count { found ->
+        val value = found.groupValues[1]
+        val code = if (value.startsWith("x")) value.drop(1).toInt(16) else value.toInt()
+        code in 65..90 || code in 97..122
+    } >= 15
+
     /** Die Punkte-Prüfungen einzeln, damit man nachsehen kann, was angeschlagen hat. [html] erst nach dem Laden. */
     fun signals(m: Mail, html: String? = null, text: String? = null): List<Step> {
         val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
@@ -128,6 +158,9 @@ object Spam {
             (html?.let { redirect(it, m.fromAddress) } ?: 0).let {
                 Step("Ein Link versteckt sein Ziel hinter der Weiterleitung einer Suchmaschine", it > 0, it)
             },
+            Step("Der Name klingt nach einer deutschen Behörde, die Adresse ist aber ausländisch", fakeAuthority(m.from, m.fromAddress), 3),
+            oddName(m.fromAddress).let { Step("Der Teil vor dem @ sieht maschinell erzeugt aus", it > 0, it) },
+            Step("Normale Buchstaben sind als Zahlencodes versteckt", html != null && disguisedLetters(html), 3),
             Step("Nur ein verlinktes Bild, dazu ein unsichtbarer Fülltext ohne Bezug", html != null && text != null && decoy(text, html), 3),
             Step("Ein Link oder Zählpixel zeigt auf eine nackte IP-Adresse", html != null && linksToBareIp(html), 2),
         )
@@ -144,7 +177,8 @@ object Spam {
         val hits = signals(m, html, text).filter { it.hit }
         var score = hits.sumOf { it.points }
         val reasons = hits.map { it.title }.toMutableList()
-        if (m.from.equals(m.fromAddress, true) && score > 0) {
+        // Der fehlende Name zählt nicht, wenn nur die Adresse selbst auffällt
+        if (m.from.equals(m.fromAddress, true) && score > oddName(m.fromAddress)) {
             score += 1
             reasons += "Kein Absendername"
         }

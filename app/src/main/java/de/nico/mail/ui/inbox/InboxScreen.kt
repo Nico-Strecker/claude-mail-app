@@ -418,7 +418,15 @@ fun InboxScreen(model: AppModel) {
                             }
                             Box {
                                 IconButton({ sorting = true }) {
-                                    Icon(Icons.AutoMirrored.Outlined.Sort, "Sortieren", tint = if (model.sort == SortMode.NEWEST && !model.onlyFiles && !model.onlyUnread) White else Green)
+                                    // Grünes Zeichen: andere Sortierung. Zahl daran: so viele Filter sind aktiv.
+                                    val count = listOf(model.onlyFiles, model.onlyUnread).count { it }
+                                    Box {
+                                        Icon(Icons.AutoMirrored.Outlined.Sort, "Sortieren und filtern", tint = if (model.sort == SortMode.NEWEST) White else Green)
+                                        if (count > 0) Box(
+                                            Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-6).dp).size(14.dp).clip(CircleShape).background(Green),
+                                            contentAlignment = Alignment.Center,
+                                        ) { Text("$count", color = Color.Black, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold) }
+                                    }
                                 }
                                 SortMenu(model, sorting, filters = true) { sorting = false }
                             }
@@ -496,11 +504,15 @@ private fun RoundButton(onClick: () -> Unit, content: @Composable () -> Unit) =
 
 @Composable
 fun SortMenu(model: AppModel, open: Boolean, filters: Boolean = false, close: () -> Unit) = DropdownMenu(open, close) {
+    @Composable
+    fun heading(text: String) = Text(text, Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp), color = Grey, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    if (filters) heading("SORTIEREN")
     SortMode.entries.forEach { mode ->
         DropdownMenuItem({ Text(mode.label, color = if (model.sort == mode) Green else White) }, { model.sort = mode; close() })
     }
     if (filters) {
         HorizontalDivider(color = Line)
+        heading("FILTERN")
         @Composable
         fun toggle(label: String, on: Boolean, set: (Boolean) -> Unit) = DropdownMenuItem(
             { Text(label, color = if (on) Green else White) }, { set(!on); close() },
