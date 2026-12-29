@@ -110,13 +110,6 @@ object Spam {
 
     private val pressure = Regex("(?i)letzte (erinnerung|mahnung|aufforderung|warnung)|sofort handeln|dringend|(konto|account).{0,30}(gesperrt|eingeschr[aä]nkt|verifizier|best[aä]tig)|verifizierung|final (notice|warning)|urgent|suspended")
 
-    private val authority = Regex("(?i)\\b(amtsgericht|landgericht|finanzamt|polizei|zollamt|hauptzollamt|staatsanwaltschaft|gerichtsvollzieher|bundeszentralamt|bundeskriminalamt)")
-    private val germanEndings = setOf("de", "at", "ch", "eu", "bayern", "berlin", "hamburg", "nrw")
-
-    /** Deutsche Behörden schreiben nicht von ausländischen Adressen. */
-    fun fakeAuthority(name: String, address: String) =
-        authority.containsMatchIn(name) && address.substringAfter('@').substringAfterLast('.').lowercase() !in germanEndings
-
     private val robot = Regex("(?i)^(no-?reply|do-?not-?reply|bounce|reply|notification|news|info|service|mailer)")
 
     /** Punkte für den Teil vor dem @, getrennt von der Domain: höchstens 2, allein reicht das nie. */
@@ -129,6 +122,12 @@ object Spam {
             looksRandom(name.filter { it != '.' && it != '_' }) && digits >= 3 -> 1
             else -> 0
         }
+    }
+
+    /** Name und Adresse haben nichts miteinander zu tun. */
+    fun unrelated(name: String, address: String): Boolean {
+        val words = Regex("\\p{L}{3,}").findAll(name.lowercase()).map { it.value }.toList()
+        return words.isNotEmpty() && '@' !in name && words.none { it in address.lowercase() }
     }
 
     private val entity = Regex("&#(x[0-9a-fA-F]{2}|\\d{2,3});")
@@ -158,7 +157,7 @@ object Spam {
             (html?.let { redirect(it, m.fromAddress) } ?: 0).let {
                 Step("Ein Link versteckt sein Ziel hinter der Weiterleitung einer Suchmaschine", it > 0, it)
             },
-            Step("Der Name klingt nach einer deutschen Behörde, die Adresse ist aber ausländisch", fakeAuthority(m.from, m.fromAddress), 3),
+            Step("Der Name passt in keinem Teil zu dieser Zahlenadresse", oddName(m.fromAddress) > 0 && unrelated(m.from, m.fromAddress), 1),
             oddName(m.fromAddress).let { Step("Der Teil vor dem @ sieht maschinell erzeugt aus", it > 0, it) },
             Step("Normale Buchstaben sind als Zahlencodes versteckt", html != null && disguisedLetters(html), 3),
             Step("Nur ein verlinktes Bild, dazu ein unsichtbarer Fülltext ohne Bezug", html != null && text != null && decoy(text, html), 3),
@@ -168,13 +167,13 @@ object Spam {
 
     const val LIMIT = 3
 
-    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, listed: (String) -> Boolean): Verdict {
+    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, learned: Learned? = null, listed: (String) -> Boolean): Verdict {
         val forged = "Der Absender ist vermutlich gefälscht (DMARC-Prüfung fehlgeschlagen)"
         if (m.dmarcFail) return Verdict(Risk.DANGER, listOf(forged))
         if (trusted) return Verdict(Risk.NONE)
         if (candidates(m.fromAddress).any(listed)) return Verdict(Risk.DANGER, listOf("Die Absender-Domain steht auf einer Phishing-Liste"))
 
-        val hits = signals(m, html, text).filter { it.hit }
+        val hits = (signals(m, html, text) + learned?.signals(m).orEmpty()).filter { it.hit }
         var score = hits.sumOf { it.points }
         val reasons = hits.map { it.title }.toMutableList()
         // Der fehlende Name zählt nicht, wenn nur die Adresse selbst auffällt

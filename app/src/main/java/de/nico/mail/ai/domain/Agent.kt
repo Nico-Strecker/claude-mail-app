@@ -1,6 +1,5 @@
 package de.nico.mail.ai.domain
 
-import de.nico.mail.email.domain.Detect
 import de.nico.mail.email.domain.Mail
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -12,9 +11,9 @@ import java.util.Locale
  * Das Modell kann nur nachschlagen, nie etwas verändern, und seine Antwort wird nur angezeigt.
  */
 object Agent {
-    enum class Kind { COUNT, SEARCH, LIST, HINTS, NONE }
+    enum class Kind { COUNT, SEARCH, LIST, NONE }
 
-    /** [argument] ist je nach Werkzeug eine Kategorie, Suchwörter oder die Art des Hinweises. */
+    /** [argument] ist je nach Werkzeug eine Kategorie oder Suchwörter. */
     data class Tool(val kind: Kind, val argument: String = "", val days: Int = 30)
 
     data class Data(
@@ -32,7 +31,6 @@ object Agent {
 
     private const val DAY = 86_400_000L
     private val categories = listOf("Werbung", "Newsletter", "Social", "Updates", "Relevant")
-    private val hintNames = mapOf("paket" to "Pakete", "rechnung" to "Rechnungen", "termin" to "Termine", "code" to "Codes")
 
     private fun date(time: Long, pattern: String = "dd.MM.") = SimpleDateFormat(pattern, Locale.GERMANY).format(Date(time))
     private fun short(text: String, max: Int) = Prompts.clean(text, max)
@@ -43,11 +41,10 @@ object Agent {
             "ZAEHLEN|Kategorie|Tage  (wie viele, wie oft; Kategorie: ${categories.joinToString()} oder ALLE)\n" +
             "SUCHEN|Suchwörter|Tage  (etwas zu einem Thema, Absender oder Inhalt)\n" +
             "LISTE|Kategorie|Tage  (was ist angekommen, Überblick)\n" +
-            "HINWEISE|paket, rechnung, termin oder code|Tage\n" +
             "KEINS  (die Frage braucht keine Mails)\n" +
             history + "Frage: ${short(question, 300)}"
 
-    private val command = Regex("(ZAEHLEN|ZÄHLEN|SUCHEN|LISTE|HINWEISE|KEINS)\\s*(?:\\|([^|\\n]*))?\\s*(?:\\|\\D{0,8}(\\d{1,4}))?", RegexOption.IGNORE_CASE)
+    private val command = Regex("(ZAEHLEN|ZÄHLEN|SUCHEN|LISTE|KEINS)\\s*(?:\\|([^|\\n]*))?\\s*(?:\\|\\D{0,8}(\\d{1,4}))?", RegexOption.IGNORE_CASE)
 
     fun parse(reply: String): Tool? {
         val found = command.find(reply) ?: return null
@@ -55,13 +52,12 @@ object Agent {
             "ZAEHLEN", "ZÄHLEN" -> Kind.COUNT
             "SUCHEN" -> Kind.SEARCH
             "LISTE" -> Kind.LIST
-            "HINWEISE" -> Kind.HINTS
             else -> Kind.NONE
         }
         val argument = found.groupValues[2].trim().trim('"', '„', '“', '[', ']')
         if (kind == Kind.SEARCH && argument.isBlank()) return null
         // Das Modell schreibt manchmal nur die Vorlage ab
-        if (argument.lowercase() == "suchwörter" || argument.startsWith("paket, rechnung", true)) return null
+        if (argument.isNotEmpty() && planner("", "", 0).contains("|$argument|", ignoreCase = true)) return null
         val days = found.groupValues[3].toIntOrNull()?.coerceIn(1, 3650)
         return Tool(kind, argument, days ?: standardDays(kind))
     }
@@ -91,23 +87,6 @@ object Agent {
     private val counting = Regex("(?i)wie (oft|viele|häufig|viel werbung)|anzahl")
 
     private val address = Regex("[\\p{L}\\p{N}._%+-]+@[\\p{L}\\p{N}.-]+\\.\\p{L}{2,}")
-    private val hintWords = mapOf(
-        "paket" to Regex("(?i)paket|liefer|sendung"), "rechnung" to Regex("(?i)rechnung"),
-        "termin" to Regex("(?i)termin"), "code" to Regex("(?i)\\bcode|einmalpasswort"),
-    )
-
-    /** Ein Hinweis-Werkzeug nur, wenn die Frage selbst davon spricht: sonst kamen Pakete auf die Frage nach dem Lohn. */
-    fun fits(tool: Tool, question: String): Boolean = tool.kind != Kind.HINTS ||
-        hintWords.entries.firstOrNull { it.key in tool.argument.lowercase() }?.value?.containsMatchIn(question) == true
-
-    private val followUp = setOf("nein", "doch", "nicht", "lies", "lese", "lesen", "die", "der", "das", "mail", "mails", "bitte", "mal", "nochmal", "such", "suche", "nach", "genauer", "und", "falsch", "schau", "rein")
-
-    /** „Nein, lies die Mail“ hat allein keinen Inhalt: dann gilt die Frage davor weiter. */
-    fun complete(question: String, previous: String?): String {
-        val words = Regex("\\p{L}+").findAll(question.lowercase()).map { it.value }.toList()
-        return if (previous != null && words.all { it in followUp }) "$previous ($question)" else question
-    }
-
     /** Eindeutige Fragen braucht man dem Modell nicht erst vorzulegen. */
     fun obvious(question: String): Tool? {
         val named = address.find(question)?.value
@@ -119,21 +98,9 @@ object Agent {
     }
 
     /** Wenn das Modell nichts Brauchbares liefert. */
-    fun fallback(question: String): Tool {
-        val q = question.lowercase()
-        val hint = when {
-            "paket" in q || "lieferung" in q || "sendung" in q -> "paket"
-            "rechnung" in q -> "rechnung"
-            "termin" in q -> "termin"
-            "code" in q -> "code"
-            else -> null
-        }
-        return when {
-            hint != null -> Tool(Kind.HINTS, hint, days(question, 30))
-            Regex("überblick|angekommen|neues|erledigen|infos|zusammen").containsMatchIn(q) -> Tool(Kind.LIST, "ALLE", days(question, 7))
-            else -> Tool(Kind.SEARCH, question, days(question, 365))
-        }
-    }
+    fun fallback(question: String): Tool =
+        if (Regex("(?i)überblick|angekommen|neues|erledigen|zusammen").containsMatchIn(question)) Tool(Kind.LIST, "ALLE", days(question, 7))
+        else Tool(Kind.SEARCH, question, days(question, 365))
 
     private fun inPeriod(data: Data, days: Int) = data.mails.filter { it.date >= data.now - days * DAY }
 
@@ -162,16 +129,6 @@ object Agent {
         return Answer(text, "Gezählt: ${chosen?.first ?: "alle Mails"}, $covered Tage")
     }
 
-    fun hints(data: Data, tool: Tool): Answer {
-        val kind = hintNames.keys.firstOrNull { it in tool.argument.lowercase() } ?: "paket"
-        val found = inPeriod(data, tool.days).sortedByDescending { it.date }
-            .flatMap(Detect::of).filter { it.kind == kind }.distinctBy { "${it.value}:${it.mail.fromAddress}" }.take(8)
-        val name = hintNames.getValue(kind)
-        val text = if (found.isEmpty()) "In den letzten ${tool.days} Tagen habe ich keine $name gefunden."
-        else "$name der letzten ${tool.days} Tage:\n" + found.joinToString("\n") { "• ${date(it.mail.date)} ${it.mail.from}: ${it.value} – ${it.mail.subject.take(70)}" }
-        return Answer(text, "Hinweise: $name, ${tool.days} Tage", found.map { it.mail }.distinct().take(3))
-    }
-
     private fun numbered(mails: List<Mail>) =
         mails.mapIndexed { i, m -> "${i + 1}. [${date(m.date)}] ${short(m.from, 40)}: ${short(m.subject, 90)}" }.joinToString("\n")
 
@@ -187,8 +144,9 @@ object Agent {
      * [model] fragt das Modell (wirft bei Ablehnung), [step] meldet, was gerade passiert.
      * [history] sind die letzten Fragen und Antworten.
      */
-    suspend fun run(asked: String, history: List<Pair<String, String>>, data: Data, model: suspend (String) -> String, step: (String) -> Unit): Answer {
-        val question = complete(asked, history.lastOrNull()?.first)
+    suspend fun run(question: String, history: List<Pair<String, String>>, data: Data, model: suspend (String) -> String, step: (String) -> Unit): Answer {
+        // Nachfragen wie „und was kostet das?“ leben vom Thema davor: es zählt bei der Suche schwächer mit
+        val before = history.lastOrNull()?.first.orEmpty()
         suspend fun ask(prompt: String): String? = try {
             model(prompt).ifBlank { null }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
@@ -201,11 +159,10 @@ object Agent {
 
         val past = history.takeLast(2).joinToString("") { "Vorher gefragt: ${short(it.first, 120)}\nDeine Antwort: ${short(it.second, 250)}\n" }
         step("Überlege, was ich dafür brauche …")
-        val tool = obvious(question) ?: ask(planner(question, past, data.now))?.let(::parse)?.takeIf { fits(it, question) } ?: fallback(question)
+        val tool = obvious(question) ?: ask(planner(question, past, data.now))?.let(::parse) ?: fallback(question)
 
         return when (tool.kind) {
             Kind.COUNT -> count(data, tool)
-            Kind.HINTS -> hints(data, tool)
             Kind.NONE -> {
                 step("Antworte …")
                 val reply = ask("Du bist der Assistent einer Mail-App. Antworte kurz auf Deutsch.\n${past}Frage: ${short(question, 300)}")
@@ -227,8 +184,8 @@ object Agent {
                 // Eine genannte Adresse wird genau genommen; das Modell bekommt Adressen gar nicht zu sehen
                 val named = address.find(question)?.value
                 var found = if (named != null) data.mails.filter { it.fromAddress.equals(named, true) }.sortedByDescending { it.date }.take(12)
-                else Prompts.relevantFor("${tool.argument} $question", inPeriod(data, tool.days), data.text, 12)
-                if (found.isEmpty()) found = Prompts.relevantFor(question, data.mails, data.text, 12)
+                else Prompts.relevantFor("${tool.argument} $question", inPeriod(data, tool.days), data.text, 12, before)
+                if (found.isEmpty()) found = Prompts.relevantFor(question, data.mails, data.text, 12, before)
                 if (found.isEmpty()) return Answer("Dazu habe ich in den geladenen Mails nichts gefunden.", "Gesucht: „${tool.argument.take(40)}“")
                 val chosen = if (found.size <= 2) found else {
                     step("Wähle aus ${found.size} Treffern aus …")

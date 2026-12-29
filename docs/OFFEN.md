@@ -262,3 +262,9 @@ Umbau (Plan freigegeben)
 - [x] N39 KI antwortet mit Paketen auf andere Fragen; findet genannte Adressen nicht; liest die Mail nicht
 
 N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen.
+
+- [ ] N40 Generelle Lösungen statt Muster nach Beispielen: Spam, KI-Chat und überall sonst (30.12. 00:44)
+  - [x] Spam lernt aus dem eigenen Postfach; Behörden-Wortliste entfernt
+  - [x] KI: Pakete-Sonderwerkzeug und Wortlisten entfernt; eine Suche für jede Frage
+  - [ ] Rest prüfen: Erkennung von Codes/Paketen/Terminen, Kategorien, Suchmaschinen- und .com.de-Regel
+

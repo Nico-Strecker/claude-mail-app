@@ -607,16 +607,24 @@ class LogicTest {
     }
 
     @Test
-    fun agentAvoidsTheWrongTool() {
+    fun agentAvoidsCopiedTemplates() {
         val agent = de.nico.mail.ai.domain.Agent
         check(agent.parse("SUCHEN|Suchwörter|365") == null)
-        check(agent.parse("HINWEISE|paket, rechnung, termin oder code|30") == null)
-        val packages = agent.parse("HINWEISE|paket|30")!!
-        check(!agent.fits(packages, "Was kostet mein Festnetzvertrag"))
-        check(agent.fits(packages, "Kommt ein Paket?"))
+        check(agent.parse("SUCHEN|Heizung|365") != null)
         check(agent.obvious("such mal info@beispiel.de")!!.argument == "info@beispiel.de")
-        check(agent.complete("nein lies die Mail", "Was kostet der Vertrag") == "Was kostet der Vertrag (nein lies die Mail)")
-        check(agent.complete("Kommt ein Paket?", "Was kostet der Vertrag") == "Kommt ein Paket?")
+    }
+
+    @Test
+    fun retrievalWorksForAnyTopic() {
+        val prompts = de.nico.mail.ai.domain.Prompts
+        val dentist = mail("praxis@zahn.de", "Ihr Kontrolltermin")
+        val heating = mail("service@waerme.de", "Wartung der Heizung")
+        val other = (1..10).map { mail("x$it@laden.de", "Ihr Angebot $it") }
+        val all = other + dentist + heating
+        check(prompts.relevantFor("Wann wird die Heizung gewartet?", all, { "" }, 3).first() == heating)
+        // Tippfehler und Nachfrage mit Thema aus der Frage davor
+        check(prompts.relevantFor("Kontroltermin", all, { "" }, 3).first() == dentist)
+        check(prompts.relevantFor("und wann genau?", all, { "" }, 3, "Ihr Kontrolltermin beim Zahnarzt").first() == dentist)
     }
 
     @Test
@@ -630,15 +638,23 @@ class LogicTest {
     }
 
     @Test
-    fun fakeAuthorityAndDisguisedSender() {
+    fun disguisedSenderAndLearningFromTheMailbox() {
         val spam = de.nico.mail.security.domain.Spam
-        check(spam.fakeAuthority("Amtsgericht Musterstadt", "4471902256@anbieter.com"))
-        check(!spam.fakeAuthority("Amtsgericht Musterstadt", "poststelle@justiz.bayern.de"))
         check(spam.oddName("4471902256@anbieter.com") == 2)
         check(spam.oddName("noreply-20261229@firma.de") == 0)
         check(spam.oddName("max.mustermann1990@firma.de") == 0)
+        check(spam.check(mail("4471902256@anbieter.com", "Hallo").copy(from = "Stadtwerke Musterstadt"), false) { false }.risk == Risk.SUSPECT)
         check(spam.disguisedLetters("&#72;&#97;&#108;&#108;&#111; ".repeat(4)))
         check(!spam.disguisedLetters("Gr&#252;&#223;e &#38; mehr ".repeat(20)))
+
+        // Gelernt wird aus dem, was im Postfach liegt, egal um welches Thema es geht
+        val good = (1..60).map { mail("kollege${it % 5}@verein.de", "Protokoll der Sitzung $it").copy(from = "Sportverein") }
+        val bad = (1..25).map { mail("x$it@quelle$it.info", "Gratis Wundercreme jetzt testen $it").copy(from = "Beauty Club") }
+        val learned = de.nico.mail.security.domain.Learned.train(good, bad)
+        check(learned.chance(mail("neu@woanders.info", "Wundercreme gratis testen").copy(from = "Beauty Club")).first > 0.97)
+        check(learned.chance(mail("neu@verein.de", "Protokoll der Sitzung")).first < 0.5)
+        check(learned.signals(mail("kasse@fremd.com", "Beitrag").copy(from = "Sportverein")).first().hit)
+        check(learned.signals(mail("kollege1@verein.de", "Gratis Wundercreme").copy(from = "Sportverein")).isEmpty())
     }
 }
 

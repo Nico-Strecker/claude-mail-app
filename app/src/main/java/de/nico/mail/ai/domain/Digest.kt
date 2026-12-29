@@ -3,6 +3,7 @@ package de.nico.mail.ai.domain
 import de.nico.mail.email.domain.Detect
 import de.nico.mail.email.domain.Info
 import de.nico.mail.email.domain.Mail
+import de.nico.mail.email.domain.MailIndex
 import kotlin.math.ln
 
 /** Was in einem Zeitraum angekommen ist. Zahlen und Hinweise kommen ohne KI direkt aus den Mails. */
@@ -72,18 +73,32 @@ object Prompts {
         listOf(summary(mails, period), summary(mails, period, false), summary(mails.take(8), period, false)).distinct()
 
     private val word = Regex("[\\p{L}\\p{N}]{3,}")
-    private val filler = setOf("der", "die", "das", "und", "ist", "was", "wie", "wann", "wer", "ich", "mir", "mein", "meine", "habe", "hat", "gibt", "von", "für", "mit", "eine", "ein", "den", "dem", "des", "noch", "mail", "mails", "letzten", "kommt", "welche", "sind", "wo", "fürs", "link", "kostet", "bitte", "mal", "such", "suche", "suchwörter", "nach", "lese", "lies", "nein", "zeig", "finde", "kam", "kamen", "letzte", "letzter", "meinem", "meiner", "hast", "nicht", "warum", "gefunden")
+    /** Nur Funktionswörter; was sonst häufig ist, wertet die Seltenheit von selbst ab. */
+    private val filler = setOf("der", "die", "das", "und", "oder", "ist", "sind", "war", "was", "wie", "wann", "wer", "warum", "ich", "mir", "mich", "mein", "meine", "meinem", "meiner", "habe", "hat", "hast", "gibt", "von", "für", "fürs", "mit", "nach", "bei", "eine", "ein", "einen", "den", "dem", "des", "noch", "nicht", "mal", "bitte", "mail", "mails")
 
-    /** Die zur Frage passenden Mails zuerst, sonst in der gegebenen Reihenfolge. */
-    fun relevantFor(question: String, mails: List<Mail>, text: (Mail) -> String, limit: Int = 5): List<Mail> {
-        val words = word.findAll(question.lowercase()).map { it.value }.filter { it !in filler }.map { it.take(6) }.toSet()
-        if (words.isEmpty()) return emptyList()
+    private fun terms(text: String) = word.findAll(text.lowercase()).map { it.value }.filter { it !in filler }.map { it.take(6) }.toSet()
+
+    /**
+     * Die zur Frage passenden Mails zuerst, sonst in der gegebenen Reihenfolge. Seltene Wörter zählen mehr,
+     * Tippfehler werden verziehen; [context] (die Frage davor) zählt schwächer mit.
+     */
+    fun relevantFor(question: String, mails: List<Mail>, text: (Mail) -> String, limit: Int = 5, context: String = ""): List<Mail> {
+        val own = terms(question)
+        val wanted = terms(context).associateWith { 0.4 } + own.associateWith { 1.0 }
+        if (wanted.isEmpty()) return emptyList()
         val places = mails.map { m -> Triple(m, "${m.from} ${m.fromAddress} ${m.subject}".lowercase(), "${m.preview} ${text(m)}".lowercase()) }
-        // Seltene Wörter sagen mehr: "Festnetz" zählt mehr als "Vertrag", das in jeder zweiten Mail steht
-        val weight = words.associateWith { w -> ln(1.0 + mails.size.toDouble() / (1 + places.count { w in it.second || w in it.third })) }
-        return places.map { (m, head, body) ->
-            m to words.sumOf { (if (it in head) 3 else if (it in body) 1 else 0) * weight.getValue(it) }
-        }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(limit)
+        val heads by lazy { places.map { MailIndex.words(it.second) } }
+        val scores = DoubleArray(mails.size)
+        wanted.forEach { (term, factor) ->
+            var hits = places.indices.mapNotNull { i ->
+                when (term) { in places[i].second -> i to 3; in places[i].third -> i to 1; else -> null }
+            }
+            // Nichts wörtlich: ähnliche Wörter in Absender und Betreff gelten auch
+            if (hits.isEmpty() && term.length >= 4) hits = places.indices.filter { i -> heads[i].any { MailIndex.close(term, it, 1) } }.map { it to 1 }
+            val weight = factor * ln(1.0 + mails.size.toDouble() / (1 + hits.size))
+            hits.forEach { (i, place) -> scores[i] += place * weight }
+        }
+        return places.indices.filter { scores[it] > 0 }.sortedByDescending { scores[it] }.take(limit).map { places[it].first }
     }
 
     /** Sternchen und Rauten aus der Antwort, Listen als Punkte. */

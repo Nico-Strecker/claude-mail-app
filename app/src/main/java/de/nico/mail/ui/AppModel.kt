@@ -54,6 +54,7 @@ import de.nico.mail.folder.domain.Folder
 import de.nico.mail.folder.domain.Rule
 import de.nico.mail.folder.domain.Rules
 import de.nico.mail.security.domain.Risk
+import de.nico.mail.security.domain.Learned
 import de.nico.mail.security.domain.Spam
 import androidx.core.content.pm.PackageInfoCompat
 import de.nico.mail.shared.formatSize
@@ -169,7 +170,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
         val address = mail.fromAddress.lowercase()
         val body = bodies[mail.key]
-        var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, Blocklist::contains)
+        var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, learned, Blocklist::contains)
         // Ohne geladenen Text gilt, was er früher ergeben hat
         if (body == null && address !in settings.trusted) warned[mail.key]?.let { if (it.risk > checked.risk) checked = it }
         return if (address in settings.suspects && checked.risk != Risk.DANGER) {
@@ -181,7 +182,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Was der Text über eine Mail verrät, dauerhaft merken. Aus jedem Thread aufrufbar. */
     private fun judge(mail: Mail, body: Body): Pair<String, Verdict> =
-        mail.key to Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, body.html, body.text, Blocklist::contains)
+        mail.key to Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, body.html, body.text, learned, Blocklist::contains)
 
     private fun keepWarnings(found: List<Pair<String, Verdict>>) {
         val next = warned.toMutableMap()
@@ -198,7 +199,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Mailtexte, die gerade im Arbeitsspeicher liegen: Anzahl und Zeichen mal zwei. */
     fun loadedTexts() = bodies.size to bodies.values.sumOf { (it.text.length + (it.html?.length ?: 0)) * 2L }
 
-    fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html, bodies[mail.key]?.text)
+    fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html, bodies[mail.key]?.text) + learned?.signals(mail).orEmpty()
+
+    /** Aus dem eigenen Postfach gelernt; einmal je App-Start, sobald Mails geladen sind. */
+    private var learned by mutableStateOf<Learned?>(null)
+    private var learning: Job? = null
+
+    private fun learn() {
+        if (!settings.spamCheck || learning != null) return
+        learning = io(spinner = false) {
+            val junk = accounts.flatMap { a -> runCatching { net { MailClient.load(a, Mailbox.SPAM, limit = 200) } }.getOrDefault(emptyList()) }
+            val marked = spamMarks
+            val bad = junk + mails.filter { m -> marked.any { it.date == m.date && it.subject == m.subject } }
+            val keys = bad.mapTo(HashSet()) { it.key }
+            val good = mails.filter { !it.unread && it.key !in keys && it.fromAddress.lowercase() !in settings.suspects }
+            learned = withContext(Dispatchers.Default) { Learned.train(good, bad) }
+        }
+    }
 
     private fun updateBlocklist() = viewModelScope.launch {
         if (!settings.spamCheck) return@launch
@@ -406,6 +423,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             prefetch()
             keepOffline()
+            learn()
         }.also { job -> job.invokeOnCompletion { if (!job.isCancelled) viewModelScope.launch { loadOlder() } } }
     }
 
