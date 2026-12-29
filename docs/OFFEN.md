@@ -247,3 +247,6 @@ Umbau (Plan freigegeben)
 - [x] N24 KI-Ablehnung darf die App nie beenden; Absturzbericht mit Build-Nummer (29.12. 14:05)
 - [x] N25 "Gelesen" in der Benachrichtigung schließt die Leiste nicht (29.12. 14:05), am Gerät zu bestätigen
 - [ ] N26 Unerkannte "Amtsgericht"-Mail; Absenderprüfung allgemeiner mit Punkten für Name vor und nach dem @ (29.12. 04:35, 14:05)
+- [ ] N27 Von Hand als Spam markierte Mails gesammelt exportieren (unter Spam), um die Filter zu verbessern (29.12. 19:03)
+- [ ] N28 Schreiben: nach Auswahl eines Adress-Vorschlags steht der Cursor am Ende
+- [ ] N29 Mail schreiben: Bedienung grundlegend neu

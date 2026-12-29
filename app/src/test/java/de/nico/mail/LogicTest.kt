@@ -570,7 +570,7 @@ class LogicTest {
         assertEquals(1, d.suspicious)
         assertEquals(listOf(code), d.readable)
         assertEquals("482913", d.infos.first().value)
-        assertEquals(listOf(code), Prompts.relevantFor("Wie ist mein Anmeldecode?", listOf(old, code)) { "" })
+        assertEquals(listOf(code), Prompts.relevantFor("Wie ist mein Anmeldecode?", listOf(old, code), { "" }))
         assertTrue(Prompts.summary(List(500) { code }, "24 Stunden").length < 6200)
         assertEquals("• eins\n• zwei", Prompts.tidy("* **eins**\n- zwei"))
     }
