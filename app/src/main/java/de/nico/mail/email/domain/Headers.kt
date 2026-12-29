@@ -13,6 +13,23 @@ object Headers {
     }
 
     /**
+     * Ohne Umbruch darf keine Zeile endlos werden: Android kann nur begrenzt breit zeichnen und stürzt sonst ab.
+     * Getrennt wird an Leerzeichen; nur ein einzelnes überlanges Wort wird hart geteilt.
+     */
+    fun limit(value: String, max: Int = 600): String {
+        if (value.length <= max) return value
+        val out = StringBuilder()
+        var rest = value
+        while (rest.length > max) {
+            val space = rest.lastIndexOf(' ', max)
+            val cut = if (space > 0) space else max
+            out.append(rest, 0, cut).append('\n')
+            rest = rest.substring(if (space > 0) cut + 1 else cut)
+        }
+        return out.append(rest).toString()
+    }
+
+    /**
      * SPF, DKIM und DMARC laut Server. Nur die oberste Prüfzeile zählt: sie stammt vom eigenen Postfach,
      * tiefere könnte der Absender selbst hineingeschrieben haben.
      */

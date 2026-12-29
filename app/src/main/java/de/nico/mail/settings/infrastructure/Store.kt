@@ -1,5 +1,7 @@
 package de.nico.mail.settings.infrastructure
 
+import de.nico.mail.security.domain.Risk
+import de.nico.mail.security.domain.Verdict
 import de.nico.mail.email.domain.Body
 import de.nico.mail.email.domain.Attachment
 import de.nico.mail.email.domain.Recipients
@@ -111,6 +113,22 @@ class Store(private val context: Context) {
     var ruleDone: Set<String>
         get() = prefs.getStringSet("ruleDone", emptySet())!!.toSet()
         set(v) = prefs.edit().putStringSet("ruleDone", v.toList().takeLast(3000).toSet()).apply()
+
+    /** Warnungen, die erst der Mailtext ergab: ohne Netz ist der Text nicht da, die Warnung soll es bleiben. */
+    var warned: Map<String, Verdict>
+        get() = runCatching {
+            array("warned").associate { o ->
+                val reasons = o.getJSONArray("r")
+                o.getString("k") to Verdict(Risk.valueOf(o.getString("v")), List(reasons.length()) { reasons.getString(it) })
+            }
+        }.getOrDefault(emptyMap())
+        set(map) {
+            val a = JSONArray()
+            map.entries.toList().takeLast(1500).forEach {
+                a.put(JSONObject().put("k", it.key).put("v", it.value.risk.name).put("r", JSONArray(it.value.reasons)))
+            }
+            prefs.edit().putString("warned", a.toString()).apply()
+        }
 
     /** Verschiebungen, die der Server noch nicht bestätigt hat (nur Konto, Ordner und Nummer). */
     var pending: List<PendingMove>

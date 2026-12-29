@@ -596,4 +596,27 @@ class LogicTest {
         assertEquals(Agent.Tool(Agent.Kind.LIST, "Werbung", 7), Agent.parse("Gern: LISTE|Werbung|7 Tage"))
         assertEquals(listOf(1, 3), Agent.numbers("1, 3 und 9", 4))
     }
+
+    @Test
+    fun longHeaderLinesAreBroken() {
+        val long = "a".repeat(1500) + " " + "wort ".repeat(400)
+        val out = de.nico.mail.email.domain.Headers.limit(long)
+        assert(out.lines().all { it.length <= 600 })
+        check(long.filterNot { it == ' ' } == out.filterNot { it == ' ' || it == '\n' })
+        check(de.nico.mail.email.domain.Headers.limit("kurz") == "kurz")
+    }
+
+    @Test
+    fun agentAvoidsTheWrongTool() {
+        val agent = de.nico.mail.ai.domain.Agent
+        check(agent.parse("SUCHEN|Suchwörter|365") == null)
+        check(agent.parse("HINWEISE|paket, rechnung, termin oder code|30") == null)
+        val packages = agent.parse("HINWEISE|paket|30")!!
+        check(!agent.fits(packages, "Was kostet mein Festnetzvertrag"))
+        check(agent.fits(packages, "Kommt ein Paket?"))
+        check(agent.obvious("such mal info@beispiel.de")!!.argument == "info@beispiel.de")
+        check(agent.complete("nein lies die Mail", "Was kostet der Vertrag") == "Was kostet der Vertrag (nein lies die Mail)")
+        check(agent.complete("Kommt ein Paket?", "Was kostet der Vertrag") == "Kommt ein Paket?")
+    }
 }
+

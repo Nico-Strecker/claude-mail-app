@@ -244,7 +244,7 @@ private fun HeaderSource(fields: List<Pair<String, String>>) {
                     fields.forEachIndexed { i, (name, value) ->
                         val line = buildAnnotatedString {
                             withStyle(SpanStyle(color = Green, fontWeight = FontWeight.Bold)) { append("$name: ") }
-                            append(value)
+                            append(Headers.limit(value))
                         }
                         Text(
                             linked(line, leave),

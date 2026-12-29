@@ -250,3 +250,13 @@ Umbau (Plan freigegeben)
 - [ ] N27 Von Hand als Spam markierte Mails gesammelt exportieren (unter Spam), um die Filter zu verbessern (29.12. 19:03)
 - [ ] N28 Schreiben: nach Auswahl eines Adress-Vorschlags steht der Cursor am Ende
 - [ ] N29 Mail schreiben: Bedienung grundlegend neu
+- [ ] N30 "Vermutlich Spam" bleibt auch ohne Netz sichtbar (30.12. 00:10)
+- [ ] N31 Frage: Warum lädt April früher als der Rest?
+- [ ] N32 Unscharfe Treffer anders darstellen und filterbar machen, gut in die Oberfläche eingefügt
+- [ ] N33 Debug-Ansicht für Suchergebnisse (warum wurde etwas gefunden)
+- [ ] N34 Kalender: ältere Termine sehen; hochscrollen bzw. Leiste nach rechts wischen und kurz halten, mit Animation
+- [ ] N35 KI: einzelne, getrennte Chats
+- [ ] N36 KI: bei unklarem Absender nachfragen ("Jürgen": welche Adresse?); bei Firmen wie Amazon alle Adressen zusammen, ohne Nachfrage
+- [ ] N37 Absturz beim Aufklappen der Header (Build 151)
+- [ ] N38 Fehler "BAD Could not parse command" bei der Suche mit Umlauten (Gmail)
+- [ ] N39 KI antwortet mit Paketen auf andere Fragen; findet genannte Adressen nicht; liest die Mail nicht

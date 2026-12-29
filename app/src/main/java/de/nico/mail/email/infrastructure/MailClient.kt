@@ -3,6 +3,7 @@ package de.nico.mail.email.infrastructure
 import de.nico.mail.shared.decodeEntities
 import com.sun.mail.imap.IMAPFolder
 import com.sun.mail.imap.IMAPStore
+import com.sun.mail.imap.protocol.IMAPProtocol
 import java.io.ByteArrayOutputStream
 import java.util.Date
 import java.util.Properties
@@ -61,6 +62,19 @@ object MailClient {
         putAll(testProps)
     }
 
+    /**
+     * Die Bibliothek schaltet bei Gmail von selbst "UTF8=ACCEPT" ein und schickt Suchworte mit Umlauten dann in einer
+     * Form, die Gmail mit "BAD Could not parse command" ablehnt. Ohne die Erweiterung sendet sie "CHARSET UTF-8".
+     */
+    private fun newStore(session: Session): IMAPStore = object : IMAPStore(session, javax.mail.URLName("imaps", null, -1, null, null, null), "imaps", true) {
+        override fun newIMAPProtocol(host: String?, port: Int): IMAPProtocol =
+            object : IMAPProtocol(name, host, port, this.session.properties, isSSL, this.logger) {
+                override fun enable(cap: String) {
+                    if (!cap.equals("UTF8=ACCEPT", true)) super.enable(cap)
+                }
+            }
+    }
+
     /** Eigene Verbindungen für Laden, Suchen und Öffnen, damit nichts aufeinander wartet. */
     private enum class Lane { SYNC, USER, SEARCH }
 
@@ -76,7 +90,7 @@ object MailClient {
         synchronized(connection) {
             // isConnected prüft mit NOOP, ob der Server die Verbindung noch hält
             val store = connection.store?.takeIf { it.isConnected }
-                ?: (Session.getInstance(imapProps()).getStore("imaps") as IMAPStore).also {
+                ?: newStore(Session.getInstance(imapProps())).also {
                     it.connect(a.imapHost, a.imapPort, a.email, a.password)
                     connection.store = it
                 }
@@ -97,7 +111,7 @@ object MailClient {
     fun watch(a: Account, open: (AutoCloseable) -> Unit, changed: () -> Unit) {
         // Server beenden IDLE nach rund 29 Minuten; danach gilt die Verbindung als tot und wird neu aufgebaut
         val props = imapProps().apply { put("mail.imaps.timeout", (28 * 60_000).toString()) }
-        val store = Session.getInstance(props).getStore("imaps") as IMAPStore
+        val store = newStore(Session.getInstance(props))
         open(AutoCloseable { store.close() })
         store.use {
             it.connect(a.imapHost, a.imapPort, a.email, a.password)

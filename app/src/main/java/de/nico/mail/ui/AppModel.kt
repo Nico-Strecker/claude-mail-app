@@ -167,10 +167,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         blocklist // neu bewerten, sobald die Liste geladen ist
         if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
         val address = mail.fromAddress.lowercase()
-        val checked = Spam.check(mail, address in settings.trusted, bodies[mail.key]?.html, bodies[mail.key]?.text, Blocklist::contains)
+        val body = bodies[mail.key]
+        var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, Blocklist::contains)
+        // Ohne geladenen Text gilt, was er früher ergeben hat
+        if (body == null && address !in settings.trusted) warned[mail.key]?.let { if (it.risk > checked.risk) checked = it }
         return if (address in settings.suspects && checked.risk != Risk.DANGER) {
             Verdict(Risk.SUSPECT, listOf("Von dir als vermutlich Spam markiert") + checked.reasons)
         } else checked
+    }
+
+    private var warned by mutableStateOf(store.warned)
+
+    /** Was der Text über eine Mail verrät, dauerhaft merken. Aus jedem Thread aufrufbar. */
+    private fun judge(mail: Mail, body: Body): Pair<String, Verdict> =
+        mail.key to Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, body.html, body.text, Blocklist::contains)
+
+    private fun keepWarnings(found: List<Pair<String, Verdict>>) {
+        val next = warned.toMutableMap()
+        found.forEach { (key, verdict) -> if (verdict.risk == Risk.NONE) next -= key else next[key] = verdict }
+        if (next != warned) {
+            warned = next
+            store.warned = next
+        }
     }
 
     fun listed(domain: String) = Blocklist.contains(domain)
@@ -515,13 +533,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 // Je Ordner in Paketen: der Ordner wird nur einmal geöffnet statt für jede Mail
                 for ((from, group) in missing.groupBy { it.account to it.box }) {
                     for (part in group.chunked(20)) {
+                        val found = mutableListOf<Pair<String, Verdict>>()
                         val done = runCatching {
                             net {
                                 MailClient.bodies(acc(from.first), from.second, part.map { it.uid }) { uid, body ->
-                                    store.saveBody(part.first { it.uid == uid }, body)
+                                    val mail = part.first { it.uid == uid }
+                                    store.saveBody(mail, body)
+                                    found += judge(mail, body)
                                 }
                             }
                         }
+                        keepWarnings(found)
                         // Ohne Netz hier aufhören; beim nächsten Laden geht es weiter
                         if (done.isFailure) return@io
                         offlineLeft = (offlineLeft - part.size).coerceAtLeast(0)
@@ -534,6 +556,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun remember(key: String, body: Body) {
+        (mails.firstOrNull { it.key == key } ?: boxMails.firstOrNull { it.key == key } ?: results.firstOrNull { it.key == key })
+            ?.let { keepWarnings(listOf(judge(it, body))) }
         bodies = (bodies - key + (key to body)).entries.toList().takeLast(30).associate { it.toPair() }
     }
 
@@ -663,8 +687,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun agentData() = de.nico.mail.ai.domain.Agent.Data(
         mails.filter { verdict(it).risk == de.nico.mail.security.domain.Risk.NONE },
         { if (Rules.relevant(settings.rules, it)) "Relevant" else it.category },
-        ::savedText, System.currentTimeMillis(),
+        ::savedText, System.currentTimeMillis(), ::fullText,
     )
+
+    private suspend fun fullText(mail: Mail): String = savedText(mail).ifBlank {
+        runCatching { net { MailClient.body(acc(mail.account), mail.box, mail.uid, markRead = false) } }.getOrNull()
+            ?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html.orEmpty()) }.take(4000) }.orEmpty()
+    }
 
     fun openAssistant() {
         if (accounts.isNotEmpty() && stack.last().screen != Screen.Assistant) go(Screen.Assistant)

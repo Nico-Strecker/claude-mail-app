@@ -3,6 +3,7 @@ package de.nico.mail.ai.domain
 import de.nico.mail.email.domain.Detect
 import de.nico.mail.email.domain.Info
 import de.nico.mail.email.domain.Mail
+import kotlin.math.ln
 
 /** Was in einem Zeitraum angekommen ist. Zahlen und Hinweise kommen ohne KI direkt aus den Mails. */
 data class Digest(
@@ -71,16 +72,17 @@ object Prompts {
         listOf(summary(mails, period), summary(mails, period, false), summary(mails.take(8), period, false)).distinct()
 
     private val word = Regex("[\\p{L}\\p{N}]{3,}")
-    private val filler = setOf("der", "die", "das", "und", "ist", "was", "wie", "wann", "wer", "ich", "mir", "mein", "meine", "habe", "hat", "gibt", "von", "für", "mit", "eine", "ein", "den", "dem", "des", "noch", "mail", "mails", "letzten", "kommt", "welche", "sind")
+    private val filler = setOf("der", "die", "das", "und", "ist", "was", "wie", "wann", "wer", "ich", "mir", "mein", "meine", "habe", "hat", "gibt", "von", "für", "mit", "eine", "ein", "den", "dem", "des", "noch", "mail", "mails", "letzten", "kommt", "welche", "sind", "wo", "fürs", "link", "kostet", "bitte", "mal", "such", "suche", "suchwörter", "nach", "lese", "lies", "nein", "zeig", "finde", "kam", "kamen", "letzte", "letzter", "meinem", "meiner", "hast", "nicht", "warum", "gefunden")
 
     /** Die zur Frage passenden Mails zuerst, sonst in der gegebenen Reihenfolge. */
     fun relevantFor(question: String, mails: List<Mail>, text: (Mail) -> String, limit: Int = 5): List<Mail> {
         val words = word.findAll(question.lowercase()).map { it.value }.filter { it !in filler }.map { it.take(6) }.toSet()
         if (words.isEmpty()) return emptyList()
-        return mails.map { m ->
-            val head = "${m.from} ${m.fromAddress} ${m.subject}".lowercase()
-            val body = "${m.preview} ${text(m)}".lowercase()
-            m to words.sumOf { (if (it in head) 3L else 0L) + (if (it in body) 1L else 0L) }
+        val places = mails.map { m -> Triple(m, "${m.from} ${m.fromAddress} ${m.subject}".lowercase(), "${m.preview} ${text(m)}".lowercase()) }
+        // Seltene Wörter sagen mehr: "Festnetz" zählt mehr als "Vertrag", das in jeder zweiten Mail steht
+        val weight = words.associateWith { w -> ln(1.0 + mails.size.toDouble() / (1 + places.count { w in it.second || w in it.third })) }
+        return places.map { (m, head, body) ->
+            m to words.sumOf { (if (it in head) 3 else if (it in body) 1 else 0) * weight.getValue(it) }
         }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(limit)
     }
 
