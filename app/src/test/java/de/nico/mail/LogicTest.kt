@@ -1,5 +1,9 @@
 package de.nico.mail
 
+import de.nico.mail.settings.infrastructure.Updater
+import de.nico.mail.settings.infrastructure.Release
+import de.nico.mail.settings.domain.notifyMode
+import de.nico.mail.settings.domain.NotifyMode
 
 import de.nico.mail.email.domain.Headers
 import de.nico.mail.email.domain.AutoRead
@@ -535,5 +539,21 @@ class LogicTest {
         assertEquals(Risk.SUSPECT, Spam.check(fake, false) { false }.risk)
         assertEquals(Risk.SUSPECT, Spam.check(mail("info@beispiel.de", "Hallo"), false, link) { false }.risk)
         assertEquals(Risk.NONE, Spam.check(mail("info@beispiel.de", "Letzte Erinnerung: Elternabend"), false) { false }.risk)
+    }
+
+    @Test fun notifyPerCategory() {
+        val s = Settings()
+        assertEquals(NotifyMode.NOW, s.notifyMode(""))
+        assertEquals(NotifyMode.BUNDLE, s.notifyMode("Werbung"))
+        assertEquals(NotifyMode.OFF, s.copy(notifyOther = false).notifyMode("Social"))
+        assertEquals(NotifyMode.OFF, s.copy(notifyBy = mapOf("" to NotifyMode.OFF)).notifyMode(""))
+    }
+
+    @Test fun updateOnlyFromOwnProject() {
+        val url = "https://github.com/Nico-Strecker/claude-mail-app/releases/download/build-7/mail.apk"
+        fun json(u: String) = "{\"tag_name\":\"build-7\",\"assets\":[{\"name\":\"mail.apk\",\"browser_download_url\":\"$u\",\"size\":5}]}"
+        assertEquals(Release(7, url, 5), Updater.parse(json(url)))
+        assertEquals(null, Updater.parse(json("https://example.org/mail.apk")))
+        assertEquals(null, Updater.parse("kaputt"))
     }
 }

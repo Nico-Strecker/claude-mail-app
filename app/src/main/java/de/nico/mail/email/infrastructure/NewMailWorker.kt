@@ -28,6 +28,8 @@ import de.nico.mail.security.domain.Risk
 import de.nico.mail.security.domain.Spam
 import de.nico.mail.security.infrastructure.Blocklist
 import de.nico.mail.settings.infrastructure.Store
+import de.nico.mail.settings.domain.notifyMode
+import de.nico.mail.settings.domain.NotifyMode
 
 class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
@@ -90,9 +92,10 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
                 val account = accounts.firstOrNull { it.email == email } ?: return@forEach
                 runCatching { MailClient.setRead(account, Mailbox.INBOX, list.map { it.uid }, true, background = true) }
             }
-            val (important, others) = (unread - old.toSet()).filter(::harmless).filterNot { Rules.muted(settings.rules, it) }
-                .partition { Rules.relevant(settings.rules, it) }
-            if (settings.notifyOther) reportOthers(applicationContext, store, others, now)
+            val heard = (unread - old.toSet()).filter(::harmless).filterNot { Rules.muted(settings.rules, it) }
+                .groupBy { settings.notifyMode(if (Rules.relevant(settings.rules, it)) "" else it.category) }
+            val important = heard[NotifyMode.NOW].orEmpty()
+            reportOthers(applicationContext, store, heard[NotifyMode.BUNDLE].orEmpty(), now)
             val fresh = unread.filter { it.date > since }
             // Für die Anzeige in den Einstellungen, damit man sieht, ob Android die Prüfung überhaupt ausführt
             store.lastCheck = now
@@ -113,7 +116,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             post(applicationContext, "mail", "Neue Mails", relevant.map(::note))
         }
 
-        /** Sonstige Mails kommen gesammelt, höchstens alle zehn Minuten. */
+        /** Gesammelte Kategorien kommen höchstens alle zehn Minuten. */
         private fun reportOthers(context: Context, store: Store, others: List<Mail>, now: Long) {
             // Beim ersten Mal nur den Stand merken, sonst käme alles Alte auf einmal
             if (store.otherUntil == 0L) {
@@ -124,7 +127,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             if (waiting.isEmpty() || now - store.otherAt < OTHER_EVERY) return
             store.otherAt = now
             store.otherUntil = waiting.maxOf { it.date }
-            post(context, "other", "Sonstige Mails", waiting.map(::note))
+            post(context, "other", "Gesammelte Mails", waiting.map(::note))
         }
 
         private fun online() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

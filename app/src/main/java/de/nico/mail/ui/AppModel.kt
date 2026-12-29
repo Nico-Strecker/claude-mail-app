@@ -53,6 +53,10 @@ import de.nico.mail.folder.domain.Rule
 import de.nico.mail.folder.domain.Rules
 import de.nico.mail.security.domain.Risk
 import de.nico.mail.security.domain.Spam
+import androidx.core.content.pm.PackageInfoCompat
+import de.nico.mail.shared.formatSize
+import de.nico.mail.settings.infrastructure.Release
+import de.nico.mail.settings.infrastructure.Updater
 import de.nico.mail.security.domain.Verdict
 import de.nico.mail.security.infrastructure.Blocklist
 import de.nico.mail.sender.infrastructure.AccountImages
@@ -627,6 +631,50 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun offlineUsage() = store.textUsage()
+
+    /** Stand des Update-Knopfs. */
+    data class Update(val text: String, val release: Release? = null, val percent: Int? = null, val busy: Boolean = false)
+
+    var update by mutableStateOf(Update("Tippen, um nachzusehen")); private set
+
+    fun checkUpdate() {
+        if (update.busy) return
+        update = Update("Sehe nach …", busy = true)
+        viewModelScope.launch {
+            update = try {
+                val release = net { Updater.latest() }
+                val context = getApplication<Application>()
+                val mine = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
+                when {
+                    release == null -> Update("Noch nichts veröffentlicht")
+                    release.build <= mine -> Update("Du hast die neueste Version")
+                    else -> Update("Build ${release.build} ist da · ${formatSize(release.size)} · tippen zum Installieren", release)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Update("Ging nicht: ${friendly(e.message)}")
+            }
+        }
+    }
+
+    fun installUpdate() {
+        val release = update.release ?: return
+        if (update.busy) return
+        update = update.copy(text = "Lade …", percent = 0, busy = true)
+        viewModelScope.launch {
+            try {
+                val context = getApplication<Application>()
+                val file = net { Updater.download(context, release) { p -> update = update.copy(text = "Lade … $p %", percent = p) } }
+                update = Update("Geladen · tippen zum erneuten Installieren", release)
+                Updater.install(context, file)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                update = Update("Ging nicht: ${friendly(e.message)} · tippen für neuen Versuch", release)
+            }
+        }
+    }
 
     fun headers(mail: Mail, use: (String) -> Unit) = io(spinner = false) {
         use(net { MailClient.headers(acc(mail.account), mail.box, mail.uid) })

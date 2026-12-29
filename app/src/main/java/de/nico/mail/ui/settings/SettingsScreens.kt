@@ -100,6 +100,9 @@ import de.nico.mail.ui.Grey
 import de.nico.mail.ui.Line
 import de.nico.mail.ui.Red
 import de.nico.mail.ui.Screen
+import de.nico.mail.settings.domain.notifyMode
+import androidx.compose.material.icons.outlined.SystemUpdate
+import de.nico.mail.settings.domain.NotifyMode
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import de.nico.mail.ui.components.LoadingBar
@@ -311,9 +314,13 @@ fun SettingsScreen(model: AppModel) {
                 Toggle("Sofort benachrichtigen", "Hält eine Verbindung offen: etwas mehr Akku und eine stille Dauer-Mitteilung", s.push) {
                     model.saveSettings(s.copy(push = it))
                 }
-                Toggle("Sonstige gesammelt melden", "Höchstens alle 10 Minuten, als aufklappbare Gruppe", s.notifyOther) {
-                    model.saveSettings(s.copy(notifyOther = it))
+                AutoRead.categories.sortedBy { it.first.isNotEmpty() }.forEach { (key, name) ->
+                    Choice(name, NotifyMode.entries, s.notifyMode(key), { it.label }) { model.saveSettings(s.copy(notifyBy = s.notifyBy + (key to it))) }
                 }
+                Text(
+                    "Gesammelt heißt: höchstens alle 10 Minuten, als aufklappbare Gruppe. Verdächtige Mails werden nie gemeldet.",
+                    Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp), color = Grey, fontSize = 12.sp, lineHeight = 16.sp,
+                )
                 Divider()
                 Entry(Icons.Outlined.NotificationsOff, "Nicht benachrichtigen", "Als Regel: Absender oder Wörter wählen, Aktion „Nicht benachrichtigen“", { model.go(Screen.Rules) })
                 NotificationStatus()
@@ -338,6 +345,15 @@ fun SettingsScreen(model: AppModel) {
             Divider()
             Entry(Icons.Outlined.Info, "Verwendete Bibliotheken", "Lizenzen und Quellen", { open(SettingsPage.LICENSES) })
         }
+        Group("APP") {
+            val update = model.update
+            Entry(
+                Icons.Outlined.SystemUpdate, if (update.release == null) "Nach Update suchen" else "Update installieren", update.text,
+                { if (update.release == null) model.checkUpdate() else model.installUpdate() },
+            )
+            if (update.busy) LoadingBar(Modifier.padding(bottom = 8.dp))
+        }
+        VersionFooter()
     }
 
     account?.let { a ->
