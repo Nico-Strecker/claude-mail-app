@@ -240,3 +240,5 @@ Umbau (Plan freigegeben)
 - [x] N17 Je Kategorie wählen: sofort benachrichtigen oder gesammelt alle 10 Minuten
 - [x] N18 Die Farbe heißt "Hellgrün"
 - [x] N19 Eigene Farbe: wirkt sofort beim Ziehen, mit kleiner Vorschau
+- [x] N20 Absturz beim Antippen des KI-Knopfs nach "Modell laden" (29.12. 04:28): Absicherungen eingebaut, am Gerät noch zu bestätigen
+- [x] N21 KI-Knopf und Überblick schlicht ins bestehende Aussehen einfügen (29.12. 04:28)

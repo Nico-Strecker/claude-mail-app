@@ -633,6 +633,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun offlineUsage() = store.textUsage()
 
+    init {
+        de.nico.mail.settings.infrastructure.CrashLog.take(getApplication())?.let {
+            note("Die App ist beim letzten Mal abgestürzt. Zum Weitergeben gedrückt halten und kopieren:\n$it")
+        }
+    }
+
     /** Ändert sich, wenn eine neue Sperrliste da ist. */
     val verdictStamp get() = blocklist
 

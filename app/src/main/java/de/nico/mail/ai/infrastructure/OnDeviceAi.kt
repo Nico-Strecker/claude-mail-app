@@ -22,7 +22,7 @@ object OnDeviceAi {
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         State.NONE
     }
 

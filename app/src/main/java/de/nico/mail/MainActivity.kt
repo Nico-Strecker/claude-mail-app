@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        de.nico.mail.settings.infrastructure.CrashLog.install(this)
         // Immer dunkle Systemleisten, passend zum schwarzen Design
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         NewMailWorker.schedule(this, model.settings.notifications)

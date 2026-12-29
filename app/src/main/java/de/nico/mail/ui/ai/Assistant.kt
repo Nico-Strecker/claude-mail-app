@@ -84,7 +84,8 @@ class Assistant(private val scope: CoroutineScope) {
         block()
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
+        // Auch Fehler aus der Bibliothek selbst sollen die App nicht beenden
         // Android begrenzt, wie viel eine App am Stück fragen darf
         problem = "Das Modell konnte gerade nicht antworten. Versuch es gleich noch einmal. (${e.message.orEmpty().take(120)})"
     }
