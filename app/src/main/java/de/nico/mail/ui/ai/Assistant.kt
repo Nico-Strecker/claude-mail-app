@@ -26,7 +26,14 @@ class Assistant(private val scope: CoroutineScope) {
 
     private var job: Job? = null
 
-    fun check() = scope.launch { state = OnDeviceAi.state() }
+    fun check() = scope.launch {
+        val demo = demoSummary
+        if (demo == null) state = OnDeviceAi.state()
+        else {
+            summaries = mapOf(1 to demo)
+            state = OnDeviceAi.State.READY
+        }
+    }
 
     fun period(value: Int) {
         if (value == days) return
@@ -82,9 +89,8 @@ class Assistant(private val scope: CoroutineScope) {
         problem = "Das Modell konnte gerade nicht antworten. Versuch es gleich noch einmal. (${e.message.orEmpty().take(120)})"
     }
 
-    /** Nur für die Bilder aus dem Debug-Build: ohne echtes Modell. */
-    fun demo(summary: String) {
-        state = OnDeviceAi.State.READY
-        summaries = mapOf(1 to summary)
+    companion object {
+        /** Nur für die Bilder aus dem Debug-Build, wo es kein echtes Modell gibt. */
+        var demoSummary: String? = null
     }
 }

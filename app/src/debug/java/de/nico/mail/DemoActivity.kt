@@ -57,6 +57,7 @@ class DemoActivity : Activity() {
             )
             saveSettings(Settings(logos = false, notifications = false))
         }
+        de.nico.mail.ui.ai.Assistant.demoSummary = "• Dein Paket kommt heute.\n• Eine Rechnung ist bis Freitag offen.\n• Der Rest ist Werbung."
         startActivity(Intent(this, MainActivity::class.java))
         finish()
     }
