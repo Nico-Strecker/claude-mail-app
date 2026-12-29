@@ -218,3 +218,20 @@ Umbau (Plan freigegeben)
 - [x] F16 Debug-Fenster neu gegliedert; Kopfzeilen ganz unten, weiterleiten/teilen/kopieren
 - [x] F17 GPL-Liste ersetzt: nur noch MIT- und Unlicense-Listen
 - [ ] F12 Liste zum Prüfen aller bisherigen Wünsche im neuen (umgebauten) Stand, dann abarbeiten
+
+## Wünsche vom 28.12. (23:18) und 29.12. (04:04)
+
+- [ ] N1 Kopfzeilen brechen um; Knopf wie in JetBrains schaltet auf seitliches Scrollen; deutlich schönere Darstellung
+- [ ] N2 Links im Debug (z. B. Favicon) anklickbar, mit Hinweis, dass eine externe Seite geöffnet wird
+- [ ] N3 KI auf dem Gerät (AICore): quadratischer KI-Knopf ganz vorn in der Relevant/Sonstige-Leiste, nur wenn vorhanden
+- [ ] N4 KI: Fragen zu Mails; Zusammenfassung 24 h / 7 Tage; wichtigste Infos richtig cool dargestellt
+- [ ] N5 Kalender durchsuchen
+- [ ] N6 Regeln und virtuelle Ordner anlegen: Ablauf und Oberfläche neu, Name erst am Ende
+- [ ] N7 Offline: besser erklären; MB-Schätzung auch je Tage; erst Zeitraum ("so viel belegen die letzten 7 Tage, so viele Mails"), darunter Mindestmenge
+- [ ] N8 Offline: "Belegt" aktualisiert sich viel zu langsam
+- [ ] N9 Lizenztexte werden nicht angezeigt; schönere Knöpfe
+- [ ] N10 Jede Sperrliste in eigener Box
+- [ ] N11 "Sync über Drive" heißt "Sync über Datei"
+- [ ] N12 Klar unterscheidbar: Filter aktiv, Sortierung aktiv oder beides
+- [ ] N13 Phishing-Mail (Kontoverifizierung) allgemein erkennen, kein Filter nur für diese eine
+- [ ] N14 Spam-Leiste beim Verschieben bleibt zu lange stehen
