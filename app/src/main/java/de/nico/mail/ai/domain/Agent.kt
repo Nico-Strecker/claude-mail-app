@@ -104,11 +104,11 @@ object Agent {
     private val unreadAsked = Regex("(?i)ungelesen|nicht gelesen")
     private val attachmentsAsked = Regex("(?i)welche.{0,30}(anhang|anhänge)")
     private val fromWhom = Regex("(?i)\\b(?:von|bei)\\s+([^,?!]+)")
-    private val articles = setOf("der", "die", "das", "dem", "den", "des", "ein", "eine", "einer", "einem", "mein", "meine", "meiner", "meinem")
+    private val articles = setOf("mir", "mich", "dir", "dich", "ihm", "ihn", "ihr", "uns", "euch", "ihnen", "wem", "wen", "denen", "diesem", "dieser", "der", "die", "das", "dem", "den", "des", "ein", "eine", "einer", "einem", "mein", "meine", "meiner", "meinem")
     private val linkAsked = Regex("(?i)\\blink|\\burl\\b|webseite|internetadresse")
     private val url = Regex("https?://[^\\s<>\"'()\\[\\]]+")
     /** Wörter, die nach nichts Bestimmtem fragen. */
-    private val vague = setOf("link", "links", "findest", "finde", "findet", "find", "meinen", "meinem", "meiner", "meine", "muss", "erledigen", "angekommen", "wichtig", "wichtiges", "überblick", "zusammenfassung", "zusammenfassen", "fasse", "diese", "dieser", "tage", "tagen", "seit", "gerade", "los", "neu", "neue", "neues", "neuen", "neuigkeiten", "gib", "gabs", "steht", "lautet", "lief", "oder", "alles", "zuletzt", "letzte", "letzten", "letzter", "heute", "gestern", "woche", "monat")
+    private val vague = setOf("wollte", "wollten", "wolltest", "letztens", "neulich", "kürzlich", "wann", "schrieb", "geschrieben", "gesagt", "link", "links", "findest", "finde", "findet", "find", "meinen", "meinem", "meiner", "meine", "muss", "erledigen", "angekommen", "wichtig", "wichtiges", "überblick", "zusammenfassung", "zusammenfassen", "fasse", "diese", "dieser", "tage", "tagen", "seit", "gerade", "los", "neu", "neue", "neues", "neuen", "neuigkeiten", "gib", "gabs", "steht", "lautet", "lief", "oder", "alles", "zuletzt", "letzte", "letzten", "letzter", "heute", "gestern", "woche", "monat")
 
     /** Die Wörter der Frage, die etwas Bestimmtes meinen. */
     fun content(question: String) = Prompts.keywords(question).filterNot { it in vague }
@@ -129,12 +129,14 @@ object Agent {
     /** „von X“ oder „bei X“, wenn X wirklich ein Absender in diesem Postfach ist; der längste passende Name gewinnt. */
     fun namedSender(question: String, mails: List<Mail>): String {
         val names = mails.flatMapTo(HashSet()) { listOf(squash(it.from), squash(it.fromAddress.substringAfter('@'))) }
+        val whole = mails.flatMapTo(HashSet()) { MailIndex.words("${it.from} ${it.fromAddress.substringAfter('@')}") }
         for (match in fromWhom.findAll(question)) {
             val words = match.groupValues[1].split(Regex("\\s+")).filter { it.isNotBlank() }.dropWhile { it.lowercase() in articles }.take(3)
             for (count in words.size downTo 1) {
                 val name = squash(words.take(count).joinToString(""))
                 // Ein einzelnes Wort bleibt wie geschrieben, mehrere werden zusammengezogen
-                if (name.length >= 3 && names.any { name in it }) return if (count == 1) words[0].trim('.', '-') else name
+                // Kurzes muss ein ganzes Wort sein, sonst steckt es zufällig irgendwo drin
+                if (name.length >= 3 && (name in whole || name.length >= 5 && names.any { name in it })) return if (count == 1) words[0].trim('.', '-') else name
             }
         }
         return ""
@@ -173,6 +175,14 @@ object Agent {
         val name = squash(reply)
         if (name.length < 3) return null
         return candidates.firstOrNull { name in squash(it.label) } ?: candidates.firstOrNull { it.key in name }
+    }
+
+    /** Nennt die Frage den Vornamen oder Namen genau einer Person, die von einer privaten Adresse schreibt? */
+    private fun person(question: String, mails: List<Mail>): String {
+        val asked = content(question).flatMapTo(HashSet()) { MailIndex.words(it) }.filter { it.length >= 3 }.toSet()
+        val hits = mails.filter { it.fromAddress.substringAfter('@').lowercase() in freeMail && '@' !in it.from }
+            .flatMapTo(HashSet()) { m -> MailIndex.words(m.from).filter { it in asked } }
+        return hits.singleOrNull().orEmpty()
     }
 
     /** Fragt jemand nur nach einem Namen („Neues auf X“), und X kommt als Absender vor? Dann ist X der Absender. */
@@ -400,7 +410,7 @@ object Agent {
             // Das Modell bestimmt den Absender; gelten darf nur einer aus dem Postfach oder aus der Frage
             val sender = named ?: chosen(read.sender, senders)?.key
                 ?: read.sender.takeIf { senders.isEmpty() && it.isNotEmpty() && said(it, question) }
-                ?: namedSender(question, data.mails).ifEmpty { onlySender(question, data.mails) }
+                ?: namedSender(question, data.mails).ifEmpty { onlySender(question, data.mails) }.ifEmpty { person(question, data.mails) }
             read.copy(sender = sender, others = read.others.takeIf { senders.isEmpty() && sender == read.sender }.orEmpty())
         }
         val topical = plan.sender.isNotEmpty()

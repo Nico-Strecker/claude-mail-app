@@ -713,6 +713,16 @@ class LogicTest {
         assertTrue(!agenda.found("", "Zahnarzt"))
     }
 
+    @Test fun agentNeverTakesAPronounAsSender() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val friend = mail("lea.muster@gmail.com", "Kommst du Samstag?", date = 98 * day).copy(uid = 1, from = "Lea Muster")
+        val shop = mail("info@mirabella.de", "Letzte Chance", date = 99 * day).copy(uid = 2, from = "Mirabella")
+        val data = Agent.Data(listOf(friend, shop), { "Relevant" }, { "" }, 100 * day)
+        assertEquals("", Agent.namedSender("was wollte sie von mir", data.mails))
+        val answer = Agent.run("was wollte lea von mir letztens", emptyList(), data, { if ("ART:" in it) "keine Ahnung" else "• Samstag" }) {}
+        assertEquals(listOf(friend), answer.sources)
+    }
+
     @Test fun agentReadsThePassageThatAnswersTheQuestion() {
         val long = "Guten Tag.\n" + "Allgemeine Hinweise zu unserem Service.\n".repeat(60) + "Ihr Tarif kostet 42,95 € im Monat.\nViele Grüße"
         val part = Agent.passages(long, listOf("tarif", "kostet"), 300)
