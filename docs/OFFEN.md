@@ -274,3 +274,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N41 KI als Schleife: Frage verstehen, suchen, Mail für Mail prüfen, neu suchen, antworten; bei mehreren Personen nachfragen (30.12. 05:22); am Gerät zu bestätigen
 - [x] N42 KI sucht parallel, mit mehreren Namen nach Wichtigkeit (30.12. 05:44)
 - [x] N43 KI sucht gezielt nach dem Absender (30.12. 05:46)
+- [ ] N44 KI (30.12. 05:56): schneller; nicht gleichzeitig Absender und Inhalt suchen; Zählen und Fragen nicht verwechseln (gebaut, am Gerät zu bestätigen)
