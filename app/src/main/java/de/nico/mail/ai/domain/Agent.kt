@@ -133,7 +133,8 @@ object Agent {
             val words = match.groupValues[1].split(Regex("\\s+")).filter { it.isNotBlank() }.dropWhile { it.lowercase() in articles }.take(3)
             for (count in words.size downTo 1) {
                 val name = squash(words.take(count).joinToString(""))
-                if (name.length >= 3 && names.any { name in it }) return name
+                // Ein einzelnes Wort bleibt wie geschrieben, mehrere werden zusammengezogen
+                if (name.length >= 3 && names.any { name in it }) return if (count == 1) words[0].trim('.', '-') else name
             }
         }
         return ""
@@ -192,7 +193,7 @@ object Agent {
         // Vorn reicht der Anfang eines bekannten Worts („Boots…“ → Boot), hinten muss es das ganze Wort sein
         val head = (longest downTo 4).map { word.substring(0, it) }.firstOrNull { part -> fold(part)?.let { f -> known.any { it.startsWith(f) } } == true }
         val tail = (longest downTo 4).map { word.substring(word.length - it) }.firstOrNull { part -> fold(part)?.let { it in known } == true }
-        return listOfNotNull(head, tail).takeIf { it.size == 2 || it.any { part -> part.length >= 6 } }.orEmpty()
+        return listOfNotNull(head, tail?.takeIf { head != null || it.length >= 5 })
     }
 
     // Eindeutig sind auch eine Adresse und eine Nummer aus der letzten Liste
