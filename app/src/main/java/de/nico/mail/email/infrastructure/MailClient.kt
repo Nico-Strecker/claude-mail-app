@@ -82,11 +82,16 @@ object MailClient {
         var store: IMAPStore? = null
     }
 
-    private val pool = java.util.concurrent.ConcurrentHashMap<Pair<Account, Lane>, Connection>()
+    private val pool = java.util.concurrent.ConcurrentHashMap<Triple<Account, Lane, Int>, Connection>()
+
+    /** Gesucht wird über mehrere Verbindungen gleichzeitig. */
+    private const val SEARCH_LANES = 3
+    private val turn = java.util.concurrent.atomic.AtomicInteger()
 
     /** Verbindung wiederverwenden statt für jede Aktion neu anzumelden. */
     private fun <T> withStore(a: Account, lane: Lane = Lane.USER, block: (IMAPStore) -> T): T {
-        val connection = pool.getOrPut(a to lane) { Connection() }
+        val slot = if (lane == Lane.SEARCH) Math.floorMod(turn.getAndIncrement(), SEARCH_LANES) else 0
+        val connection = pool.getOrPut(Triple(a, lane, slot)) { Connection() }
         synchronized(connection) {
             // isConnected prüft mit NOOP, ob der Server die Verbindung noch hält
             val store = connection.store?.takeIf { it.isConnected }

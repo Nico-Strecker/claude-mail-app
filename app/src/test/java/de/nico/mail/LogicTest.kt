@@ -634,6 +634,24 @@ class LogicTest {
         assertTrue(ask("ART: ANZAHL\nABSENDER: Turnverein\nTHEMA: -\nNUR: -").text.startsWith("Turnverein: 1 "))
     }
 
+    @Test fun agentSearchesSeveralNamesAtOnce() = kotlinx.coroutines.runBlocking {
+        val news = mail("info@konzern.de", "Neue Bedingungen", date = 90).copy(uid = 1, from = "Konzern")
+        var running = 0
+        var most = 0
+        val data = Agent.Data(
+            emptyList(), { "Relevant" }, { "" }, 100,
+            search = { word, _, _, _ ->
+                most = maxOf(most, ++running)
+                kotlinx.coroutines.delay(20)
+                running--
+                if (word == "konzern") listOf(news) else emptyList()
+            },
+        )
+        val answer = Agent.run("Frage zum Dienst", emptyList(), data, { if ("ART:" in it) "ART: ÜBERSICHT\nABSENDER: Dienst, Konzern\nTHEMA: -" else "• Bedingungen" }) {}
+        assertEquals(listOf(news), answer.sources)
+        assertTrue("parallel: $most", most in 2..3)
+    }
+
     @Test fun agentReadsThePassageThatAnswersTheQuestion() {
         val long = "Guten Tag.\n" + "Allgemeine Hinweise zu unserem Service.\n".repeat(60) + "Ihr Tarif kostet 42,95 € im Monat.\nViele Grüße"
         val part = Agent.passages(long, listOf("tarif", "kostet"), 300)

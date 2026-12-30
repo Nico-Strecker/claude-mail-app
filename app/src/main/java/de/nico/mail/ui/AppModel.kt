@@ -702,20 +702,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             "__ATTACHMENTS__" -> SearchQuery(attachment = true, since = since, until = until ?: 0L)
             else -> SearchQuery(text = term, since = since, until = until ?: 0L)
         }
-        val found = mutableListOf<Mail>()
-        for (a in targets()) {
-            val ids = linkedMapOf<Mailbox, MutableList<Long>>()
-            net {
-                MailClient.searchIds(a, query) { box, uids ->
-                    val page = uids.take((limit + 2) / 3)
-                    ids.getOrPut(box) { mutableListOf() }.addAll(page)
+        // Alle Konten gleichzeitig
+        val found = kotlinx.coroutines.coroutineScope {
+            targets().map { a ->
+                async {
+                    val ids = linkedMapOf<Mailbox, MutableList<Long>>()
+                    net {
+                        MailClient.searchIds(a, query) { box, uids ->
+                            ids.getOrPut(box) { mutableListOf() }.addAll(uids.take((limit + 2) / 3))
+                        }
+                    }
+                    ids.flatMap { (box, matches) -> matches.chunked(100).flatMap { page -> net { MailClient.byUids(a, box, page) } } }
                 }
-            }
-            for ((box, matches) in ids) {
-                for (page in matches.chunked(100)) {
-                    found += net { MailClient.byUids(a, box, page) }
-                }
-            }
+            }.map { it.await() }.flatten()
         }
         return found.distinctBy { it.key }.filter {
             it.key !in gone && it.fromAddress.lowercase() !in settings.blocked &&

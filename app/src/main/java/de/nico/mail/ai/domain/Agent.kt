@@ -3,6 +3,11 @@ package de.nico.mail.ai.domain
 import de.nico.mail.email.domain.Mail
 import de.nico.mail.email.domain.MailIndex
 import de.nico.mail.email.domain.Mailbox
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -24,6 +29,8 @@ object Agent {
     data class Plan(
         val task: Task = Task.ANSWER,
         val sender: String = "",
+        /** Weitere Namen desselben Absenders, etwa die Mutterfirma; der wichtigste zuerst. */
+        val others: List<String> = emptyList(),
         val words: List<String> = emptyList(),
         val unread: Boolean = false,
         val attachments: Boolean = false,
@@ -50,6 +57,7 @@ object Agent {
     data class Answer(val text: String, val used: String, val sources: List<Mail> = emptyList())
 
     private const val DAY = 86_400_000L
+    private const val PARALLEL = 3
     private val categories = listOf("Werbung", "Newsletter", "Social", "Updates", "Relevant")
 
     private fun date(time: Long, pattern: String = "dd.MM.") = SimpleDateFormat(pattern, Locale.GERMANY).format(Date(time))
@@ -141,7 +149,8 @@ object Agent {
         "Jemand fragt seine E-Mail-App. Zerlege die Frage. Antworte genau in diesen vier Zeilen:\n" +
             "ART: ANTWORT (eine bestimmte Auskunft aus einer Mail), ÜBERSICHT (was in mehreren Mails steht oder angekommen ist), " +
             "ANZAHL (wie viele Mails) oder RANGLISTE (welche Absender am meisten schreiben)\n" +
-            "ABSENDER: die Firma, Person oder der Dienst, um dessen Mails es geht, sonst -\n" +
+            "ABSENDER: die Firma, Person oder der Dienst, um dessen Mails es geht; danach durch Komma andere Namen, unter denen " +
+            "diese Mails kommen könnten (etwa Mutterfirma oder Marke), das Wahrscheinlichste zuerst; sonst -\n" +
             "THEMA: bis zu 6 Wörter zum Inhalt, die in den Mails stehen könnten, auch andere Bezeichnungen, durch Komma " +
             "getrennt; - wenn kein Inhalt genannt ist\n" +
             "NUR: UNGELESEN, ANHANG oder -\n" +
@@ -151,7 +160,8 @@ object Agent {
         fun line(name: String) = Regex("(?im)^\\W*$name\\s*:[ \\t]*(.*)$").find(reply)?.groupValues?.get(1)?.trim()?.trim('"', '„', '“', '.', '*').orEmpty()
         val kind = line("ART").uppercase()
         val only = line("NUR").uppercase()
-        val sender = line("ABSENDER")
+        val names = line("ABSENDER").split(',', ';').map { it.trim().trim('"', '„', '“', '.', '*') }
+            .filter { it.length in 2..40 && it.lowercase() !in setOf("unbekannt", "keine", "keiner", "niemand") }.distinct().take(4)
         return Plan(
             task = when {
                 kind.startsWith("ÜBERSICHT") -> Task.OVERVIEW
@@ -159,7 +169,8 @@ object Agent {
                 kind.startsWith("RANGLISTE") -> Task.SENDERS
                 else -> Task.ANSWER
             },
-            sender = sender.takeIf { it.length in 2..40 && it.lowercase() !in setOf("unbekannt", "keine", "keiner", "niemand") }.orEmpty(),
+            sender = names.firstOrNull().orEmpty(),
+            others = names.drop(1),
             words = words(line("THEMA")),
             unread = "UNGELESEN" in only,
             attachments = "ANHANG" in only,
@@ -316,7 +327,7 @@ object Agent {
 
     /** Passt die Mail zu Absender oder Thema der Frage? Geprüft an Absender, Betreff und Vorschau. */
     private fun about(m: Mail, plan: Plan): Boolean {
-        if (plan.sender.isNotEmpty()) return from(m, plan.sender)
+        if (plan.sender.isNotEmpty()) return fromAny(m, plan)
         val text = "${m.from} ${m.subject} ${m.preview}".lowercase()
         return plan.words.any { it.take(6) in text }
     }
@@ -330,6 +341,8 @@ object Agent {
         val who = fold("${m.from} ${m.fromAddress}")
         return parts.isNotEmpty() && parts.all { it in who }
     }
+
+    private fun fromAny(m: Mail, plan: Plan) = (listOf(plan.sender) + plan.others).any { from(m, it) }
 
     /**
      * Mehrere Privatpersonen passen zum Namen? Dann nachfragen. Firmen mit vielen Adressen (news@, service@)
@@ -353,6 +366,7 @@ object Agent {
         val terms = LinkedHashMap<String, Double>()
         own.forEach { terms[it] = 1.0 }
         Prompts.keywords(plan.sender).forEach { terms[it] = 1.0 }
+        plan.others.flatMap(Prompts::keywords).forEach { terms.putIfAbsent(it, 0.8) }
         plan.words.forEach { terms.putIfAbsent(it, 0.6) }
         earlier.forEach { terms.putIfAbsent(it, 0.4) }
 
@@ -363,27 +377,43 @@ object Agent {
         inPeriod(data, period).forEach { pool[it.key] = it }
 
         suspend fun fetch(words: List<String>) {
-            for (word in words.filter { searched.add(it) }) {
-                step("Durchsuche das Postfach nach „$word“ …")
-                try {
-                    val hits = data.search(word, since(data, period), period.until, 45)
-                    // Ein seltenes Wort sagt mehr als eines, das überall steht
-                    val weight = (terms[word] ?: 0.6) * 6 / kotlin.math.ln(hits.size + 3.0)
-                    hits.forEach {
-                        pool.putIfAbsent(it.key, it)
-                        server.merge(it.key, weight, Double::plus)
+            val fresh = words.filter { searched.add(it) }
+            if (fresh.isEmpty()) return
+            step("Durchsuche das Postfach gleichzeitig nach ${fresh.joinToString { "„$it“" }} …")
+            val results = coroutineScope {
+                val free = Semaphore(PARALLEL)
+                fresh.map { word ->
+                    async {
+                        free.withPermit {
+                            try {
+                                data.search(word, since(data, period), period.until, 45)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                null
+                            }
+                        }
                     }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
+                }.awaitAll()
+            }
+            // In der Reihenfolge der Wichtigkeit auswerten, egal welche Suche zuerst fertig war
+            results.forEachIndexed { rank, hits ->
+                if (hits == null) {
                     failed = true
+                    return@forEachIndexed
+                }
+                // Ein seltenes Wort sagt mehr als eines, das überall steht; frühere Suchen zählen etwas mehr
+                val weight = (terms[fresh[rank]] ?: 0.6) * 6 / kotlin.math.ln(hits.size + 3.0) * maxOf(0.6, 1 - 0.07 * rank)
+                hits.forEach {
+                    pool.putIfAbsent(it.key, it)
+                    server.merge(it.key, weight, Double::plus)
                 }
             }
         }
 
         val first = if (named != null) listOf(named) else
-            (listOfNotNull(sender.lowercase().ifEmpty { null }) + plan.words.take(4) +
-                own.sortedByDescending { it.length }.take(2) + earlier.take(2)).distinct().take(7)
+            (listOfNotNull(sender.lowercase().ifEmpty { null }) + plan.others.map { it.lowercase() } + plan.words.take(4) +
+                own.sortedByDescending { it.length }.take(2) + earlier.take(2)).distinct().take(9)
         fetch(first)
 
         if (sender.isNotEmpty()) {
@@ -402,7 +432,7 @@ object Agent {
             val topic = listOfNotNull(plan.sender.ifEmpty { null }).ifEmpty { plan.words }.joinToString()
             fun inHead(m: Mail) = "${m.from} ${m.fromAddress} ${m.subject}".lowercase().let { head -> plan.words.any { has(it, head) } }
             val candidates = pool.values.filter { fits(it, plan) }
-            val matching = candidates.filter { if (plan.sender.isNotEmpty()) from(it, plan.sender) || it.fromAddress.equals(named, true) else inHead(it) }
+            val matching = candidates.filter { if (plan.sender.isNotEmpty()) fromAny(it, plan) || it.fromAddress.equals(named, true) else inHead(it) }
                 .ifEmpty { candidates.filter { it.key in server } }
                 .sortedByDescending { it.date }.take(8)
             val used = "Übersicht zu $topic" + if (failed) " · Server-Suche unvollständig" else ""
@@ -424,7 +454,7 @@ object Agent {
             var relevance = terms.entries.sumOf { (term, factor) -> factor * if (has(term, head)) 3 else if (has(term, rest)) 1 else 0 }
             relevance += server[m.key] ?: 0.0
             if (named != null) relevance += 1.0
-            if (sender.isNotEmpty() && from(m, sender)) relevance += 8.0
+            if (sender.isNotEmpty() && fromAny(m, plan)) relevance += 8.0
             // Bei gleichem Inhalt gewinnt die neuere Mail
             val age = (data.now - m.date).coerceAtLeast(0) / DAY.toDouble()
             return relevance * (1 + 0.6 * kotlin.math.exp(-age / 90))
