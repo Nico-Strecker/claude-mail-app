@@ -1,19 +1,23 @@
 package de.nico.mail.ui.ai
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.nico.mail.ai.domain.Agent
+import de.nico.mail.ai.domain.Chat
+import de.nico.mail.ai.domain.Exchange
 import de.nico.mail.ai.domain.Prompts
 import de.nico.mail.ai.infrastructure.OnDeviceAi
-import de.nico.mail.email.domain.Mail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Zustand des KI-Überblicks. */
-class Assistant(private val scope: CoroutineScope) {
+class Assistant(
+    private val scope: CoroutineScope,
+    saved: List<Chat> = emptyList(),
+    private val save: (List<Chat>) -> Unit = {},
+) {
     var state by mutableStateOf(OnDeviceAi.State.NONE); private set
     var days by mutableStateOf(1); private set
 
@@ -23,8 +27,37 @@ class Assistant(private val scope: CoroutineScope) {
     var problem by mutableStateOf<String?>(null); private set
     var loaded by mutableStateOf(0L); private set
 
-    data class Exchange(val question: String, val answer: String = "", val step: String = "", val used: String = "", val sources: List<Mail> = emptyList())
-    val chat = mutableStateListOf<Exchange>()
+    /** Alle Gespräche, das neueste zuletzt. */
+    var chats by mutableStateOf(saved); private set
+    var current by mutableStateOf(saved.lastOrNull()?.id ?: 0L); private set
+    val chat get() = chats.firstOrNull { it.id == current }?.exchanges.orEmpty()
+
+    fun open(id: Long) {
+        current = id
+    }
+
+    /** Beginnt ein leeres Gespräch; es erscheint in der Liste mit der ersten Frage. */
+    fun newChat() {
+        current = 0L
+    }
+
+    fun delete(id: Long) {
+        chats = chats.filterNot { it.id == id }
+        if (current == id) current = chats.lastOrNull()?.id ?: 0L
+        save(chats)
+    }
+
+    /** Etwa beim Entfernen eines Kontos: in den Antworten stehen Auszüge aus dessen Mails. */
+    fun clearChats() {
+        asking?.cancel()
+        chats = emptyList()
+        current = 0L
+        save(chats)
+    }
+
+    private fun put(id: Long, at: Int, exchange: Exchange) {
+        chats = chats.map { c -> if (c.id != id) c else c.copy(exchanges = c.exchanges.mapIndexed { i, old -> if (i == at) exchange else old }) }
+    }
 
     /** Die Antwort ist da; wer woanders in der App ist, soll es erfahren. */
     var onAnswer: (String) -> Unit = {}
@@ -108,21 +141,28 @@ class Assistant(private val scope: CoroutineScope) {
         val history = chat.filter { it.answer.isNotEmpty() }.map { it.question to it.answer }
         val context = data.copy(references = chat.lastOrNull()?.sources.orEmpty())
         val at = chat.size
-        chat += Exchange(question)
+        if (chats.none { it.id == current }) {
+            current = System.currentTimeMillis()
+            chats = (chats + Chat(current)).takeLast(MAX_CHATS)
+        }
+        val id = current
+        chats = chats.map { if (it.id == id) it.copy(exchanges = it.exchanges + Exchange(question)) else it }
         asking = scope.launch {
             val answer = try {
-                Agent.run(question, history, context, ::model) { step -> chat[at] = chat[at].copy(step = step) }
+                Agent.run(question, history, context, ::model) { step -> put(id, at, Exchange(question, step = step)) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 Agent.Answer("Das hat nicht geklappt. (${e.message.orEmpty().take(100)})", "")
             }
-            chat[at] = Exchange(question, answer.text, "", answer.used, answer.sources)
+            put(id, at, Exchange(question, answer.text, "", answer.used, answer.sources))
+            save(chats)
             onAnswer(question)
         }
     }
 
-    val answering get() = chat.lastOrNull()?.answer?.isEmpty() == true
+    /** Das Modell beantwortet immer nur eine Frage, egal in welchem Gespräch. */
+    val answering get() = chats.any { it.exchanges.lastOrNull()?.answer?.isEmpty() == true }
 
     private suspend fun run(block: suspend () -> Unit) = try {
         block()
@@ -133,6 +173,7 @@ class Assistant(private val scope: CoroutineScope) {
     }
 
     companion object {
+        private const val MAX_CHATS = 20
         /** Nur für die Bilder aus dem Debug-Build, wo es kein echtes Modell gibt. */
         var demoSummary: String? = null
     }

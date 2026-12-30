@@ -257,7 +257,7 @@ Umbau (Plan freigegeben)
 - [x] N33 Debug-Ansicht für Suchergebnisse (warum wurde etwas gefunden)
   - [x] Neu nach Kritik: eigenes Fenster mit Suchlauf und Begründungen (30.12. 00:48)
 - [ ] N34 Kalender: ältere Termine sehen; hochscrollen bzw. Leiste nach rechts wischen und kurz halten, mit Animation
-- [ ] N35 KI: einzelne, getrennte Chats
+- [x] N35 KI: einzelne, getrennte Chats (bleiben verschlüsselt gespeichert); am Gerät zu bestätigen
 - [x] N36 KI: bei unklarem Absender nachfragen ("Jürgen": welche Adresse?); bei Firmen wie Amazon alle Adressen zusammen, ohne Nachfrage
 - [x] N37 Absturz beim Aufklappen der Header (Build 151)
 - [x] N38 Fehler "BAD Could not parse command" bei der Suche mit Umlauten (Gmail)

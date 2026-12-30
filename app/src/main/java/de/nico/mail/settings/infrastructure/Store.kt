@@ -15,6 +15,8 @@ import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import de.nico.mail.email.domain.Account
+import de.nico.mail.ai.domain.Chat
+import de.nico.mail.ai.domain.Exchange
 import de.nico.mail.email.domain.Mail
 import de.nico.mail.email.domain.Mailbox
 import de.nico.mail.email.domain.PendingMove
@@ -242,18 +244,46 @@ class Store(private val context: Context) {
         return String(c.doFinal(raw, 12, raw.size - 12))
     }
 
+    /** Die Gespräche mit der KI, verschlüsselt: in den Antworten stehen Auszüge aus Mails. */
+    var chats: List<Chat>
+        get() = runCatching {
+            JSONArray(Vault.decrypt(prefs.getString("chats", null) ?: return emptyList())).objects().map { c ->
+                Chat(c.getLong("id"), c.getJSONArray("x").objects().map { x ->
+                    Exchange(
+                        x.getString("q"), x.getString("a"), used = x.getString("u"),
+                        sources = x.getJSONArray("s").objects().map { mail(it) },
+                    )
+                })
+            }
+        }.getOrDefault(emptyList())
+        set(list) {
+            val a = JSONArray()
+            list.forEach { c ->
+                val x = JSONArray()
+                c.exchanges.takeLast(30).filter { it.answer.isNotEmpty() }.forEach { e ->
+                    val sources = JSONArray()
+                    // Für die Liste reichen die Kopfdaten
+                    e.sources.take(3).forEach { sources.put(entry(it.copy(preview = "")).put("box", it.box.name)) }
+                    x.put(JSONObject().put("q", e.question).put("a", e.answer).put("u", e.used).put("s", sources))
+                }
+                if (x.length() > 0) a.put(JSONObject().put("id", c.id).put("x", x))
+            }
+            prefs.edit().putString("chats", Vault.encrypt(a.toString())).apply()
+        }
+
+    private fun mail(it: JSONObject) = Mail(
+        it.getString("account"), it.getLong("uid"), it.getString("from"), it.getString("address"),
+        it.getString("subject"), it.getLong("date"), it.getBoolean("unread"), it.getBoolean("bulk"),
+        it.optJSONArray("files")?.let { f -> List(f.length()) { i -> f.getString(i) } } ?: emptyList(),
+        it.getString("preview"),
+        box = runCatching { Mailbox.valueOf(it.getString("box")) }.getOrDefault(Mailbox.INBOX),
+        dmarcFail = it.optBoolean("dmarc"), spfFail = it.optBoolean("spf"), serverSpam = it.optBoolean("spam"), size = it.optLong("size"),
+        unverified = it.optBoolean("unverified"), brokenSignature = it.optBoolean("broken"),
+    )
+
     /** Offline-Cache der Posteingänge, verschlüsselt. */
     fun cachedMails(): List<Mail> = runCatching {
-        JSONArray(readCache()).objects().map {
-            Mail(
-                it.getString("account"), it.getLong("uid"), it.getString("from"), it.getString("address"),
-                it.getString("subject"), it.getLong("date"), it.getBoolean("unread"), it.getBoolean("bulk"),
-                it.optJSONArray("files")?.let { f -> List(f.length()) { i -> f.getString(i) } } ?: emptyList(),
-                it.getString("preview"),
-                dmarcFail = it.optBoolean("dmarc"), spfFail = it.optBoolean("spf"), serverSpam = it.optBoolean("spam"), size = it.optLong("size"),
-                unverified = it.optBoolean("unverified"), brokenSignature = it.optBoolean("broken"),
-            )
-        }
+        JSONArray(readCache()).objects().map { mail(it) }
     }.getOrDefault(emptyList())
 
     private fun entry(m: Mail): JSONObject =

@@ -589,6 +589,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun removeAccount(a: Account) {
         accounts = accounts - a
         store.saveAccounts(accounts)
+        assistant.clearChats()
         mails = mails.filterNot { it.account == a.email }
         val snapshot = mails
         val owners = accounts.map { it.email }
@@ -670,7 +671,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val verdictStamp get() = blocklist
 
     /** KI auf dem Gerät; ohne passendes Modell bleibt alles davon unsichtbar. */
-    val assistant = de.nico.mail.ui.ai.Assistant(viewModelScope).also { ai ->
+    val assistant = de.nico.mail.ui.ai.Assistant(viewModelScope, store.chats) { store.chats = it }.also { ai ->
         ai.check()
         ai.awaitForeground = { while (!inForeground()) kotlinx.coroutines.delay(1000) }
         ai.onAnswer = { question ->

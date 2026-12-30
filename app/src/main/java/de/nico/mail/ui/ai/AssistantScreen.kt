@@ -6,6 +6,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Key
@@ -124,8 +126,9 @@ fun AssistantScreen(model: AppModel) {
                     }
                 }
                 if (digest.total > 0) Spread(digest)
-                if (ai.chat.isNotEmpty()) {
+                if (ai.chats.isNotEmpty()) {
                     Title("DEINE FRAGEN")
+                    Chats(ai)
                     ai.chat.forEach { exchange ->
                         Text(
                             exchange.question,
@@ -260,6 +263,30 @@ private fun Spread(digest: Digest) {
                 Text("$n", fontSize = 13.sp, color = Grey)
             }
         }
+    }
+}
+
+/** Die Gespräche als Reihe zum Umschalten; das offene lässt sich löschen. */
+@Composable
+private fun Chats(ai: Assistant) = Row(
+    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    @Composable
+    fun Pill(text: String, selected: Boolean, click: () -> Unit, end: (@Composable () -> Unit)? = null) = Row(
+        Modifier.clip(CircleShape).background(if (selected) GreenDark else Color.Transparent).border(1.dp, if (selected) Green else Line, CircleShape)
+            .clickable(onClick = click).padding(start = 14.dp, end = if (end == null) 14.dp else 8.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, color = if (selected) Green else White, fontSize = 13.sp, maxLines = 1)
+        end?.invoke()
+    }
+    Pill("+ Neu", ai.chats.none { it.id == ai.current }, ai::newChat)
+    ai.chats.asReversed().forEach { chat ->
+        val open = chat.id == ai.current
+        Pill(chat.title, open, { ai.open(chat.id) }, if (!open) null else ({
+            Icon(Icons.Outlined.Close, "Chat löschen", Modifier.padding(start = 6.dp).size(18.dp).clip(CircleShape).clickable { ai.delete(chat.id) }, tint = Grey)
+        }))
     }
 }
 
