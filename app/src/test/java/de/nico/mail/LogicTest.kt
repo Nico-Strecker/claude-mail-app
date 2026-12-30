@@ -691,6 +691,20 @@ class LogicTest {
         assertTrue(link.text, "https://www.waldsee-kanus.de/bestellung?1234" in link.text)
     }
 
+    @Test fun agentLetsTheModelPickTheSender() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val fund = mail("app@meine.abkasse.de", "Ihre Unterlagen", date = 98 * day).copy(uid = 1, from = "app@meine.abkasse.de")
+        val other = mail("info@wunderbar.de", "Neues von der Bar", date = 99 * day).copy(uid = 2)
+        val data = Agent.Data(listOf(fund, other), { "Relevant" }, { "" }, 100 * day)
+        val asked = mutableListOf<String>()
+        val answer = Agent.run("irgendwas neues zur ab kasse?", emptyList(), data, {
+            asked += it
+            if ("ART:" in it) "ART: ÜBERSICHT\nABSENDER: app (meine.abkasse.de)\nTHEMA: -" else "• Unterlagen"
+        }) {}
+        assertTrue(asked.first(), "meine.abkasse.de" in asked.first())
+        assertEquals(listOf(fund), answer.sources)
+    }
+
     @Test fun agentReadsThePassageThatAnswersTheQuestion() {
         val long = "Guten Tag.\n" + "Allgemeine Hinweise zu unserem Service.\n".repeat(60) + "Ihr Tarif kostet 42,95 € im Monat.\nViele Grüße"
         val part = Agent.passages(long, listOf("tarif", "kostet"), 300)
