@@ -167,13 +167,13 @@ object Spam {
 
     const val LIMIT = 3
 
-    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, learned: Learned? = null, listed: (String) -> Boolean): Verdict {
+    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, listed: (String) -> Boolean): Verdict {
         val forged = "Der Absender ist vermutlich gefälscht (DMARC-Prüfung fehlgeschlagen)"
         if (m.dmarcFail) return Verdict(Risk.DANGER, listOf(forged))
         if (trusted) return Verdict(Risk.NONE)
         if (candidates(m.fromAddress).any(listed)) return Verdict(Risk.DANGER, listOf("Die Absender-Domain steht auf einer Phishing-Liste"))
 
-        val hits = (signals(m, html, text) + learned?.signals(m).orEmpty()).filter { it.hit }
+        val hits = signals(m, html, text).filter { it.hit }
         var score = hits.sumOf { it.points }
         val reasons = hits.map { it.title }.toMutableList()
         // Der fehlende Name zählt nicht, wenn nur die Adresse selbst auffällt

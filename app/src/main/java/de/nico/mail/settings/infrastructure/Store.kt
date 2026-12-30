@@ -118,7 +118,7 @@ class Store(private val context: Context) {
     /** Warnungen, die erst der Mailtext ergab: ohne Netz ist der Text nicht da, die Warnung soll es bleiben. */
     var warned: Map<String, Verdict>
         get() = runCatching {
-            array("warned").associate { o ->
+            array("warned2").associate { o ->
                 val reasons = o.getJSONArray("r")
                 o.getString("k") to Verdict(Risk.valueOf(o.getString("v")), List(reasons.length()) { reasons.getString(it) })
             }
@@ -128,7 +128,7 @@ class Store(private val context: Context) {
             map.entries.toList().takeLast(1500).forEach {
                 a.put(JSONObject().put("k", it.key).put("v", it.value.risk.name).put("r", JSONArray(it.value.reasons)))
             }
-            prefs.edit().putString("warned", a.toString()).apply()
+            prefs.edit().putString("warned2", a.toString()).remove("warned").apply()
         }
 
     var spamMarks: List<SpamMark>

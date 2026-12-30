@@ -713,7 +713,7 @@ class LogicTest {
     }
 
     @Test
-    fun disguisedSenderAndLearningFromTheMailbox() {
+    fun disguisedSender() {
         val spam = de.nico.mail.security.domain.Spam
         check(spam.oddName("4471902256@anbieter.com") == 2)
         check(spam.oddName("noreply-20261229@firma.de") == 0)
@@ -721,15 +721,6 @@ class LogicTest {
         check(spam.check(mail("4471902256@anbieter.com", "Hallo").copy(from = "Stadtwerke Musterstadt"), false) { false }.risk == Risk.SUSPECT)
         check(spam.disguisedLetters("&#72;&#97;&#108;&#108;&#111; ".repeat(4)))
         check(!spam.disguisedLetters("Gr&#252;&#223;e &#38; mehr ".repeat(20)))
-
-        // Gelernt wird aus dem, was im Postfach liegt, egal um welches Thema es geht
-        val good = (1..60).map { mail("kollege${it % 5}@verein.de", "Protokoll der Sitzung $it").copy(from = "Sportverein") }
-        val bad = (1..25).map { mail("x$it@quelle$it.info", "Gratis Wundercreme jetzt testen $it").copy(from = "Beauty Club") }
-        val learned = de.nico.mail.security.domain.Learned.train(good, bad)
-        check(learned.chance(mail("neu@woanders.info", "Wundercreme gratis testen").copy(from = "Beauty Club")).first > 0.97)
-        check(learned.chance(mail("neu@verein.de", "Protokoll der Sitzung")).first < 0.5)
-        check(learned.signals(mail("kasse@fremd.com", "Beitrag").copy(from = "Sportverein")).first().hit)
-        check(learned.signals(mail("kollege1@verein.de", "Gratis Wundercreme").copy(from = "Sportverein")).isEmpty())
     }
 }
 
