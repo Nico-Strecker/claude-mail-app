@@ -129,6 +129,7 @@ fun AssistantScreen(model: AppModel) {
             ) {
                 Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(20.dp), tint = Green)
                 Text("Frag deine Mails …", Modifier.weight(1f).padding(horizontal = 12.dp), color = White, fontSize = 15.sp)
+                Beta()
                 Box(Modifier.size(38.dp).clip(CircleShape).background(Green), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.ArrowUpward, "Chat öffnen", tint = Black)
                 }

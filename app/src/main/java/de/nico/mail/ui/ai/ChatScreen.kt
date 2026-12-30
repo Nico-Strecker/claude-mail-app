@@ -102,6 +102,7 @@ fun ChatScreen(model: AppModel) {
     }
     Column(Modifier.fillMaxSize()) {
         Header("Frag deine Mails", { model.back() }) {
+            Beta()
             if (ai.chats.isNotEmpty()) IconButton({ history = true }) { Icon(Icons.Outlined.History, "Frühere Chats", tint = White) }
             IconButton(ai::newChat) { Icon(Icons.Outlined.Edit, "Neuer Chat", tint = Green) }
         }
@@ -119,6 +120,13 @@ fun ChatScreen(model: AppModel) {
     }
     if (history) History(ai) { history = false }
 }
+
+/** Die KI-Antworten sind noch nicht ausgereift; das soll man sehen. */
+@Composable
+internal fun Beta() = Text(
+    "BETA", Modifier.padding(end = 4.dp).border(1.dp, Green.copy(alpha = 0.6f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+    color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+)
 
 @Composable
 private fun Sparkle(size: Int) = Box(Modifier.size(size.dp).clip(CircleShape).background(GreenDark), contentAlignment = Alignment.Center) {
