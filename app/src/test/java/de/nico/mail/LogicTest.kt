@@ -655,7 +655,7 @@ class LogicTest {
                 if (word == Agent.FROM + "konzern") listOf(news) else emptyList()
             },
         )
-        val answer = Agent.run("Frage zum Dienst", emptyList(), data, { if ("Von wem" in it) "Dienst" else if ("ART:" in it) "ART: ÜBERSICHT\nTHEMA: -" else "• Bedingungen" }) {}
+        val answer = Agent.run("Frage zum Dienst", emptyList(), data, { if ("Von wem" in it) "Dienst, Konzern" else if ("ART:" in it) "ART: ÜBERSICHT\nTHEMA: -" else "• Bedingungen" }) {}
         assertEquals(listOf(news), answer.sources)
         assertTrue("parallel: $most", most in 2..3)
     }

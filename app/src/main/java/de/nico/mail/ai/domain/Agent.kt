@@ -108,7 +108,7 @@ object Agent {
     private val linkAsked = Regex("(?i)\\blink|\\burl\\b|webseite|internetadresse")
     private val url = Regex("https?://[^\\s<>\"'()\\[\\]]+")
     /** Wörter, die nach nichts Bestimmtem fragen. */
-    private val vague = setOf("wollte", "wollten", "wolltest", "letztens", "neulich", "kürzlich", "wann", "schrieb", "geschrieben", "gesagt", "link", "links", "findest", "finde", "findet", "find", "meinen", "meinem", "meiner", "meine", "muss", "erledigen", "angekommen", "wichtig", "wichtiges", "überblick", "zusammenfassung", "zusammenfassen", "fasse", "diese", "dieser", "tage", "tagen", "seit", "gerade", "los", "neu", "neue", "neues", "neuen", "neuigkeiten", "gib", "gabs", "steht", "lautet", "lief", "oder", "alles", "zuletzt", "letzte", "letzten", "letzter", "heute", "gestern", "woche", "monat")
+    private val vague = setOf("irgendwas", "irgendetwas", "etwas", "wollte", "wollten", "wolltest", "letztens", "neulich", "kürzlich", "wann", "schrieb", "geschrieben", "gesagt", "link", "links", "findest", "finde", "findet", "find", "meinen", "meinem", "meiner", "meine", "muss", "erledigen", "angekommen", "wichtig", "wichtiges", "überblick", "zusammenfassung", "zusammenfassen", "fasse", "diese", "dieser", "tage", "tagen", "seit", "gerade", "los", "neu", "neue", "neues", "neuen", "neuigkeiten", "gib", "gabs", "steht", "lautet", "lief", "oder", "alles", "zuletzt", "letzte", "letzten", "letzter", "heute", "gestern", "woche", "monat")
 
     /** Die Wörter der Frage, die etwas Bestimmtes meinen. */
     fun content(question: String) = Prompts.keywords(question).filterNot { it in vague }
@@ -145,7 +145,8 @@ object Agent {
     /** Nur eine Sache fragen: das kann auch das kleine Modell zuverlässig. */
     private fun senderQuestion(question: String) =
         "Jemand fragt nach E-Mails. Von wem sind die gesuchten E-Mails? Antworte nur mit dem Namen aus der Frage " +
-            "(Person, Firma oder Dienst). Steht keiner darin, antworte -\n" +
+            "(Person, Firma oder Dienst). Gehört er zu einem größeren Konzern, nenne den nach einem Komma. Steht keiner darin, antworte -\n" +
+            "Frage: gibt es was von YouTube\nName: YouTube, Google\n" +
             "Frage: was schrieb mir Paul zuletzt\nName: Paul\n" +
             "Frage: wo ist die Rechnung für den Strom\nName: -\n" +
             "Frage: ${short(question, 250)}\nName:"
@@ -162,6 +163,10 @@ object Agent {
             it.length in 2..40 && said(it, question) && !MailIndex.words(it).all { w -> w in articles }
         }
     }
+
+    /** Weitere Namen aus derselben Antwort, etwa die Mutterfirma. */
+    private fun othersFrom(reply: String?): List<String> = reply?.trim()?.lineSequence()?.firstOrNull()?.substringAfter("Name:")
+        ?.split(',')?.drop(1)?.map { it.trim().trim('"', '„', '“', '.', '*', ' ') }?.filter { it.length in 3..40 }?.take(1).orEmpty()
 
     /** So schreiben, wie der Absender im Postfach heißt: „mh plus“ wird zu „mhplus“. */
     private fun asWritten(name: String, mails: List<Mail>): String {
@@ -388,20 +393,27 @@ object Agent {
             else -> null
         }
         // Wer der Absender ist, entscheidet das Modell. Nur wenn es nichts Brauchbares sagt, raten feste Regeln.
+        var others = emptyList<String>()
         val sender = named ?: run {
             if (content(question).isEmpty()) return@run ""
             step("Wer ist gemeint? …")
-            senderFrom(ask(senderQuestion(question)), question)?.let { if (it.isEmpty()) "" else asWritten(it, data.mails) }
+            val reply = ask(senderQuestion(question))
+            senderFrom(reply, question)?.let {
+                if (it.isEmpty()) "" else {
+                    others = othersFrom(reply)
+                    asWritten(it, data.mails)
+                }
+            }
                 ?: namedSender(question, data.mails).ifEmpty { onlySender(question, data.mails) }.ifEmpty { person(question, data.mails) }
         }
         // Fragt die Frage außer dem Namen nichts, muss das Modell nichts weiter lesen
         val onlyName = sender.isNotEmpty() && content(question).all { word -> said(sender, word) || squash(word) in squash(sender) }
         val plan = when {
             fixed != null -> Plan(fixed, sender, unread = unreadAsked.containsMatchIn(question), attachments = attachmentsAsked.containsMatchIn(question))
-            onlyName -> Plan(Task.OVERVIEW, sender)
+            onlyName -> Plan(Task.OVERVIEW, sender, others)
             else -> {
                 step("Verstehe die Frage …")
-                plan(ask(understand(question)).orEmpty()).copy(sender = sender, others = emptyList())
+                plan(ask(understand(question)).orEmpty()).copy(sender = sender, others = others)
             }
         }
         val topical = plan.sender.isNotEmpty()
