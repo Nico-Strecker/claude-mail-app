@@ -624,7 +624,7 @@ class LogicTest {
 
     @Test fun agentCombinesTaskAndFilters() = kotlinx.coroutines.runBlocking {
         val day = 86_400_000L
-        val club = mail("post@turnverein.de", "Kursprogramm", unread = false, date = 90 * day).copy(uid = 1, from = "Turnverein")
+        val club = mail("post@turnverein.de", "Kursprogramm", unread = false, date = 95 * day).copy(uid = 1, from = "Turnverein")
         val bank = mail("info@bank.de", "Ihr Kontoauszug", date = 99 * day).copy(uid = 2, unread = true)
         val data = Agent.Data(listOf(bank, club), { "Relevant" }, { "" }, 100 * day)
         suspend fun ask(plan: String) = Agent.run("Frage", emptyList(), data, { if ("ART:" in it) plan else "• Neues" }) {}
