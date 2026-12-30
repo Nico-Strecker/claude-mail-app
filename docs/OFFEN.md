@@ -225,7 +225,7 @@ Umbau (Plan freigegeben)
 - [x] N2 Links im Debug (z. B. Favicon) anklickbar, mit Hinweis, dass eine externe Seite geöffnet wird
 - [x] N3 KI auf dem Gerät (AICore): KI-Knopf als erstes Element in der Relevant/Sonstige-Pille, so breit wie hoch, nur wenn vorhanden
 - [x] N4 KI: Fragen zu Mails; Zusammenfassung 24 h / 7 Tage; wichtigste Infos richtig cool dargestellt
-- [ ] N5 Kalender durchsuchen
+- [x] N5 Kalender durchsuchen; am Gerät zu bestätigen
 - [ ] N6 Regeln und virtuelle Ordner anlegen: Ablauf und Oberfläche neu, Name erst am Ende
 - [x] N7 Offline: besser erklären; MB-Schätzung auch je Tage; erst Zeitraum ("so viel belegen die letzten 7 Tage, so viele Mails"), darunter Mindestmenge
 - [x] N8 Offline: "Belegt" aktualisiert sich viel zu langsam
@@ -256,7 +256,7 @@ Umbau (Plan freigegeben)
   - [x] Neu nach Kritik: eigener klappbarer Abschnitt "Ähnliche Treffer", sofort sichtbar (30.12. 00:47)
 - [x] N33 Debug-Ansicht für Suchergebnisse (warum wurde etwas gefunden)
   - [x] Neu nach Kritik: eigenes Fenster mit Suchlauf und Begründungen (30.12. 00:48)
-- [ ] N34 Kalender: ältere Termine sehen; hochscrollen bzw. Leiste nach rechts wischen und kurz halten, mit Animation
+- [x] N34 Kalender: ältere Termine sehen; hochscrollen bzw. Leiste nach rechts wischen und kurz halten, mit Animation; am Gerät zu bestätigen
 - [x] N35 KI: einzelne, getrennte Chats (bleiben verschlüsselt gespeichert); am Gerät zu bestätigen
 - [x] N36 KI: bei unklarem Absender nachfragen ("Jürgen": welche Adresse?); bei Firmen wie Amazon alle Adressen zusammen, ohne Nachfrage
 - [x] N37 Absturz beim Aufklappen der Header (Build 151)
@@ -275,3 +275,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N42 KI sucht parallel, mit mehreren Namen nach Wichtigkeit (30.12. 05:44)
 - [x] N43 KI sucht gezielt nach dem Absender (30.12. 05:46)
 - [ ] N44 KI (30.12. 05:56): schneller; nicht gleichzeitig Absender und Inhalt suchen; Zählen und Fragen nicht verwechseln (gebaut, am Gerät zu bestätigen)
+- [x] N45 KI: das Modell bestimmt den Absender (30.12. 12:06); Link aus der Mail anzeigen; am Gerät zu bestätigen

@@ -705,6 +705,14 @@ class LogicTest {
         assertEquals(listOf(fund), answer.sources)
     }
 
+    @Test fun calendarSearch() {
+        val agenda = de.nico.mail.calendar.domain.Agenda
+        assertTrue(agenda.found("zahnartz", "Zahnarzt Kontrolle Praxis"))
+        assertTrue(agenda.found("kontrolle praxis", "Zahnarzt Kontrolle Praxis"))
+        assertTrue(!agenda.found("friseur", "Zahnarzt Kontrolle Praxis"))
+        assertTrue(!agenda.found("", "Zahnarzt"))
+    }
+
     @Test fun agentReadsThePassageThatAnswersTheQuestion() {
         val long = "Guten Tag.\n" + "Allgemeine Hinweise zu unserem Service.\n".repeat(60) + "Ihr Tarif kostet 42,95 € im Monat.\nViele Grüße"
         val part = Agent.passages(long, listOf("tarif", "kostet"), 300)

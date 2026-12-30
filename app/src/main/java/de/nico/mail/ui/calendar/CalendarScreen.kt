@@ -70,6 +70,20 @@ import androidx.compose.ui.draw.rotate
 import java.time.YearMonth
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import android.Manifest
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Velocity
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -125,8 +139,23 @@ fun CalendarScreen(model: AppModel) {
     var events by remember { mutableStateOf<List<Event>?>(null) }
     var from by rememberSaveable { mutableStateOf(NOT_PICKED) }
     var choosing by rememberSaveable { mutableStateOf(false) }
+    /** Der zuletzt selbst gewählte Tag. */
+    var choosingDay by rememberSaveable { mutableStateOf(NOT_PICKED) }
     var page by remember { mutableStateOf(YearMonth.now()) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    // null heißt: keine Suche offen
+    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    var everything by remember { mutableStateOf<List<Event>?>(null) }
+    // Für welchen Anfangstag die Termine geladen sind
+    var loaded by remember { mutableStateOf(NOT_PICKED) }
+    /** Nach dem Nachladen älterer Termine wieder an diese Stelle. */
+    var returnTo by remember { mutableStateOf<LocalDate?>(null) }
+    LaunchedEffect(query != null, allowed) {
+        if (query != null) everything = withContext(Dispatchers.IO) {
+            val at = System.currentTimeMillis()
+            runCatching { Calendars.range(context, at - 3 * 365 * 86_400_000L, at + 2 * 365 * 86_400_000L, 6000) }.getOrDefault(emptyList())
+        }
+    }
     val zone = ZoneId.systemDefault()
     val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
@@ -138,10 +167,14 @@ fun CalendarScreen(model: AppModel) {
                 events = withContext(Dispatchers.IO) {
                     runCatching {
                         if (from == NOT_PICKED || from == today.toEpochDay()) Calendars.upcoming(context, SPAN, 1500)
-                        else LocalDate.ofEpochDay(from).atStartOfDay(zone).toInstant().toEpochMilli()
-                            .let { Calendars.range(context, it, it + SPAN * 86_400_000L, 1500) }
+                        else LocalDate.ofEpochDay(from).atStartOfDay(zone).toInstant().toEpochMilli().let {
+                            // Zurückgeblättert: die Zukunft ab heute bleibt trotzdem dabei
+                            val past = (today.toEpochDay() - from).coerceAtLeast(0)
+                            Calendars.range(context, it, it + (SPAN + past) * 86_400_000L, 3000)
+                        }
                     }.getOrDefault(emptyList())
                 }
+                loaded = from
                 now = System.currentTimeMillis()
                 delay(60_000)
             }
@@ -149,10 +182,11 @@ fun CalendarScreen(model: AppModel) {
     }
     // Ab diesem Tag zeigen Liste und Tagesleiste; die Datumswahl verschiebt ihn
     val anchor = if (from == NOT_PICKED) today else LocalDate.ofEpochDay(from)
+    val span = SPAN + ChronoUnit.DAYS.between(anchor, today).toInt().coerceAtLeast(0)
     val days = remember(events, anchor) {
         events.orEmpty().groupBy { Agenda.day(it.begin, it.allDay, anchor, zone) }.toSortedMap()
             // Der gewählte Tag steht auch ohne Termine da
-            .apply { if (from != NOT_PICKED) putIfAbsent(anchor, emptyList()) }
+            .apply { if (from != NOT_PICKED && choosingDay == from) putIfAbsent(anchor, emptyList()) }
     }
     // Position jeder Tagesüberschrift in der Liste
     val starts = remember(days) {
@@ -216,6 +250,7 @@ fun CalendarScreen(model: AppModel) {
 
     fun jump(day: LocalDate) {
         val next = if (day == today) NOT_PICKED else day.toEpochDay()
+        choosingDay = next
         // Nur leeren, wenn wirklich neu geladen wird; sonst bliebe die Liste eine Minute lang leer
         if (next != from) events = null
         from = next
@@ -227,6 +262,57 @@ fun CalendarScreen(model: AppModel) {
         if (next != NOT_PICKED || day == today) scope.launch { strip.animateScrollToItem(0) }
     }
     BackHandler(choosing) { choosing = false }
+    BackHandler(query != null) { query = null }
+
+    // Am Anfang weiterziehen und kurz halten lädt den Monat davor
+    val haptics = LocalHapticFeedback.current
+    var pull by remember { mutableFloatStateOf(0f) }
+    val need = with(LocalDensity.current) { 56.dp.toPx() }
+    val armed by remember { derivedStateOf { pull >= need } }
+    val hold = remember { Animatable(0f) }
+    val latest by rememberUpdatedState(anchor)
+    LaunchedEffect(armed) {
+        if (!armed) {
+            hold.snapTo(0f)
+            return@LaunchedEffect
+        }
+        hold.animateTo(1f, tween(650, easing = LinearEasing))
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        pull = 0f
+        picked = null
+        stripDriven = false
+        returnTo = latest
+        from = latest.minusDays(31).toEpochDay()
+    }
+    val older = remember {
+        fun connection(along: (Offset) -> Float) = object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // Zurückschieben nimmt den Zug wieder weg
+                if (along(available) < 0f) pull = (pull + along(available)).coerceAtLeast(0f)
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && along(available) > 0f) pull += along(available) * 0.6f
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                pull = 0f
+                return Velocity.Zero
+            }
+        }
+        connection { it.y } to connection { it.x }
+    }
+    LaunchedEffect(loaded, returnTo) {
+        val day = returnTo ?: return@LaunchedEffect
+        if (loaded != anchor.toEpochDay()) return@LaunchedEffect
+        returnTo = null
+        val at = starts.entries.firstOrNull { it.key >= day }?.value ?: return@LaunchedEffect
+        list.scrollToItem(at)
+        // Ein Stück zurückrollen: so sieht man die älteren Termine hereinkommen
+        list.animateScrollBy(-need * 3, tween(600, easing = FastOutSlowInEasing))
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().drawBehind {
         // Derselbe grüne Verlauf wie im Posteingang
@@ -237,6 +323,9 @@ fun CalendarScreen(model: AppModel) {
         val cramped = maxHeight < 620.dp
         Column(Modifier.fillMaxSize()) {
             Header("Kalender", { model.home() }) {
+                if (allowed) IconButton({ choosing = false; query = if (query == null) "" else null }) {
+                    Icon(Icons.Outlined.Search, "Termine suchen", tint = if (query != null) Green else White)
+                }
                 if (shownDay != today) Text(
                     "Heute", Modifier.clip(CircleShape).clickable { jump(today) }.padding(horizontal = 12.dp, vertical = 8.dp),
                     color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold,
@@ -266,6 +355,8 @@ fun CalendarScreen(model: AppModel) {
                     Text("Damit deine Termine (Samsung, Google, Exchange …) hier erscheinen, braucht die App Lesezugriff auf den Kalender.")
                     Button({ permission.launch(Manifest.permission.READ_CALENDAR) }) { Text("Kalender erlauben") }
                 }
+            } else if (query != null) {
+                Results(model, query.orEmpty(), { query = it }, everything, today, zone, Modifier.weight(1f))
             } else {
                 AnimatedVisibility(choosing, enter = expandVertically(tween(240)) + fadeIn(), exit = shrinkVertically(tween(200)) + fadeOut()) {
                     Box(if (cramped) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
@@ -278,8 +369,9 @@ fun CalendarScreen(model: AppModel) {
                     flingBehavior = rememberSnapFlingBehavior(strip),
                     contentPadding = PaddingValues(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.nestedScroll(older.second),
                 ) {
-                    items(SPAN) { offset ->
+                    items(span) { offset ->
                         val day = anchor.plusDays(offset.toLong())
                         DayChip(day, day == selected, day == today, days[day].orEmpty()) {
                             picked = day
@@ -290,8 +382,21 @@ fun CalendarScreen(model: AppModel) {
                         }
                     }
                 }
+                // Zeigt, wie weit gezogen und wie lange gehalten ist
+                if (pull > 0f) Row(
+                    Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).graphicsLayer {
+                        val grown = (pull / need).coerceIn(0f, 1f)
+                        alpha = grown
+                        scaleX = 0.7f + 0.3f * grown
+                        scaleY = 0.7f + 0.3f * grown
+                    }.clip(CircleShape).background(GreenDark).border(1.dp, Green.copy(alpha = 0.5f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator({ hold.value }, Modifier.size(18.dp), color = Green, strokeWidth = 2.5.dp, trackColor = Line)
+                    Text(if (armed) "Halten für ältere Termine" else "Weiterziehen", Modifier.padding(start = 10.dp), color = Green, fontSize = 13.sp)
+                }
                 if (!choosing || !cramped) LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp).nestedScroll(scroll),
+                    Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp).nestedScroll(scroll).nestedScroll(older.first),
                     state = list,
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 150.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -322,6 +427,39 @@ fun CalendarScreen(model: AppModel) {
             Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = fabBottom),
             containerColor = Green, contentColor = Black,
         ) { Icon(Icons.Outlined.Add, "Neuer Termin") }
+    }
+}
+
+/** Suche über die Termine der letzten drei und der nächsten zwei Jahre. */
+@Composable
+private fun Results(
+    model: AppModel, query: String, change: (String) -> Unit, all: List<Event>?, today: LocalDate, zone: ZoneId, modifier: Modifier,
+) = Column(modifier) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
+    OutlinedTextField(
+        query, change, Modifier.fillMaxWidth().padding(horizontal = 14.dp).focusRequester(focus), singleLine = true,
+        placeholder = { Text("Titel, Ort oder Kalender") }, shape = CircleShape,
+        leadingIcon = { Icon(Icons.Outlined.Search, null, tint = Green) },
+    )
+    val hits = remember(query, all) { all.orEmpty().filter { Agenda.found(query, "${it.title} ${it.location} ${it.calendar}") } }
+    fun dayOf(e: Event) = Agenda.day(e.begin, e.allDay, LocalDate.MIN, zone)
+    // Kommendes zuerst, das Nächste oben; Früheres darunter, das Jüngste oben
+    val (coming, past) = remember(hits, today) { hits.partition { dayOf(it) >= today } }
+    LazyColumn(
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 150.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (all == null) item { Text("Lade Termine …", Modifier.padding(12.dp), color = Grey) }
+        else if (query.isNotBlank() && hits.isEmpty()) item { Text("Nichts gefunden.", Modifier.padding(12.dp), color = Grey) }
+        listOf("Kommend" to coming, "Früher" to past.asReversed()).forEach { (name, events) ->
+            if (events.isEmpty()) return@forEach
+            item(key = name) { Text("$name · ${events.size}", Modifier.padding(start = 6.dp, top = 8.dp), color = Grey, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            events.take(100).groupBy(::dayOf).forEach { (day, entries) ->
+                item(key = "$name-$day") { DayTitle(day, today) }
+                items(entries, key = { "$name-${it.id}-${it.begin}" }) { EventCard(model, it, null) }
+            }
+        }
     }
 }
 
@@ -356,7 +494,7 @@ private fun DayTitle(day: LocalDate, today: LocalDate) {
     }
     Row(Modifier.padding(start = 6.dp, top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
         Text(name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (day == today) Green else White)
-        Text("  " + day.format(DateTimeFormatter.ofPattern("d. MMMM", Locale.GERMANY)), color = Grey, fontSize = 13.sp)
+        Text("  " + day.format(DateTimeFormatter.ofPattern(if (day.year == today.year) "d. MMMM" else "d. MMMM yyyy", Locale.GERMANY)), color = Grey, fontSize = 13.sp)
     }
 }
 

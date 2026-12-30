@@ -8,6 +8,15 @@ object Agenda {
     fun day(begin: Long, allDay: Boolean, today: java.time.LocalDate, zone: java.time.ZoneId): java.time.LocalDate =
         maxOf(java.time.Instant.ofEpochMilli(begin).atZone(if (allDay) java.time.ZoneOffset.UTC else zone).toLocalDate(), today)
 
+    /** Kommen alle Suchwörter in Titel, Ort oder Kalender vor? Tippfehler werden verziehen. */
+    fun found(query: String, text: String): Boolean {
+        val words = de.nico.mail.email.domain.MailIndex.words(text)
+        val wanted = de.nico.mail.email.domain.MailIndex.words(query)
+        return wanted.isNotEmpty() && wanted.all { w ->
+            words.any { w in it } || w.length >= 4 && words.any { de.nico.mail.email.domain.MailIndex.close(w, it, 1) }
+        }
+    }
+
     /** „in 25 Min.“ oder „läuft“ für den nächsten Termin; sonst nichts. */
     fun soon(begin: Long, end: Long, now: Long): String? {
         val minutes = (begin - now + 59_999) / 60_000
