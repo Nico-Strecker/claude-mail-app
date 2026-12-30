@@ -85,6 +85,7 @@ class MailClientTest {
         // Schon gelesen
         assertTrue(find(SearchQuery(unread = true)).isEmpty())
         assertEquals(1, find(SearchQuery(attachment = true, since = System.currentTimeMillis() - 3_600_000)).size)
+        assertTrue(find(SearchQuery(until = System.currentTimeMillis() - 86_400_000)).isEmpty())
 
         MailClient.move(account, Mailbox.INBOX, listOf(mail.uid), Mailbox.ARCHIVE)
         assertTrue(MailClient.load(account).isEmpty())

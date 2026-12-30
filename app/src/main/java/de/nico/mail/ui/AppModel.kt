@@ -704,10 +704,43 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Was die KI nachschlagen darf: nur unverdächtige Mails, nur lesend. */
     fun agentData() = de.nico.mail.ai.domain.Agent.Data(
-        mails.filter { verdict(it).risk == de.nico.mail.security.domain.Risk.NONE },
+        mails.filter {
+            it.fromAddress.lowercase() !in settings.blocked &&
+                verdict(it).risk == de.nico.mail.security.domain.Risk.NONE
+        },
         { if (Rules.relevant(settings.rules, it)) "Relevant" else it.category },
         ::savedText, System.currentTimeMillis(), ::fullText,
+        ::searchAgentMails,
     )
+
+    /** Holt nur Treffer-Kopfzeilen nach; Mailtexte werden erst für die ausgewählten Quellen geladen. */
+    private suspend fun searchAgentMails(term: String, since: Long, until: Long?, limit: Int): List<Mail> {
+        val query = when (term) {
+            "__UNREAD__" -> SearchQuery(unread = true, since = since, until = until ?: 0L)
+            "__ATTACHMENTS__" -> SearchQuery(attachment = true, since = since, until = until ?: 0L)
+            else -> SearchQuery(text = term, since = since, until = until ?: 0L)
+        }
+        val found = mutableListOf<Mail>()
+        for (a in targets()) {
+            val ids = linkedMapOf<Mailbox, MutableList<Long>>()
+            net {
+                MailClient.searchIds(a, query) { box, uids ->
+                    val page = uids.take((limit + 2) / 3)
+                    ids.getOrPut(box) { mutableListOf() }.addAll(page)
+                }
+            }
+            for ((box, matches) in ids) {
+                for (page in matches.chunked(100)) {
+                    found += net { MailClient.byUids(a, box, page) }
+                }
+            }
+        }
+        return found.distinctBy { it.key }.filter {
+            it.key !in gone && it.fromAddress.lowercase() !in settings.blocked &&
+                it.date >= since && (until == null || it.date < until) &&
+                verdict(it).risk == de.nico.mail.security.domain.Risk.NONE
+        }
+    }
 
     private suspend fun fullText(mail: Mail): String = savedText(mail).ifBlank {
         runCatching { net { MailClient.body(acc(mail.account), mail.box, mail.uid, markRead = false) } }.getOrNull()

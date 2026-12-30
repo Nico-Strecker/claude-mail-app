@@ -9,11 +9,12 @@ data class SearchQuery(
     val unread: Boolean = false,
     val attachment: Boolean = false,
     val since: Long = 0,
+    val until: Long = 0,
 ) {
-    val isEmpty get() = text.isBlank() && from.isBlank() && subject.isBlank() && body.isBlank() && !unread && !attachment && since == 0L
+    val isEmpty get() = text.isBlank() && from.isBlank() && subject.isBlank() && body.isBlank() && !unread && !attachment && since == 0L && until == 0L
 
     /** Was sich immer am Gerät prüfen lässt. */
-    fun accepts(m: Mail) = (!unread || m.unread) && (!attachment || m.hasAttachment) && m.date >= since
+    fun accepts(m: Mail) = (!unread || m.unread) && (!attachment || m.hasAttachment) && m.date >= since && (until == 0L || m.date < until)
 
     /** Sofort-Treffer aus den schon geladenen Mails, bevor der Server antwortet. */
     fun matchesLocally(m: Mail): Boolean {

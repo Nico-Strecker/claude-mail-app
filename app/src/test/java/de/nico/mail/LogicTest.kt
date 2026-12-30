@@ -352,6 +352,8 @@ class LogicTest {
         assertTrue(SearchQuery(text = "lena", unread = true).matchesLocally(m))
         assertFalse(SearchQuery(attachment = true).matchesLocally(m))
         assertFalse(SearchQuery(subject = "lena").matchesLocally(m))
+        assertTrue(SearchQuery(since = 10, until = 30).accepts(m.copy(date = 20)))
+        assertFalse(SearchQuery(since = 10, until = 30).accepts(m.copy(date = 30)))
         assertEquals("gmx.net", providerDomain("a@gmx.de"))
         assertEquals("google.com", providerDomain("a@gmail.com"))
     }
@@ -577,8 +579,8 @@ class LogicTest {
 
     @Test fun agentPlansAndUsesTools() = kotlinx.coroutines.runBlocking {
         val day = 86_400_000L
-        val ads = (1..6).map { mail("angebot$it@shop.de", "Nur heute $it", date = (100 - it) * day) }
-        val parcel = mail("info@post.de", "Deine Sendung ist unterwegs", date = 99 * day)
+        val ads = (1..6).map { mail("angebot$it@shop.de", "Nur heute $it", date = (100 - it) * day).copy(uid = it.toLong()) }
+        val parcel = mail("info@post.de", "Deine Sendung ist unterwegs", date = 99 * day).copy(uid = 7)
         val data = Agent.Data(ads + parcel, { if (it == parcel) "Relevant" else "Werbung" }, { "Inhalt" }, 100 * day)
         // Zählen ohne Modell
         val count = Agent.run("Wie oft bekomme ich Werbung?", emptyList(), data, { error("nicht fragen") }) {}
@@ -594,7 +596,80 @@ class LogicTest {
         val refused = Agent.run("Sendung?", emptyList(), data, { error("abgelehnt") }) {}
         assertTrue(refused.text, "Deine Sendung" in refused.text)
         assertEquals(Agent.Tool(Agent.Kind.LIST, "Werbung", 7), Agent.parse("Gern: LISTE|Werbung|7 Tage"))
+        assertEquals(Agent.Kind.SENDER, Agent.parse("ABSENDER|ALLE|30")?.kind)
+        assertEquals(Agent.Kind.UNREAD, Agent.parse("UNGELESEN|ALLE|30")?.kind)
+        assertEquals(Agent.Kind.ATTACHMENTS, Agent.parse("ANHAENGE|ALLE|30")?.kind)
         assertEquals(listOf(1, 3), Agent.numbers("1, 3 und 9", 4))
+    }
+
+    @Test fun agentFindsTopSenderAcrossTheWholeCalendarMonth() = kotlinx.coroutines.runBlocking {
+        val now = java.time.Instant.parse("2026-12-30T12:00:00Z").toEpochMilli()
+        val zone = java.time.ZoneId.systemDefault()
+        val monthStart = java.time.LocalDate.of(2026, 12, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val day = 86_400_000L
+        val first = mail("A@example.de", "Erste", date = now - day).copy(uid = 1, from = "A")
+        val second = mail("B@example.de", "Zweite", date = now - 2 * day).copy(uid = 2, from = "B")
+        val third = mail("A@example.de", "Dritte", date = now - 3 * day).copy(uid = 3, from = "A")
+        val data = Agent.Data(
+            listOf(first, second),
+            { "Relevant" },
+            { "" },
+            now,
+            search = { query, since, until, limit ->
+                assertEquals("", query)
+                assertEquals(monthStart, since)
+                assertNull(until)
+                assertEquals(1000, limit)
+                listOf(third)
+            },
+        )
+        val answer = Agent.run(
+            "Welcher Absender schickte mir diesen Monat am meisten Mails?",
+            emptyList(), data, { error("deterministische Werkzeugwahl") },
+        ) {}
+        assertTrue(answer.text, "A (2)" in answer.text)
+        assertEquals(listOf(first, third).map { it.key }.toSet(), answer.sources.map { it.key }.toSet())
+        assertEquals(
+            java.time.LocalDate.of(2026, 11, 1).atStartOfDay(zone).toInstant().toEpochMilli(),
+            Agent.obvious("Welcher Absender schickte mir letzten Monat die meisten Mails?", now)?.since,
+        )
+        assertEquals(
+            monthStart,
+            Agent.obvious("Welcher Absender schickte mir letzten Monat die meisten Mails?", now)?.until,
+        )
+    }
+
+    @Test fun agentSearchesServerAndGivesMailTextWhenModelRefuses() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val now = 100 * day
+        val remote = mail("service@anbieter.de", "Dein Paket", date = now - day).copy(preview = "Zustellung am Freitag")
+        var searched = false
+        val data = Agent.Data(
+            emptyList(), { "Relevant" }, { "" }, now,
+            load = { it.preview },
+            search = { query, _, _, _ -> searched = query == "Paket"; listOf(remote) },
+        )
+        val answer = Agent.run(
+            "Wo ist mein Paket?",
+            emptyList(), data,
+            { prompt ->
+                if ("SUCHEN|" in prompt) "SUCHEN|Paket|30" else error("Modell lehnt ab")
+            },
+        ) {}
+        assertTrue(searched)
+        assertTrue(answer.text, "Zustellung am Freitag" in answer.text)
+        assertEquals(listOf(remote), answer.sources)
+    }
+
+    @Test fun agentResolvesNumberedMailFromPreviousAnswer() = kotlinx.coroutines.runBlocking {
+        val mails = (1..20).map { mail("sender$it@example.de", "Betreff $it", date = it.toLong()) }
+        val data = Agent.Data(
+            mails, { "Relevant" }, { "" }, 100,
+            references = mails,
+        )
+        val answer = Agent.run("Was bitte ist Mail 20?", emptyList(), data, { error("kein Modell nötig") }) {}
+        assertTrue(answer.text, "Betreff 20" in answer.text)
+        assertEquals(listOf(mails.last()), answer.sources)
     }
 
     @Test
