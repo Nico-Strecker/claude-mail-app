@@ -622,6 +622,18 @@ class LogicTest {
         assertTrue(Agent.ambiguous(company, "Laden").isEmpty())
     }
 
+    @Test fun agentKeepsTheTopicWhenAskedForNews() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val club = mail("post@turnverein.de", "Turnverein: neues Kursprogramm", date = 90 * day).copy(uid = 1)
+        val bank = mail("info@bank.de", "Ihr Kontoauszug", date = 99 * day).copy(uid = 2)
+        val data = Agent.Data(listOf(bank, club), { "Relevant" }, { "" }, 100 * day)
+        assertEquals(Agent.Kind.LIST, Agent.choose("was gibts so neues").kind)
+        assertEquals(Agent.Kind.SEARCH, Agent.choose("was gibts neues beim Turnverein").kind)
+        val answer = Agent.run("was gibts neues beim Turnverein", emptyList(), data, { if ("ABSENDER:" in it) "ABSENDER: Turnverein\nSUCHE: Kurs" else "• Neues Kursprogramm" }) {}
+        assertEquals(listOf(club), answer.sources)
+        assertTrue(answer.text, "Kursprogramm" in answer.text)
+    }
+
     @Test fun agentReadsThePassageThatAnswersTheQuestion() {
         val long = "Guten Tag.\n" + "Allgemeine Hinweise zu unserem Service.\n".repeat(60) + "Ihr Tarif kostet 42,95 € im Monat.\nViele Grüße"
         val part = Agent.passages(long, listOf("tarif", "kostet"), 300)
