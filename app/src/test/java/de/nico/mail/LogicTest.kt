@@ -655,7 +655,7 @@ class LogicTest {
                 if (word == Agent.FROM + "konzern") listOf(news) else emptyList()
             },
         )
-        val answer = Agent.run("Frage zum Dienst", emptyList(), data, { if ("ART:" in it) "ART: ÜBERSICHT\nABSENDER: Dienst, Konzern\nTHEMA: -" else "• Bedingungen" }) {}
+        val answer = Agent.run("Frage zum Dienst", emptyList(), data, { if ("Von wem" in it) "Dienst" else if ("ART:" in it) "ART: ÜBERSICHT\nTHEMA: -" else "• Bedingungen" }) {}
         assertEquals(listOf(news), answer.sources)
         assertTrue("parallel: $most", most in 2..3)
     }
@@ -696,13 +696,15 @@ class LogicTest {
         val fund = mail("app@meine.abkasse.de", "Ihre Unterlagen", date = 98 * day).copy(uid = 1, from = "app@meine.abkasse.de")
         val other = mail("info@wunderbar.de", "Neues von der Bar", date = 99 * day).copy(uid = 2)
         val data = Agent.Data(listOf(fund, other), { "Relevant" }, { "" }, 100 * day)
-        val asked = mutableListOf<String>()
-        val answer = Agent.run("irgendwas neues zur ab kasse?", emptyList(), data, {
-            asked += it
-            if ("ART:" in it) "ART: ÜBERSICHT\nABSENDER: app (meine.abkasse.de)\nTHEMA: -" else "• Unterlagen"
-        }) {}
-        assertTrue(asked.first(), "meine.abkasse.de" in asked.first())
+        var asked = 0
+        val answer = Agent.run("irgendwas neues zur ab kasse?", emptyList(), data, { asked++; if ("Von wem" in it) "ab kasse" else "• Unterlagen" }) {}
         assertEquals(listOf(fund), answer.sources)
+        // Nur ein Name: eine Frage nach dem Absender und die Zusammenfassung, mehr nicht
+        assertEquals(2, asked)
+        assertEquals("", Agent.senderFrom("-", "wo ist die Rechnung"))
+        assertNull(Agent.senderFrom("mir", "was wollte sie von mir"))
+        assertNull(Agent.senderFrom("Facebook", "wie lautet der Link"))
+        assertEquals("Lea", Agent.senderFrom("Name: Lea", "was wollte lea von mir"))
     }
 
     @Test fun calendarSearch() {

@@ -142,39 +142,32 @@ object Agent {
         return ""
     }
 
-    /** Ein Absender aus dem Postfach, der gemeint sein könnte: [label] sieht das Modell, [key] wird gesucht. */
-    data class Candidate(val label: String, val key: String)
+    /** Nur eine Sache fragen: das kann auch das kleine Modell zuverlässig. */
+    private fun senderQuestion(question: String) =
+        "Jemand fragt nach E-Mails. Von wem sind die gesuchten E-Mails? Antworte nur mit dem Namen aus der Frage " +
+            "(Person, Firma oder Dienst). Steht keiner darin, antworte -\n" +
+            "Frage: was schrieb mir Paul zuletzt\nName: Paul\n" +
+            "Frage: wo ist die Rechnung für den Strom\nName: -\n" +
+            "Frage: ${short(question, 250)}\nName:"
 
     /**
-     * Die Absender, deren Name oder Adresse in der Frage anklingt. Nur unter diesen wählt das Modell: so kann
-     * es sich keinen ausdenken.
+     * Der Absender laut Modell: leer, wenn es keinen sieht; null, wenn seine Antwort unbrauchbar ist. Gelten
+     * darf nur, was in der Frage steht und kein Fürwort ist.
      */
-    fun candidates(question: String, mails: List<Mail>): List<Candidate> {
-        val asked = squash(question)
-        val words = content(question).flatMapTo(HashSet()) { MailIndex.words(it) }
-        fun key(m: Mail): String? {
-            val labels = m.fromAddress.substringAfter('@').lowercase().split('.')
-            val core = labels.getOrNull(labels.size - 2).orEmpty()
-            val domain = squash(core).takeIf { core.isNotEmpty() && "$core.${labels.last()}" !in freeMail }.orEmpty()
-            val name = squash(m.from).takeIf { '@' !in m.from }.orEmpty()
-            return when {
-                domain.length >= 4 && domain !in vague && domain in asked || domain.length == 3 && domain in words -> domain
-                name.length >= 4 && name !in vague && name in asked -> name
-                else -> MailIndex.words(m.from).firstOrNull { it.length >= 3 && it in words && it !in vague }
-            }
+    fun senderFrom(reply: String?, question: String): String? {
+        val line = reply?.trim()?.lineSequence()?.firstOrNull()?.substringAfter("Name:")?.trim().orEmpty()
+        if (line.startsWith("-")) return ""
+        val name = line.substringBefore(',').trim().trim('"', '„', '“', '.', '*', ' ')
+        return name.takeIf {
+            it.length in 2..40 && said(it, question) && !MailIndex.words(it).all { w -> w in articles }
         }
-        return mails.mapNotNull { m -> key(m)?.let { it to m } }.groupBy { it.first }.entries.sortedByDescending { it.value.size }.take(8)
-            .map { (key, hits) ->
-                val m = hits.maxBy { it.second.date }.second
-                Candidate(short(m.from.substringBefore('@'), 40).ifEmpty { key } + " (" + m.fromAddress.substringAfter('@') + ")", key)
-            }
     }
 
-    /** Welchen Kandidaten meint die Antwort des Modells? */
-    private fun chosen(reply: String, candidates: List<Candidate>): Candidate? {
-        val name = squash(reply)
-        if (name.length < 3) return null
-        return candidates.firstOrNull { name in squash(it.label) } ?: candidates.firstOrNull { it.key in name }
+    /** So schreiben, wie der Absender im Postfach heißt: „mh plus“ wird zu „mhplus“. */
+    private fun asWritten(name: String, mails: List<Mail>): String {
+        val parts = MailIndex.words(name)
+        val spelled = mails.any { m -> MailIndex.words("${m.from} ${m.fromAddress}").let { who -> parts.all { part -> who.any { it.startsWith(part) } } } }
+        return if (spelled || parts.size < 2) name else squash(name)
     }
 
     /** Nennt die Frage den Vornamen oder Namen genau einer Person, die von einer privaten Adresse schreibt? */
@@ -255,13 +248,9 @@ object Agent {
     fun words(reply: String): List<String> = reply.split(',', ';', '\n').map { it.trim().trim('-', '•', '*', '"', '„', '“', '.', ' ') }
         .filter { it.length in 3..30 && it.count { c -> c == ' ' } <= 1 }.map { it.lowercase() }.distinct().take(6)
 
-    private fun understand(question: String, senders: List<Candidate>) =
-        "Zerlege die Frage. Antworte nur in diesen drei Zeilen:\n" +
+    private fun understand(question: String) =
+        "Zerlege die Frage. Antworte nur in diesen zwei Zeilen:\n" +
             "ART: ANTWORT (eine bestimmte Auskunft) oder ÜBERSICHT (was insgesamt angekommen ist)\n" +
-            (if (senders.isEmpty()) "ABSENDER: nur wenn die Frage sagt, von wem die Mail ist: dieser Name, danach durch Komma ein anderer " +
-                "Name derselben Firma; sonst -\n"
-            else "ABSENDER: wenn nach Mails von jemandem gefragt ist, genau ein Eintrag aus dieser Liste: " +
-                senders.joinToString("; ") { it.label } + "; sonst -\n") +
             "THEMA: bis zu 4 Wörter zum gesuchten Inhalt, durch Komma getrennt; sonst -\n" +
             "Frage: ${short(question, 250)}"
 
@@ -398,20 +387,22 @@ object Agent {
             unreadAsked.containsMatchIn(question) || attachmentsAsked.containsMatchIn(question) -> Task.OVERVIEW
             else -> null
         }
-        val plan = if (fixed != null) Plan(
-            task = fixed,
-            sender = named ?: namedSender(question, data.mails),
-            unread = unreadAsked.containsMatchIn(question),
-            attachments = attachmentsAsked.containsMatchIn(question),
-        ) else {
-            step("Verstehe die Frage …")
-            val senders = candidates(question, data.mails)
-            val read = plan(ask(understand(question, senders)).orEmpty())
-            // Das Modell bestimmt den Absender; gelten darf nur einer aus dem Postfach oder aus der Frage
-            val sender = named ?: chosen(read.sender, senders)?.key
-                ?: read.sender.takeIf { senders.isEmpty() && it.isNotEmpty() && said(it, question) }
+        // Wer der Absender ist, entscheidet das Modell. Nur wenn es nichts Brauchbares sagt, raten feste Regeln.
+        val sender = named ?: run {
+            if (content(question).isEmpty()) return@run ""
+            step("Wer ist gemeint? …")
+            senderFrom(ask(senderQuestion(question)), question)?.let { if (it.isEmpty()) "" else asWritten(it, data.mails) }
                 ?: namedSender(question, data.mails).ifEmpty { onlySender(question, data.mails) }.ifEmpty { person(question, data.mails) }
-            read.copy(sender = sender, others = read.others.takeIf { senders.isEmpty() && sender == read.sender }.orEmpty())
+        }
+        // Fragt die Frage außer dem Namen nichts, muss das Modell nichts weiter lesen
+        val onlyName = sender.isNotEmpty() && content(question).all { word -> said(sender, word) || squash(word) in squash(sender) }
+        val plan = when {
+            fixed != null -> Plan(fixed, sender, unread = unreadAsked.containsMatchIn(question), attachments = attachmentsAsked.containsMatchIn(question))
+            onlyName -> Plan(Task.OVERVIEW, sender)
+            else -> {
+                step("Verstehe die Frage …")
+                plan(ask(understand(question)).orEmpty()).copy(sender = sender, others = emptyList())
+            }
         }
         val topical = plan.sender.isNotEmpty()
 
