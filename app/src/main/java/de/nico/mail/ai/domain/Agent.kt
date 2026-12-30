@@ -77,7 +77,7 @@ object Agent {
         val argument = found.groupValues[2].trim().trim('"', '„', '“', '[', ']')
         if (kind == Kind.SEARCH && argument.isBlank()) return null
         // Das Modell schreibt manchmal nur die Vorlage ab
-        if (argument.isNotEmpty() && planner("", "", 0).contains("|$argument|", ignoreCase = true)) return null
+        if (argument.equals("Kategorie", true) || argument.equals("Suchwörter", true) || argument.equals("Suchworte", true)) return null
         val days = found.groupValues[3].toIntOrNull()?.coerceIn(1, 3650)
         return Tool(kind, argument, days ?: standardDays(kind))
     }
