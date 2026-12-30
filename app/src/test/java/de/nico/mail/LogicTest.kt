@@ -583,7 +583,7 @@ class LogicTest {
         val parcel = mail("info@post.de", "Deine Sendung ist unterwegs", date = 99 * day).copy(uid = 7)
         val data = Agent.Data(ads + parcel, { if (it == parcel) "Relevant" else "Werbung" }, { "Inhalt" }, 100 * day)
         // Zählen ohne Modell
-        val count = Agent.run("Wie oft bekomme ich Werbung?", emptyList(), data, { "ART: ANZAHL\nABSENDER: -\nTHEMA: -\nNUR: -" }) {}
+        val count = Agent.run("Wie oft bekomme ich Werbung?", emptyList(), data, { error("nicht fragen") }) {}
         assertTrue(count.text, count.text.startsWith("Werbung: 6 in den letzten 6 Tagen"))
         // Sonst: verstehen, suchen, Mail prüfen
         val asked = mutableListOf<String>()
@@ -622,16 +622,24 @@ class LogicTest {
         assertTrue(Agent.ambiguous(company, "Laden").isEmpty())
     }
 
-    @Test fun agentCombinesTaskAndFilters() = kotlinx.coroutines.runBlocking {
+    @Test fun agentTrustsOnlyWhatWasAsked() = kotlinx.coroutines.runBlocking {
         val day = 86_400_000L
         val club = mail("post@turnverein.de", "Kursprogramm", unread = false, date = 95 * day).copy(uid = 1, from = "Turnverein")
-        val bank = mail("info@bank.de", "Ihr Kontoauszug", date = 99 * day).copy(uid = 2, unread = true)
-        val data = Agent.Data(listOf(bank, club), { "Relevant" }, { "" }, 100 * day)
-        suspend fun ask(plan: String) = Agent.run("Frage", emptyList(), data, { if ("ART:" in it) plan else "• Neues" }) {}
-        assertEquals(listOf(club), ask("ART: ÜBERSICHT\nABSENDER: Turnverein\nTHEMA: -\nNUR: -").sources)
-        assertEquals(listOf(bank), ask("ART: ÜBERSICHT\nABSENDER: -\nTHEMA: -\nNUR: UNGELESEN").sources)
-        assertEquals(2, ask("ART: ÜBERSICHT\nABSENDER: -\nTHEMA: -\nNUR: -").sources.size)
-        assertTrue(ask("ART: ANZAHL\nABSENDER: Turnverein\nTHEMA: -\nNUR: -").text.startsWith("Turnverein: 1 "))
+        val bank = mail("info@bank.de", "Ihr Kontoauszug", date = 99 * day).copy(uid = 2)
+        val searched = mutableListOf<String>()
+        val data = Agent.Data(listOf(bank, club), { "Relevant" }, { "" }, 100 * day, search = { q, _, _, _ -> searched += q; if (q == Agent.FROM + "turnverein") listOf(club) else emptyList() })
+        // Ungelesen und Zählen ohne Modell
+        assertEquals(listOf(bank), Agent.run("Was ist noch ungelesen?", emptyList(), data, { error("nicht fragen") }) {}.sources)
+        assertTrue(Agent.run("Wie viele Mails von Turnverein?", emptyList(), data, { error("nicht fragen") }) {}.text.startsWith("Turnverein: 1 "))
+        // Nur nach dem Absender suchen und zusammenfassen
+        searched.clear()
+        val news = Agent.run("gibt es was Neues von Turnverein", emptyList(), data, { if ("ART:" in it) "ART: ANTWORT\nABSENDER: Turnverein\nTHEMA: -" else "• Kurse" }) {}
+        assertEquals(listOf(club), news.sources)
+        assertEquals(listOf(Agent.FROM + "turnverein"), searched)
+        // Ein erfundener Absender zählt nicht: es wird nach dem Inhalt gesucht
+        searched.clear()
+        Agent.run("Wo ist der Link zum Kontoauszug?", emptyList(), data, { if ("ART:" in it) "ART: ANTWORT\nABSENDER: Turnverein\nTHEMA: -" else "NEIN" }) {}
+        assertTrue(searched.toString(), searched.isNotEmpty() && searched.none { it.startsWith(Agent.FROM) })
     }
 
     @Test fun agentSearchesSeveralNamesAtOnce() = kotlinx.coroutines.runBlocking {
@@ -659,7 +667,7 @@ class LogicTest {
         assertTrue(part.length <= 320)
         assertEquals(listOf("rechnung", "monatlicher beitrag"), Agent.words("Rechnung, monatlicher Beitrag, das ist ein ganzer Satz ohne Sinn"))
         assertEquals(Agent.Task.ANSWER, Agent.plan("keine Zeilen").task)
-        assertEquals(Agent.Plan(Agent.Task.COUNT, words = listOf("miete"), attachments = true), Agent.plan("ART: ANZAHL\nABSENDER: -\nTHEMA: Miete\nNUR: ANHANG"))
+        assertEquals(Agent.Plan(Agent.Task.OVERVIEW, words = listOf("miete")), Agent.plan("ART: ÜBERSICHT\nABSENDER: -\nTHEMA: Miete"))
     }
 
     @Test fun agentFindsTopSenderAcrossTheWholeCalendarMonth() = kotlinx.coroutines.runBlocking {
@@ -685,7 +693,7 @@ class LogicTest {
         )
         val answer = Agent.run(
             "Welcher Absender schickte mir diesen Monat am meisten Mails?",
-            emptyList(), data, { "ART: RANGLISTE" },
+            emptyList(), data, { error("deterministische Werkzeugwahl") },
         ) {}
         assertTrue(answer.text, "A (2)" in answer.text)
         assertEquals(listOf(first, third).map { it.key }.toSet(), answer.sources.map { it.key }.toSet())

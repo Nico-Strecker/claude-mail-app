@@ -16,13 +16,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Beantwortet Fragen zu den Mails in immer gleichen Schritten, ohne Regeln für einzelne Formulierungen:
- * Das Modell sagt, welche Art von Antwort gefragt ist und wonach gefiltert wird. Der Code sucht und filtert
- * (Gerät und Volltext beim Anbieter), zählt oder gibt dem Modell wenige Mails zum Lesen. Jede Anfrage an das
- * kleine Modell bleibt kurz. Es kann nur lesen; seine Antwort wird nur angezeigt.
+ * Beantwortet Fragen zu den Mails. Was eindeutig ist (zählen, Rangliste, ungelesen, Anhänge), rechnet der Code.
+ * Sonst liest das kleine Modell Absender und Suchwörter heraus; davon gilt nur, was wirklich in der Frage steht.
+ * Gesucht wird entweder nach dem Absender oder nach dem Inhalt. Die Antwort des Modells wird nur angezeigt.
  */
 object Agent {
-    /** Welche Art von Antwort gefragt ist; das entscheidet das Modell. */
+    /** Welche Art von Antwort gefragt ist. */
     enum class Task { ANSWER, OVERVIEW, COUNT, SENDERS }
 
     /** Was aus der Frage herausgelesen wurde. Die Filter lassen sich beliebig kombinieren. */
@@ -99,7 +98,32 @@ object Agent {
         }
     }
 
-    // Nur zwei Dinge erkennt der Code selbst, weil sie eindeutig sind: eine Adresse und eine Nummer aus der letzten Liste
+    // Was die Sprache eindeutig sagt, erkennt der Code selbst; das kleine Modell riet hier zu oft falsch
+    private val counting = Regex("(?i)wie (oft|viele|häufig|viel werbung)|anzahl")
+    private val senderRanking = Regex("(?i)(meiste|meisten|häufigste|am häufigsten).{0,60}(absender|mail|nachricht|geschickt|geschrieben)|(absender|wer).{0,60}(am meisten|am häufigsten)")
+    private val unreadAsked = Regex("(?i)ungelesen|nicht gelesen")
+    private val attachmentsAsked = Regex("(?i)welche.{0,30}(anhang|anhänge)")
+    private val fromWhom = Regex("(?i)\\b(?:von|bei)\\s+(?:der\\s+|dem\\s+)?([\\p{L}\\p{N}&.-]{3,})")
+    /** Wörter, die nach nichts Bestimmtem fragen. */
+    private val vague = setOf("neu", "neue", "neues", "neuen", "neuigkeiten", "gib", "gabs", "steht", "lautet", "lief", "oder", "alles", "zuletzt", "letzte", "letzten", "letzter", "heute", "gestern", "woche", "monat")
+
+    /** Die Wörter der Frage, die etwas Bestimmtes meinen. */
+    fun content(question: String) = Prompts.keywords(question).filterNot { it in vague }
+
+    /** Steht dieser Name oder dieses Wort in der Frage? Sonst hat das Modell es sich ausgedacht. */
+    fun said(term: String, question: String): Boolean {
+        val asked = MailIndex.words(question)
+        val parts = MailIndex.words(term)
+        return parts.isNotEmpty() && parts.all { part ->
+            asked.any { it.startsWith(part.take(5)) || part.length >= 4 && MailIndex.close(part, it, 1) }
+        }
+    }
+
+    /** „von X“ oder „bei X“, wenn X wirklich ein Absender in diesem Postfach ist. */
+    private fun namedSender(question: String, mails: List<Mail>): String = fromWhom.findAll(question).map { it.groupValues[1].trim('.', '-') }
+        .firstOrNull { name -> mails.any { from(it, name) } }.orEmpty()
+
+    // Eindeutig sind auch eine Adresse und eine Nummer aus der letzten Liste
     private val reference = Regex("(?i)(?:mail|e-mail|nachricht)\\s*(?:nummer|nr\\.?|#)?\\s*(\\d{1,2})")
     private val address = Regex("[\\p{L}\\p{N}._%+-]+@[\\p{L}\\p{N}.-]+\\.\\p{L}{2,}")
 
@@ -148,35 +172,23 @@ object Agent {
     fun words(reply: String): List<String> = reply.split(',', ';', '\n').map { it.trim().trim('-', '•', '*', '"', '„', '“', '.', ' ') }
         .filter { it.length in 3..30 && it.count { c -> c == ' ' } <= 1 }.map { it.lowercase() }.distinct().take(6)
 
-    private fun understand(question: String, before: String) =
-        "Jemand fragt seine E-Mail-App. Zerlege die Frage. Antworte genau in diesen vier Zeilen:\n" +
-            "ART: ANTWORT (eine bestimmte Auskunft aus einer Mail), ÜBERSICHT (was in mehreren Mails steht oder angekommen ist), " +
-            "ANZAHL (wie viele Mails) oder RANGLISTE (welche Absender am meisten schreiben)\n" +
-            "ABSENDER: die Firma, Person oder der Dienst, um dessen Mails es geht; danach durch Komma andere Namen, unter denen " +
-            "diese Mails kommen könnten (etwa Mutterfirma oder Marke), das Wahrscheinlichste zuerst; sonst -\n" +
-            "THEMA: bis zu 6 Wörter zum Inhalt, die in den Mails stehen könnten, auch andere Bezeichnungen, durch Komma " +
-            "getrennt; - wenn kein Inhalt genannt ist\n" +
-            "NUR: UNGELESEN, ANHANG oder -\n" +
-            (if (before.isEmpty()) "" else "Vorher gefragt: ${short(before, 120)}\n") + "Frage: ${short(question, 250)}"
+    private fun understand(question: String) =
+        "Zerlege die Frage. Antworte nur in diesen drei Zeilen:\n" +
+            "ART: ANTWORT (eine bestimmte Auskunft) oder ÜBERSICHT (was insgesamt angekommen ist)\n" +
+            "ABSENDER: nur wenn die Frage sagt, von wem die Mail ist: dieser Name, danach durch Komma ein anderer Name " +
+            "derselben Firma; sonst -\n" +
+            "THEMA: bis zu 4 Wörter zum gesuchten Inhalt, durch Komma getrennt; sonst -\n" +
+            "Frage: ${short(question, 250)}"
 
     fun plan(reply: String): Plan {
         fun line(name: String) = Regex("(?im)^\\W*$name\\s*:[ \\t]*(.*)$").find(reply)?.groupValues?.get(1)?.trim()?.trim('"', '„', '“', '.', '*').orEmpty()
-        val kind = line("ART").uppercase()
-        val only = line("NUR").uppercase()
         val names = line("ABSENDER").split(',', ';').map { it.trim().trim('"', '„', '“', '.', '*') }
-            .filter { it.length in 2..40 && it.lowercase() !in setOf("unbekannt", "keine", "keiner", "niemand") }.distinct().take(4)
+            .filter { it.length in 2..40 && it.lowercase() !in setOf("unbekannt", "keine", "keiner", "niemand") }.distinct().take(2)
         return Plan(
-            task = when {
-                kind.startsWith("ÜBERSICHT") -> Task.OVERVIEW
-                kind.startsWith("ANZAHL") -> Task.COUNT
-                kind.startsWith("RANGLISTE") -> Task.SENDERS
-                else -> Task.ANSWER
-            },
+            task = if (line("ART").uppercase().startsWith("ÜBERSICHT")) Task.OVERVIEW else Task.ANSWER,
             sender = names.firstOrNull().orEmpty(),
             others = names.drop(1),
-            words = words(line("THEMA")),
-            unread = "UNGELESEN" in only,
-            attachments = "ANHANG" in only,
+            words = words(line("THEMA")).take(4),
         )
     }
 
@@ -269,19 +281,35 @@ object Agent {
             )
         }
 
-        step("Verstehe die Frage …")
         val named = address.find(question)?.value
-        val plan = plan(ask(understand(question, before)).orEmpty()).let { if (named != null) it.copy(sender = named) else it }
         val asked = period(question, data.now)
         fun within(standard: Int) = if (asked.days > 0) asked else Period(standard)
-        val topical = plan.sender.isNotEmpty() || plan.words.isNotEmpty()
+        val fixed = when {
+            counting.containsMatchIn(question) -> Task.COUNT
+            senderRanking.containsMatchIn(question) -> Task.SENDERS
+            unreadAsked.containsMatchIn(question) || attachmentsAsked.containsMatchIn(question) -> Task.OVERVIEW
+            else -> null
+        }
+        val plan = if (fixed != null) Plan(
+            task = fixed,
+            sender = named ?: namedSender(question, data.mails),
+            unread = unreadAsked.containsMatchIn(question),
+            attachments = attachmentsAsked.containsMatchIn(question),
+        ) else {
+            step("Verstehe die Frage …")
+            val read = plan(ask(understand(question)).orEmpty())
+            // Nur gelten lassen, was in der Frage steht
+            val sender = named ?: read.sender.takeIf { it.isNotEmpty() && said(it, question) } ?: namedSender(question, data.mails)
+            read.copy(sender = sender, others = read.others.takeIf { sender == read.sender }.orEmpty())
+        }
+        val topical = plan.sender.isNotEmpty()
 
         return when {
             plan.task == Task.COUNT -> {
                 val period = within(30)
                 val (expanded, failed) = broaden(if (plan.sender.isEmpty()) "" else FROM + plan.sender, period, 1000)
                 val only: Pair<String, (Mail) -> Boolean>? = if (!topical) null else
-                    (plan.sender.ifEmpty { plan.words.joinToString() }) to { m: Mail -> about(m, plan) }
+                    plan.sender to { m: Mail -> fromAny(m, plan) }
                 count(expanded, period, category(question), only).let { it.copy(text = it.text + sourceNote(failed)) }
             }
             plan.task == Task.SENDERS -> {
@@ -290,7 +318,8 @@ object Agent {
                 ranking(expanded, period).let { it.copy(text = it.text + sourceNote(failed)) }
             }
             // Ohne Absender und Thema: die passenden Mails eines Zeitraums
-            !topical && (plan.task == Task.OVERVIEW || plan.unread || plan.attachments) -> {
+            !topical && (plan.unread || plan.attachments ||
+                plan.task == Task.OVERVIEW && plan.words.none { said(it, question) && it !in vague }) -> {
                 val filtered = plan.unread || plan.attachments
                 val period = within(if (filtered) 90 else 7)
                 val query = if (plan.unread) "__UNREAD__" else if (plan.attachments) "__ATTACHMENTS__" else ""
@@ -328,13 +357,6 @@ object Agent {
 
     private fun fits(m: Mail, plan: Plan) = (!plan.unread || m.unread) && (!plan.attachments || m.hasAttachment)
 
-    /** Passt die Mail zu Absender oder Thema der Frage? Geprüft an Absender, Betreff und Vorschau. */
-    private fun about(m: Mail, plan: Plan): Boolean {
-        if (plan.sender.isNotEmpty()) return fromAny(m, plan)
-        val text = "${m.from} ${m.subject} ${m.preview}".lowercase()
-        return plan.words.any { it.take(6) in text }
-    }
-
     private val freeMail = setOf("gmail.com", "googlemail.com", "gmx.de", "gmx.net", "web.de", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "t-online.de", "live.de")
 
     private fun fold(text: String) = MailIndex.words(text).joinToString(" ")
@@ -371,7 +393,9 @@ object Agent {
         Prompts.keywords(plan.sender).forEach { terms[it] = 1.0 }
         plan.others.flatMap(Prompts::keywords).forEach { terms.putIfAbsent(it, 0.8) }
         plan.words.forEach { terms.putIfAbsent(it, 0.6) }
-        earlier.forEach { terms.putIfAbsent(it, 0.4) }
+        // Nur eine Nachfrage („und was kostet das?“) lebt vom Thema davor
+        val followUp = sender.isEmpty() && named == null && content(question).size <= 1
+        if (followUp) earlier.forEach { terms.putIfAbsent(it, 0.4) }
 
         var failed = false
         val pool = LinkedHashMap<String, Mail>()
@@ -414,11 +438,13 @@ object Agent {
             }
         }
 
-        val first = if (named != null) listOf(named) else
-            ((listOf(sender) + plan.others).filter { it.isNotEmpty() }.map { FROM + it.lowercase() } +
-                listOfNotNull(sender.lowercase().ifEmpty { null }) + plan.words.take(4) +
-                own.sortedByDescending { it.length }.take(2) + earlier.take(2)).distinct().take(9)
-        fetch(first)
+        // Entweder nach dem Absender suchen oder nach dem Inhalt, nicht beides
+        val bySender = (listOf(sender) + plan.others).filter { it.isNotEmpty() }.map { FROM + it.lowercase() }
+        val byContent = (content(question).sortedByDescending { it.length }.take(3) +
+            plan.words.filter { it !in vague }.take(2) + if (followUp) earlier.take(2) else emptyList()).distinct().take(4)
+        fetch(if (named != null) listOf(named) else bySender.ifEmpty { byContent })
+        // Kennt der Anbieter den Absender nicht, doch nach den Wörtern suchen
+        if (bySender.isNotEmpty() && server.isEmpty()) fetch(byContent)
 
         if (sender.isNotEmpty()) {
             val choice = ambiguous(pool.values.toList(), sender)
@@ -432,7 +458,9 @@ object Agent {
         fun has(term: String, text: String) = term.take(6) in text
 
         // Übersicht zu einem Absender oder Thema: die neuesten passenden Mails zusammenfassen
-        if (plan.task == Task.OVERVIEW) {
+        val asksNothingElse = sender.isNotEmpty() &&
+            content(question).all { word -> (listOf(plan.sender) + plan.others).any { said(it, word) } }
+        if (plan.task == Task.OVERVIEW || asksNothingElse) {
             val topic = listOfNotNull(plan.sender.ifEmpty { null }).ifEmpty { plan.words }.joinToString()
             fun inHead(m: Mail) = "${m.from} ${m.fromAddress} ${m.subject}".lowercase().let { head -> plan.words.any { has(it, head) } }
             val candidates = pool.values.filter { fits(it, plan) }
@@ -468,14 +496,15 @@ object Agent {
         val read = LinkedHashSet<Mail>()
         val findings = mutableListOf<Pair<Mail, String>>()
         var rounds = 0
-        while (rounds++ < 3 && findings.isEmpty()) {
+        while (rounds++ < 2 && findings.isEmpty()) {
             val candidates = pool.values
                 .filter { it !in read && fits(it, plan) && (named == null || it.fromAddress.equals(named, true)) }
                 .map { it to score(it, data.text(it)) }.filter { it.second > 0 }
-                .sortedByDescending { it.second }.map { it.first }.take(if (rounds == 1) 6 else 4)
+                .sortedByDescending { it.second }.map { it.first }.take(if (rounds == 1) 4 else 3)
             val hints = mutableListOf<String>()
             if (candidates.isNotEmpty()) {
-                candidates.forEach { m -> texts[m.key] = data.load(m).ifBlank { m.preview } }
+                coroutineScope { candidates.map { m -> async { m to data.load(m).ifBlank { m.preview } } }.awaitAll() }
+                    .forEach { (m, text) -> texts[m.key] = text }
                 // Mit dem ganzen Text noch einmal ordnen und dann eine nach der anderen ansehen
                 val ordered = candidates.sortedByDescending { score(it, texts.getValue(it.key)) }
                 var after = 0
