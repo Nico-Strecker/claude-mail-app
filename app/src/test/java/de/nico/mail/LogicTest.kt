@@ -673,6 +673,24 @@ class LogicTest {
         assertEquals(listOf(bill), news.sources)
     }
 
+    @Test fun agentFindsMultiPartNamesAndLinks() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val fund = mail("app@meine.abkasse.de", "Ihre Unterlagen", date = 98 * day).copy(uid = 1, from = "app@meine.abkasse.de")
+        val other = mail("info@wunderbar.de", "Neues von der Bar", date = 99 * day).copy(uid = 2)
+        val rental = mail("info@waldsee-kanus.de", "Status der Bestellung", date = 97 * day).copy(uid = 3, from = "Waldsee-Kanus")
+        val agb = mail("news@dienst.de", "Änderung der Bedingungen", date = 99 * day).copy(uid = 4, from = "Link")
+        val data = Agent.Data(
+            listOf(fund, other, rental, agb), { "Relevant" },
+            { if (it == rental) "Alles über diesen Link:\nhttps://www.waldsee-kanus.de/bestellung?1234." else "Hallo" }, 100 * day,
+        )
+        assertEquals("abkasse", Agent.namedSender("was gibts neues von der ab kasse", data.mails))
+        val news = Agent.run("was gibts neues von der ab kasse", emptyList(), data, { if ("ART:" in it) "ART: ÜBERSICHT" else "• Unterlagen" }) {}
+        assertEquals(listOf(fund), news.sources)
+        val link = Agent.run("findest du den link für meinen Kanufahrgutschein", emptyList(), data, { if ("ART:" in it) "ART: ANTWORT" else "NEIN" }) {}
+        assertEquals(rental, link.sources.first())
+        assertTrue(link.text, "https://www.waldsee-kanus.de/bestellung?1234" in link.text)
+    }
+
     @Test fun agentReadsThePassageThatAnswersTheQuestion() {
         val long = "Guten Tag.\n" + "Allgemeine Hinweise zu unserem Service.\n".repeat(60) + "Ihr Tarif kostet 42,95 € im Monat.\nViele Grüße"
         val part = Agent.passages(long, listOf("tarif", "kostet"), 300)

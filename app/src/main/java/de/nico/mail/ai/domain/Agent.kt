@@ -103,9 +103,12 @@ object Agent {
     private val senderRanking = Regex("(?i)(meiste|meisten|häufigste|am häufigsten).{0,60}(absender|mail|nachricht|geschickt|geschrieben)|(absender|wer).{0,60}(am meisten|am häufigsten)")
     private val unreadAsked = Regex("(?i)ungelesen|nicht gelesen")
     private val attachmentsAsked = Regex("(?i)welche.{0,30}(anhang|anhänge)")
-    private val fromWhom = Regex("(?i)\\b(?:von|bei)\\s+(?:der\\s+|dem\\s+)?([\\p{L}\\p{N}&.-]{3,})")
+    private val fromWhom = Regex("(?i)\\b(?:von|bei)\\s+([^,?!]+)")
+    private val articles = setOf("der", "die", "das", "dem", "den", "des", "ein", "eine", "einer", "einem", "mein", "meine", "meiner", "meinem")
+    private val linkAsked = Regex("(?i)\\blink|\\burl\\b|webseite|internetadresse")
+    private val url = Regex("https?://[^\\s<>\"'()\\[\\]]+")
     /** Wörter, die nach nichts Bestimmtem fragen. */
-    private val vague = setOf("muss", "erledigen", "angekommen", "wichtig", "wichtiges", "überblick", "zusammenfassung", "zusammenfassen", "fasse", "diese", "dieser", "tage", "tagen", "seit", "gerade", "los", "neu", "neue", "neues", "neuen", "neuigkeiten", "gib", "gabs", "steht", "lautet", "lief", "oder", "alles", "zuletzt", "letzte", "letzten", "letzter", "heute", "gestern", "woche", "monat")
+    private val vague = setOf("link", "links", "findest", "finde", "findet", "find", "meinen", "meinem", "meiner", "meine", "muss", "erledigen", "angekommen", "wichtig", "wichtiges", "überblick", "zusammenfassung", "zusammenfassen", "fasse", "diese", "dieser", "tage", "tagen", "seit", "gerade", "los", "neu", "neue", "neues", "neuen", "neuigkeiten", "gib", "gabs", "steht", "lautet", "lief", "oder", "alles", "zuletzt", "letzte", "letzten", "letzter", "heute", "gestern", "woche", "monat")
 
     /** Die Wörter der Frage, die etwas Bestimmtes meinen. */
     fun content(question: String) = Prompts.keywords(question).filterNot { it in vague }
@@ -119,9 +122,22 @@ object Agent {
         }
     }
 
-    /** „von X“ oder „bei X“, wenn X wirklich ein Absender in diesem Postfach ist. */
-    private fun namedSender(question: String, mails: List<Mail>): String = fromWhom.findAll(question).map { it.groupValues[1].trim('.', '-') }
-        .firstOrNull { name -> mails.any { from(it, name) } }.orEmpty()
+    /** Ohne Leer- und Sonderzeichen, damit „mh plus“ und „mhplus“ dasselbe sind. */
+    private fun squash(text: String) =
+        text.lowercase().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss").filter { it.isLetterOrDigit() }
+
+    /** „von X“ oder „bei X“, wenn X wirklich ein Absender in diesem Postfach ist; der längste passende Name gewinnt. */
+    fun namedSender(question: String, mails: List<Mail>): String {
+        val names = mails.flatMapTo(HashSet()) { listOf(squash(it.from), squash(it.fromAddress.substringAfter('@'))) }
+        for (match in fromWhom.findAll(question)) {
+            val words = match.groupValues[1].split(Regex("\\s+")).filter { it.isNotBlank() }.dropWhile { it.lowercase() in articles }.take(3)
+            for (count in words.size downTo 1) {
+                val name = squash(words.take(count).joinToString(""))
+                if (name.length >= 3 && names.any { name in it }) return name
+            }
+        }
+        return ""
+    }
 
     /** Fragt jemand nur nach einem Namen („Neues auf X“), und X kommt als Absender vor? Dann ist X der Absender. */
     private fun onlySender(question: String, mails: List<Mail>): String {
@@ -136,15 +152,12 @@ object Agent {
      * in den Mails selbst vorkommen. Sonst findet die Suche beim Anbieter nichts.
      */
     fun parts(word: String, known: Set<String>): List<String> {
-        fun seen(part: String) = MailIndex.words(part).singleOrNull()?.let { it in known } == true
-        for (cut in word.length - 4 downTo 4) {
-            val head = word.substring(0, cut)
-            val tail = word.substring(cut)
-            if (!seen(head)) continue
-            if (seen(tail)) return listOf(head, tail)
-            if (tail.startsWith("s") && tail.length > 4 && seen(tail.drop(1))) return listOf(head, tail.drop(1))
-        }
-        return emptyList()
+        fun fold(part: String) = MailIndex.words(part).singleOrNull()
+        val longest = word.length - 4
+        // Vorn reicht der Anfang eines bekannten Worts („Boots…“ → Boot), hinten muss es das ganze Wort sein
+        val head = (longest downTo 4).map { word.substring(0, it) }.firstOrNull { part -> fold(part)?.let { f -> known.any { it.startsWith(f) } } == true }
+        val tail = (longest downTo 4).map { word.substring(word.length - it) }.firstOrNull { part -> fold(part)?.let { it in known } == true }
+        return listOfNotNull(head, tail).takeIf { it.size == 2 || it.any { part -> part.length >= 6 } }.orEmpty()
     }
 
     // Eindeutig sind auch eine Adresse und eine Nummer aus der letzten Liste
@@ -268,6 +281,18 @@ object Agent {
         val at = lines.indices.maxByOrNull(::score)?.takeIf { score(it) > 0 } ?: return ""
         // Steht der Betrag in einer eigenen Zeile, gehört die davor dazu
         return "„" + listOfNotNull(lines.getOrNull(at - 1)?.takeIf { lines[at].length < 30 && it.length < 60 }, lines[at]).joinToString(" ") + "“"
+    }
+
+    /**
+     * Der Link aus einer Mail, am liebsten einer zur Seite des Absenders; Abmeldelinks nie. Er steht nur als
+     * Text in der Antwort, geöffnet wird er aus der Mail mit der üblichen Warnung.
+     */
+    fun link(text: String, m: Mail): String? {
+        val all = url.findAll(text).map { it.value.trimEnd('.', ',', ';', ':') }
+            .filterNot { Regex("(?i)unsubscribe|abmeld|optout|opt-out").containsMatchIn(it) }.toList()
+        val domain = m.fromAddress.substringAfter('@').split('.').takeLast(2).joinToString(".").lowercase()
+        fun host(u: String) = u.substringAfter("://").substringBefore('/').substringBefore('?').lowercase()
+        return all.firstOrNull { host(it) == domain || host(it).endsWith(".$domain") } ?: all.firstOrNull()
     }
 
     /**
@@ -395,12 +420,13 @@ object Agent {
 
     private val freeMail = setOf("gmail.com", "googlemail.com", "gmx.de", "gmx.net", "web.de", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "t-online.de", "live.de")
 
-    private fun fold(text: String) = MailIndex.words(text).joinToString(" ")
-
     private fun from(m: Mail, sender: String): Boolean {
+        // Jedes Namensteil muss der Anfang eines Worts sein, oder der ganze Name steht zusammengeschrieben darin
         val parts = MailIndex.words(sender)
-        val who = fold("${m.from} ${m.fromAddress}")
-        return parts.isNotEmpty() && parts.all { it in who }
+        val who = MailIndex.words("${m.from} ${m.fromAddress}")
+        val joined = squash(sender)
+        return parts.isNotEmpty() && (parts.all { part -> who.any { it.startsWith(part) } } ||
+            joined.length >= 4 && (joined in squash(m.from) || joined in squash(m.fromAddress)))
     }
 
     private fun fromAny(m: Mail, plan: Plan) = (listOf(plan.sender) + plan.others).any { from(m, it) }
@@ -432,7 +458,8 @@ object Agent {
         val split = content(question).filter { it.length >= 9 }.flatMap { parts(it, known) }
         // Der erste Teil eines zusammengesetzten Worts ist meist der bezeichnende
         split.forEachIndexed { i, part -> terms.putIfAbsent(part, if (i % 2 == 0) 1.0 else 0.5) }
-        plan.words.forEach { terms.putIfAbsent(it, 0.4) }
+        val suggested = plan.words.flatMap(::content)
+        suggested.forEach { terms.putIfAbsent(it, 0.4) }
         // Nur eine Nachfrage („und was kostet das?“) lebt vom Thema davor
         val followUp = sender.isEmpty() && named == null && content(question).size <= 1
         if (followUp) earlier.forEach { terms.putIfAbsent(it, 0.4) }
@@ -481,7 +508,7 @@ object Agent {
         // Entweder nach dem Absender suchen oder nach dem Inhalt, nicht beides
         val bySender = (listOf(sender) + plan.others).filter { it.isNotEmpty() }.map { FROM + it.lowercase() }
         val byContent = (split.take(2) + content(question).sortedByDescending { it.length }.take(3) +
-            plan.words.filter { it !in vague }.take(2) + if (followUp) earlier.take(2) else emptyList()).distinct().take(5)
+            suggested.take(2) + if (followUp) earlier.take(2) else emptyList()).distinct().take(5)
         fetch(if (named != null) listOf(named) else bySender.ifEmpty { byContent })
         // Kennt der Anbieter den Absender nicht, doch nach den Wörtern suchen
         if (bySender.isNotEmpty() && server.isEmpty()) fetch(byContent)
@@ -499,7 +526,7 @@ object Agent {
 
         // Übersicht zu einem Absender oder Thema: die neuesten passenden Mails zusammenfassen
         val asksNothingElse = sender.isNotEmpty() &&
-            content(question).all { word -> (listOf(plan.sender) + plan.others).any { said(it, word) } }
+            content(question).all { word -> (listOf(plan.sender) + plan.others).any { said(it, word) || squash(word) in squash(it) } }
         if (plan.task == Task.OVERVIEW || asksNothingElse) {
             val topic = listOfNotNull(plan.sender.ifEmpty { null }).ifEmpty { plan.words }.joinToString()
             fun inHead(m: Mail) = "${m.from} ${m.fromAddress} ${m.subject}".lowercase().let { head -> plan.words.any { has(it, head) } }
@@ -527,12 +554,14 @@ object Agent {
             val count = heads.count { has(term, it) }
             0.2 + kotlin.math.ln(1.0 + heads.size / (1.0 + count)) / kotlin.math.ln(2.0 + heads.size)
         }
+        val wantsLink = linkAsked.containsMatchIn(question)
         fun score(m: Mail, body: String): Double {
             val head = "${m.from} ${m.fromAddress} ${m.subject}".lowercase()
             val rest = "${m.preview} $body".lowercase()
             var relevance = terms.entries.sumOf { (term, factor) -> factor * rare(term) * if (has(term, head)) 4 else if (has(term, rest)) 1 else 0 }
             relevance += server[m.key] ?: 0.0
             if (named != null) relevance += 1.0
+            if (wantsLink && relevance > 0 && url.containsMatchIn(body)) relevance *= 1.3
             if (sender.isNotEmpty() && fromAny(m, plan)) relevance += 8.0
             // Bei gleichem Inhalt gewinnt die neuere Mail
             val age = (data.now - m.date).coerceAtLeast(0) / DAY.toDouble()
@@ -587,12 +616,16 @@ object Agent {
             val best = read.sortedByDescending { score(it, texts[it.key].orEmpty()) }.take(3)
             val quotes = best.joinToString("\n\n") { m ->
                 "• ${short(m.from, 40)}, ${date(m.date, "dd.MM.yyyy")}: ${short(m.subject, 90)}\n" +
-                    quote(texts[m.key].orEmpty(), terms.keys.map { it.take(6) })
+                    quote(texts[m.key].orEmpty(), terms.keys.map { it.take(6) }) +
+                    if (wantsLink) link(texts[m.key].orEmpty(), m)?.let { "\nLink: $it" }.orEmpty() else ""
             }
             return Answer("Sicher bin ich nicht. Am ehesten passen:\n\n$quotes", used, best)
         }
         val newest = findings.sortedByDescending { it.first.date }
-        val text = newest.joinToString("\n\n") { (m, answer) -> "${Prompts.tidy(answer)}\n(${short(m.from, 40)}, ${date(m.date, "dd.MM.yyyy")})" }
+        val text = newest.joinToString("\n\n") { (m, answer) ->
+            "${Prompts.tidy(answer)}\n(${short(m.from, 40)}, ${date(m.date, "dd.MM.yyyy")})" +
+                if (wantsLink) link(texts[m.key].orEmpty(), m)?.let { "\nLink: $it" }.orEmpty() else ""
+        }
         return Answer(text, used, newest.map { it.first })
     }
 }
