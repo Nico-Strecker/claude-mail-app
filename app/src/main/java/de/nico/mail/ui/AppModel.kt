@@ -1,5 +1,6 @@
 package de.nico.mail.ui
 
+import de.nico.mail.ai.domain.Agent
 import de.nico.mail.email.domain.SpamMark
 import de.nico.mail.ai.infrastructure.AnswerNotification
 import de.nico.mail.email.infrastructure.MailActionReceiver
@@ -697,10 +698,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Holt nur Treffer-Kopfzeilen nach; Mailtexte werden erst für die ausgewählten Quellen geladen. */
     private suspend fun searchAgentMails(term: String, since: Long, until: Long?, limit: Int): List<Mail> {
-        val query = when (term) {
+        val query = when {
+            term.startsWith(Agent.FROM) -> SearchQuery(from = term.removePrefix(Agent.FROM), since = since, until = until ?: 0L)
+            else -> when (term) {
             "__UNREAD__" -> SearchQuery(unread = true, since = since, until = until ?: 0L)
             "__ATTACHMENTS__" -> SearchQuery(attachment = true, since = since, until = until ?: 0L)
             else -> SearchQuery(text = term, since = since, until = until ?: 0L)
+            }
         }
         // Alle Konten gleichzeitig
         val found = kotlinx.coroutines.coroutineScope {

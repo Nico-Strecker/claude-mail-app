@@ -644,7 +644,7 @@ class LogicTest {
                 most = maxOf(most, ++running)
                 kotlinx.coroutines.delay(20)
                 running--
-                if (word == "konzern") listOf(news) else emptyList()
+                if (word == Agent.FROM + "konzern") listOf(news) else emptyList()
             },
         )
         val answer = Agent.run("Frage zum Dienst", emptyList(), data, { if ("ART:" in it) "ART: ÜBERSICHT\nABSENDER: Dienst, Konzern\nTHEMA: -" else "• Bedingungen" }) {}

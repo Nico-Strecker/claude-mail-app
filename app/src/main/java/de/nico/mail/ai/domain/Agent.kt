@@ -58,6 +58,9 @@ object Agent {
 
     private const val DAY = 86_400_000L
     private const val PARALLEL = 3
+    /** Vorsatz für eine Suche nur im Absender. Ohne ihn verdrängen Mails, die den Namen bloß erwähnen, die echten. */
+    const val FROM = "__FROM__"
+    private fun label(query: String) = if (query.startsWith(FROM)) "Absender „${query.removePrefix(FROM)}“" else "„$query“"
     private val categories = listOf("Werbung", "Newsletter", "Social", "Updates", "Relevant")
 
     private fun date(time: Long, pattern: String = "dd.MM.") = SimpleDateFormat(pattern, Locale.GERMANY).format(Date(time))
@@ -276,7 +279,7 @@ object Agent {
         return when {
             plan.task == Task.COUNT -> {
                 val period = within(30)
-                val (expanded, failed) = broaden("", period, 1000)
+                val (expanded, failed) = broaden(if (plan.sender.isEmpty()) "" else FROM + plan.sender, period, 1000)
                 val only: Pair<String, (Mail) -> Boolean>? = if (!topical) null else
                     (plan.sender.ifEmpty { plan.words.joinToString() }) to { m: Mail -> about(m, plan) }
                 count(expanded, period, category(question), only).let { it.copy(text = it.text + sourceNote(failed)) }
@@ -379,7 +382,7 @@ object Agent {
         suspend fun fetch(words: List<String>) {
             val fresh = words.filter { searched.add(it) }
             if (fresh.isEmpty()) return
-            step("Durchsuche das Postfach gleichzeitig nach ${fresh.joinToString { "„$it“" }} …")
+            step("Durchsuche das Postfach gleichzeitig nach ${fresh.joinToString(transform = ::label)} …")
             val results = coroutineScope {
                 val free = Semaphore(PARALLEL)
                 fresh.map { word ->
@@ -403,7 +406,7 @@ object Agent {
                     return@forEachIndexed
                 }
                 // Ein seltenes Wort sagt mehr als eines, das überall steht; frühere Suchen zählen etwas mehr
-                val weight = (terms[fresh[rank]] ?: 0.6) * 6 / kotlin.math.ln(hits.size + 3.0) * maxOf(0.6, 1 - 0.07 * rank)
+                val weight = (if (fresh[rank].startsWith(FROM)) 1.2 else terms[fresh[rank]] ?: 0.6) * 6 / kotlin.math.ln(hits.size + 3.0) * maxOf(0.6, 1 - 0.07 * rank)
                 hits.forEach {
                     pool.putIfAbsent(it.key, it)
                     server.merge(it.key, weight, Double::plus)
@@ -412,7 +415,8 @@ object Agent {
         }
 
         val first = if (named != null) listOf(named) else
-            (listOfNotNull(sender.lowercase().ifEmpty { null }) + plan.others.map { it.lowercase() } + plan.words.take(4) +
+            ((listOf(sender) + plan.others).filter { it.isNotEmpty() }.map { FROM + it.lowercase() } +
+                listOfNotNull(sender.lowercase().ifEmpty { null }) + plan.words.take(4) +
                 own.sortedByDescending { it.length }.take(2) + earlier.take(2)).distinct().take(9)
         fetch(first)
 
@@ -492,7 +496,7 @@ object Agent {
             val fresh = (hints.ifEmpty {
                 step("Überlege, wonach ich noch suchen kann …")
                 words(ask(
-                    "Eine Suche in E-Mails nach ${searched.joinToString()} hat die Frage nicht beantwortet. Nenne 3 andere Wörter, " +
+                    "Eine Suche in E-Mails nach ${searched.joinToString { it.removePrefix(FROM) }} hat die Frage nicht beantwortet. Nenne 3 andere Wörter, " +
                         "die in der gesuchten Mail stehen könnten, durch Komma getrennt.\nFrage: ${short(question, 250)}",
                 ).orEmpty())
             }).filter { it !in searched }.distinct().take(3)
@@ -501,7 +505,7 @@ object Agent {
             fetch(fresh)
         }
 
-        val used = "Gesucht: ${searched.joinToString().take(90)} · ${read.size} geprüft" + if (failed) " · Server-Suche unvollständig" else ""
+        val used = "Gesucht: ${searched.joinToString(transform = ::label).take(90)} · ${read.size} geprüft" + if (failed) " · Server-Suche unvollständig" else ""
         if (read.isEmpty()) return Answer("Dazu habe ich keine Mail gefunden.", used)
         if (findings.isEmpty()) return Answer(
             "Eine sichere Antwort habe ich nicht gefunden. Diese Mails passen am ehesten:",
