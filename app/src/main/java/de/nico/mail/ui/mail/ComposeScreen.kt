@@ -1,5 +1,37 @@
 package de.nico.mail.ui.mail
 
+import de.nico.mail.ui.White
+import de.nico.mail.ui.Red
+import de.nico.mail.ui.Panel
+import de.nico.mail.ui.Line
+import de.nico.mail.ui.Black
+import de.nico.mail.security.domain.Links
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.text.KeyboardOptions
 import de.nico.mail.ui.Green
 import androidx.compose.ui.draw.clip
@@ -39,8 +71,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,7 +97,6 @@ import de.nico.mail.ui.components.AccountImage
 import de.nico.mail.ui.components.ActionButton
 import de.nico.mail.ui.components.ActionRow
 import de.nico.mail.ui.components.Header
-import de.nico.mail.ui.components.Input
 import de.nico.mail.ui.components.LoadingBar
 
 private fun TextFieldValue.insert(before: String, after: String = ""): TextFieldValue {
@@ -84,21 +113,66 @@ private fun Suggestions(model: AppModel, field: String, set: (String) -> Unit) {
     // Ist die Adresse schon vollständig getippt, braucht es keinen Vorschlag mehr
     matches.filterNot { it.equals(Recipients.typing(field), true) }.forEach { address ->
         Text(
-            address, Modifier.fillMaxWidth().clip(CircleShape).clickable { set(Recipients.complete(field, address)) }.padding(horizontal = 14.dp, vertical = 8.dp),
+            address, Modifier.fillMaxWidth().clickable { set(Recipients.complete(field, address)) }.padding(start = 64.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
             color = Green, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** Adressfeld: setzt ein Vorschlag den Text, steht der Cursor danach am Ende. */
+/** Eine Zeile des Kopfes: Beschriftung links, Inhalt rechts, darunter eine feine Linie. */
 @Composable
-private fun AddressInput(label: String, value: String, onChange: (String) -> Unit) {
-    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
-    OutlinedTextField(
-        shown, { field = it; if (it.text != value) onChange(it.text) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-    )
+private fun HeadRow(label: String, trailing: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(48.dp), color = Grey, fontSize = 14.sp)
+        Area(Modifier.weight(1f).padding(vertical = 6.dp)) { content() }
+        trailing()
+    }
+    HorizontalDivider(color = Line)
+}
+
+/**
+ * Adressfeld: fertige Empfänger als Kapseln (antippen zum Ändern, × entfernt), dahinter die Eingabe.
+ * Der Cursor steht nach einem Vorschlag immer am Ende.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddressLine(label: String, value: String, onChange: (String) -> Unit, trailing: @Composable () -> Unit = {}) {
+    var editing by remember { mutableStateOf(false) }
+    val (done, typing) = Recipients.parts(value, editing)
+    var field by remember { mutableStateOf(TextFieldValue(typing, TextRange(typing.length))) }
+    val shown = if (field.text == typing) field else TextFieldValue(typing, TextRange(typing.length))
+    val focus = LocalFocusManager.current
+    HeadRow(label, trailing) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            done.forEachIndexed { i, address ->
+                val good = '@' in address && '.' in address.substringAfter('@')
+                Row(
+                    Modifier.clip(CircleShape).background(Panel).border(1.dp, if (good) Green.copy(alpha = 0.45f) else Red, CircleShape),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        address,
+                        Modifier.widthIn(max = 220.dp).clickable { onChange(done.filterIndexed { j, _ -> j != i }.joinToString("") { "$it, " } + address) }
+                            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+                        fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        Icons.Outlined.Close, "$address entfernen",
+                        Modifier.clickable { onChange(done.filterIndexed { j, _ -> j != i }.joinToString("") { "$it, " } + typing) }.padding(6.dp).size(14.dp),
+                        tint = Grey,
+                    )
+                }
+            }
+            BasicTextField(
+                shown,
+                { field = it; if (it.text != typing) onChange(Recipients.type(done, it.text)) },
+                Modifier.widthIn(min = 80.dp).weight(1f).padding(vertical = 6.dp).onFocusChanged { editing = it.isFocused },
+                singleLine = true, textStyle = TextStyle(color = White, fontSize = 15.sp), cursorBrush = SolidColor(Green),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
+            )
+        }
+    }
 }
 
 @Composable
@@ -131,6 +205,8 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
     var image by remember { mutableStateOf<Uri?>(null) }
     var leave by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
+    var overflow by remember { mutableStateOf(false) }
+    var wish by rememberSaveable { mutableStateOf(start.wish) }
     val focus = LocalFocusManager.current
     // Nur solange die Tastatur offen ist
     val focused = writing && WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -155,74 +231,135 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
     val changed = to != start.to || files.isNotEmpty() || subject != start.subject
 
     Column(Modifier.fillMaxSize()) {
-        Header("Neue Mail", { if (changed) leave = true else model.back() }) {
-            if (focused) {
-                IconButton({ pickFile.launch("*/*") }) { Icon(Icons.Outlined.AttachFile, "Anhang") }
-                IconButton({ pickImage.launch("image/*") }) { Icon(Icons.Outlined.Image, "Bild") }
+        Header("Neue Mail", { if (changed || text.text.isNotBlank() && start.wish != null) leave = true else model.back() }) {
+            Area {
+                IconButton({ overflow = true }) { Icon(Icons.Outlined.MoreVert, "Mehr") }
+                DropdownMenu(overflow, { overflow = false }) {
+                    DropdownMenuItem(
+                        { Text("Als Entwurf speichern") }, { overflow = false; model.saveDraft(from, outgoing()) },
+                        leadingIcon = { Icon(Icons.Outlined.Save, null) }, enabled = !model.busy,
+                    )
+                }
             }
-            IconButton({ model.saveDraft(from, outgoing()) }, enabled = !model.busy) { Icon(Icons.Outlined.Save, "Als Entwurf speichern") }
-            OutlinedButton(
-                { model.send(from, outgoing()) }, Modifier.padding(end = 8.dp),
-                enabled = (to + cc + bcc).contains('@') && !model.busy,
+            val ready = (to + cc + bcc).contains('@') && !model.busy
+            Row(
+                Modifier.padding(end = 10.dp).clip(CircleShape).background(if (ready) Green else Panel)
+                    .clickable(enabled = ready) { model.send(from, outgoing()) }.padding(horizontal = 16.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.padding(end = 6.dp))
-                Text("Senden")
+                Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.padding(end = 6.dp).size(18.dp), tint = if (ready) Black else Grey)
+                Text("Senden", color = if (ready) Black else Grey, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
         }
         if (model.busy) LoadingBar()
-        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+        HorizontalDivider(color = Line)
+        Column(Modifier.weight(1f)) {
+            // Beim Schreiben klappt der Kopf zu einer Zeile zusammen
             AnimatedVisibility(!focused, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Column {
-                    Area {
-                        OutlinedButton({ menu = true }, Modifier.fillMaxWidth()) { Text("Von: $from ▾", maxLines = 1) }
-                        DropdownMenu(menu, { menu = false }) {
-                            accounts.forEach { a ->
-                                DropdownMenuItem(
-                                    { Text(a.email) }, { from = a.email; menu = false },
-                                leadingIcon = { AccountImage(model, a.email, 28) },
-                                    trailingIcon = {
-                                        TextButton({ model.saveSettings(model.settings.copy(defaultFrom = a.email)) }) {
-                                            Text(if (model.settings.defaultFrom == a.email) "★ Standard" else "☆")
-                                        }
-                                    },
-                                )
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    HeadRow("Von") {
+                        Area {
+                            Row(Modifier.clip(CircleShape).clickable { menu = true }.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AccountImage(model, from, 24)
+                                Text(from, Modifier.padding(start = 8.dp).weight(1f, fill = false), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(Icons.Outlined.ExpandMore, "Konto wählen", Modifier.size(18.dp), tint = Green)
+                            }
+                            DropdownMenu(menu, { menu = false }) {
+                                accounts.forEach { a ->
+                                    DropdownMenuItem(
+                                        { Text(a.email) }, { from = a.email; menu = false },
+                                        leadingIcon = { AccountImage(model, a.email, 28) },
+                                        trailingIcon = {
+                                            TextButton({ model.saveSettings(model.settings.copy(defaultFrom = a.email)) }) {
+                                                Text(if (model.settings.defaultFrom == a.email) "★ Standard" else "☆")
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
-                    AddressInput("An", to) { to = it }
+                    AddressLine("An", to, { to = it }) {
+                        if (!more) TextButton({ more = true }) { Text("Cc/Bcc", color = Grey, fontSize = 13.sp) }
+                    }
                     Suggestions(model, to) { to = it }
                     if (more) {
-                        AddressInput("Cc", cc) { cc = it }
+                        AddressLine("Cc", cc, { cc = it })
                         Suggestions(model, cc) { cc = it }
-                        AddressInput("Bcc", bcc) { bcc = it }
+                        AddressLine("Bcc", bcc, { bcc = it })
                         Suggestions(model, bcc) { bcc = it }
-                    } else TextButton({ more = true }) { Text("Cc / Bcc") }
-                    Input("Betreff", subject) { subject = it }
+                    }
+                    BasicTextField(
+                        subject, { subject = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), singleLine = true,
+                        textStyle = TextStyle(color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold), cursorBrush = SolidColor(Green),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                        decorationBox = { inner -> Area { if (subject.isEmpty()) Text("Betreff", color = Grey, fontSize = 17.sp); inner() } },
+                    )
+                    HorizontalDivider(color = Line)
                 }
             }
             AnimatedVisibility(focused) {
-                Text(
-                    "An: ${to.ifBlank { "–" }}  ·  ${subject.ifBlank { "kein Betreff" }}  ▾",
-                    Modifier.fillMaxWidth().clickable { focus.clearFocus() }.padding(vertical = 4.dp),
-                    color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                Column {
+                    Text(
+                        "An: ${to.trim().trimEnd(',').ifBlank { "–" }}  ·  ${subject.ifBlank { "kein Betreff" }}  ▾",
+                        Modifier.fillMaxWidth().clickable { focus.clearFocus() }.padding(horizontal = 16.dp, vertical = 8.dp),
+                        color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    HorizontalDivider(color = Line)
+                }
             }
-            OutlinedTextField(
+            BasicTextField(
                 text, { text = it }, Modifier.fillMaxWidth().weight(1f).onFocusChanged { writing = it.isFocused },
-                label = { Text("Nachricht") }, shape = RoundedCornerShape(16.dp),
+                textStyle = TextStyle(color = White, fontSize = 16.sp, lineHeight = 23.sp), cursorBrush = SolidColor(Green),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                decorationBox = { inner ->
+                    Area(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        if (text.text.isEmpty()) Text("Nachricht", color = Grey, fontSize = 16.sp)
+                        inner()
+                    }
+                },
             )
-            files.forEach { f ->
-                OutlinedButton({ files = files - f; text = TextFieldValue(text.text.replace("[Bild: ${f.name}]", "")) }) {
-                    Text("${f.name} · ${Formatter.formatShortFileSize(context, f.bytes.size.toLong())}", maxLines = 1)
-                    Icon(Icons.Outlined.Close, "Entfernen", Modifier.padding(start = 8.dp))
+            if (files.isNotEmpty()) Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                files.forEach { f ->
+                    Row(
+                        Modifier.clip(RoundedCornerShape(12.dp)).background(Panel).border(1.dp, Green.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                            .padding(start = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(if (f.type.startsWith("image/")) Icons.Outlined.Image else Icons.Outlined.AttachFile, null, Modifier.size(18.dp), tint = Green)
+                        Text(
+                            "${Links.shortName(f.name)} · ${Formatter.formatShortFileSize(context, f.bytes.size.toLong())}",
+                            Modifier.padding(start = 6.dp), fontSize = 13.sp, maxLines = 1,
+                        )
+                        IconButton({ files = files - f; text = TextFieldValue(text.text.replace("[Bild: ${f.name}]", "")) }) {
+                            Icon(Icons.Outlined.Close, "Entfernen", Modifier.size(16.dp), tint = Grey)
+                        }
+                    }
                 }
             }
         }
-        if (!focused) Area(Modifier.padding(vertical = 8.dp)) {
+        // Liegt immer direkt über der Tastatur
+        HorizontalDivider(color = Line)
+        Area(Modifier.padding(vertical = 8.dp)) {
             ActionRow {
                 ActionButton(Icons.Outlined.AttachFile, "Anhang") { pickFile.launch("*/*") }
                 ActionButton(Icons.Outlined.Image, "Bild") { pickImage.launch("image/*") }
+                ActionButton(Icons.Outlined.AutoAwesome, "Vorschreiben") { focus.clearFocus(); wish = "" }
             }
+        }
+    }
+
+    wish?.let { start ->
+        DraftSheet(model, start.ifEmpty { subject }, to, { wish = null }) { address, title, body ->
+            wish = null
+            if (address.isNotBlank()) to = address
+            subject = title
+            // Signatur und Zitat bleiben hinter dem neuen Text stehen
+            val rest = text.text.trimStart('\n')
+            text = TextFieldValue(if (rest.isEmpty() || rest.startsWith("Guten Tag,")) body else "$body\n\n$rest")
         }
     }
 

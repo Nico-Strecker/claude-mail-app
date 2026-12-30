@@ -847,4 +847,36 @@ class LogicTest {
             "https://shop.example.org:8443/", "mailto:a@example.org").forEach { assertFalse(it, plain(it)) }
         assertTrue(de.nico.mail.security.domain.Links.shortName("sehr_langer_dateiname_einer_rechnung_2026.pdf").endsWith(".pdf"))
     }
+
+    @Test fun recipientChips() {
+        val r = de.nico.mail.email.domain.Recipients
+        assertEquals(listOf("a@x.de") to "b@", r.parts("a@x.de, b@", true))
+        assertEquals(listOf("a@x.de", "b@x.de") to "", r.parts("a@x.de, b@x.de", false))
+        assertEquals("a@x.de, b@x.de, ", r.type(listOf("a@x.de"), "b@x.de "))
+        assertEquals("Anna ", r.type(emptyList(), "Anna "))
+    }
+
+    @Test fun mailDrafts() {
+        val d = de.nico.mail.ai.domain.Draft
+        val wish = "Schreib eine Mail an Trattoria Sole, Tisch für 4 Personen am Freitag um 19 Uhr"
+        assertTrue(d.wanted(wish))
+        assertFalse(d.wanted("Wer hat mir eine Mail geschrieben?"))
+        assertFalse(d.wanted("Was stand in der Kündigung von gestern?"))
+        assertEquals("Reservierung", d.kind(wish).name)
+        assertEquals("Trattoria Sole", d.recipient(wish))
+        assertEquals(mapOf("zeit" to "19 Uhr", "personen" to "4", "datum" to "Freitag"), d.known(wish))
+        val mail = d.plain(d.kind(wish), wish, d.known(wish) + ("name" to "Alex Beispiel"), d.kind(wish).questions)
+        assertTrue(mail.body.contains("4 Personen") && mail.body.contains("19 Uhr") && mail.body.contains("Alex Beispiel"))
+        assertEquals(null, d.read("Betreff: Tisch\n\nGuten Tag, ich komme am [Datum] zu Ihnen. Viele Grüße", emptyList()))
+        assertEquals(2, d.questions("1. Wann soll es sein?\n- Wie viele Gäste kommen?\nWie heißt du?").size)
+    }
+
+    @Test fun addressLookup() {
+        val a = de.nico.mail.email.domain.Addresses
+        assertEquals("Erika Muster", a.asked("Was ist die E-Mail Adresse von Erika Muster?"))
+        assertEquals(null, a.asked("Was wollte Erika von mir?"))
+        val list = listOf(de.nico.mail.email.domain.Contact("Muster Shop", "noreply@muster.example", true),
+            de.nico.mail.email.domain.Contact("Erika Muster", "erika@example.org"))
+        assertEquals("erika@example.org", a.find(list, "muster").first().address)
+    }
 }

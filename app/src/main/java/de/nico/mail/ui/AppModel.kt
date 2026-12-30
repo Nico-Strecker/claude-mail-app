@@ -1,5 +1,6 @@
 package de.nico.mail.ui
 
+import de.nico.mail.email.domain.Contact
 import de.nico.mail.ai.domain.Agent
 import de.nico.mail.email.domain.SpamMark
 import de.nico.mail.ai.infrastructure.AnswerNotification
@@ -77,7 +78,11 @@ sealed interface Screen {
     data object Setup : Screen
     data object Inbox : Screen
     data class Read(val mail: Mail) : Screen
-    data class Compose(val to: String = "", val subject: String = "", val text: String = "", val from: String = "") : Screen
+    data class Compose(
+        val to: String = "", val subject: String = "", val text: String = "", val from: String = "",
+        /** Wunsch an die KI: öffnet gleich das Vorschreiben. */
+        val wish: String? = null,
+    ) : Screen
     data class FolderView(val name: String) : Screen
     data class BoxView(val box: Mailbox) : Screen
     data class FolderEdit(val name: String?) : Screen
@@ -674,6 +679,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** KI auf dem Gerät; ohne passendes Modell bleibt alles davon unsichtbar. */
     val assistant = de.nico.mail.ui.ai.Assistant(viewModelScope, store.chats) { store.chats = it }.also { ai ->
         ai.check()
+        ai.contacts = { contacts() }
+        ai.onWrite = { go(Screen.Compose(wish = it)) }
         ai.awaitForeground = { while (!inForeground()) kotlinx.coroutines.delay(1000) }
         ai.onAnswer = { question ->
             val watching = inForeground() && stack.last().screen == Screen.Chat
@@ -1127,6 +1134,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var recipients = store.recipients()
+
+    /** Wem man schreiben kann: zuerst die oft Angeschriebenen, dann die Absender. */
+    fun contacts(): List<Contact> {
+        val now = System.currentTimeMillis()
+        val names = mails.associate { it.fromAddress.lowercase() to it.from }
+        val written = recipients.entries.sortedByDescending { Recipients.score(it.value, now) }.map { it.key }
+        val senders = mails.map { it.fromAddress.lowercase() }
+        val own = accounts.map { it.email.lowercase() }.toSet()
+        return (written + senders).distinct().filter { '@' in it && it !in own }.map { a ->
+            val automatic = a !in recipients && (a.startsWith("noreply") || a.startsWith("no-reply") || mails.any { it.bulk && it.fromAddress.equals(a, true) })
+            Contact(names[a].orEmpty().trim('"', '\'').takeIf { !it.equals(a, true) }.orEmpty(), a, automatic)
+        }
+    }
+
+    /** Gemerkte Antworten für das Vorschreiben; bleiben verschlüsselt auf dem Handy. */
+    var answers: Map<String, String>
+        get() = store.answers
+        set(value) { store.answers = value }
 
     fun suggestRecipients(field: String): List<String> {
         if (Recipients.typing(field).isEmpty()) return emptyList()

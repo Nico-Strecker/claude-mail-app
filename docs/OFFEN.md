@@ -249,7 +249,7 @@ Umbau (Plan freigegeben)
 - [x] N26 Unerkannte "Amtsgericht"-Mail; Absenderprüfung allgemeiner mit Punkten für Name vor und nach dem @ (29.12. 04:35, 14:05)
 - [x] N27 Von Hand als Spam markierte Mails gesammelt exportieren (unter Spam), um die Filter zu verbessern (29.12. 19:03)
 - [x] N28 Schreiben: nach Auswahl eines Adress-Vorschlags steht der Cursor am Ende
-- [ ] N29 Mail schreiben: Bedienung grundlegend neu
+- [x] N29 Mail schreiben: Bedienung grundlegend neu (Kapseln, großes Textfeld, Leiste über der Tastatur); am Gerät zu bestätigen
 - [x] N30 "Vermutlich Spam" bleibt auch ohne Netz sichtbar (30.12. 00:10)
 - [x] N31 Frage: Warum lädt April früher als der Rest? Antwort: vermutlich laden die Konten in 500er-Schritten; ein ruhiges Konto reicht damit viel weiter zurück
 - [x] N32 Unscharfe Treffer anders darstellen und filterbar machen, gut in die Oberfläche eingefügt
@@ -283,4 +283,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N50 Kalender: Lupe sauber eingebaut, Monat ist die Überschrift (30.12. 16:54)
 - [x] N51 Vertraute Absender: saubere https-Links öffnen ohne Rückfrage (30.12. 16:54)
 - [x] N52 Langer Anhangname: Endung bleibt sichtbar (30.12. 16:54)
-- [ ] N53 KI: Werkzeug "Adresse heraussuchen"; Aktion "Mail vorschreiben" mit Rückfragen, gemerkten Antworten und Empfänger-Auswahl (30.12. 21:51)
+- [x] N53 KI: Werkzeug "Adresse heraussuchen"; Aktion "Mail vorschreiben" mit Rückfragen, gemerkten Antworten und Empfänger-Auswahl (30.12. 21:51); am Gerät zu bestätigen

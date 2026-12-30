@@ -1,5 +1,8 @@
 package de.nico.mail.ui.ai
 
+import de.nico.mail.ai.domain.Draft
+import de.nico.mail.email.domain.Addresses
+import de.nico.mail.email.domain.Contact
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -64,6 +67,35 @@ class Assistant(
 
     /** Wartet, bis die App wieder vorn ist: im Hintergrund rechnet das Modell nicht. */
     var awaitForeground: suspend () -> Unit = {}
+
+    var contacts: () -> List<Contact> = { emptyList() }
+    var onWrite: (String) -> Unit = {}
+
+    /** Eine einzelne Anfrage an das Modell; null, wenn keines da ist oder es nicht antwortet. */
+    suspend fun ask(prompt: String): String? {
+        if (state != OnDeviceAi.State.READY) return null
+        return try {
+            model(prompt).ifBlank { null }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    /** Was ohne Modell und ohne Suche geht: eine Adresse nachschlagen oder das Vorschreiben öffnen. */
+    private fun tool(question: String): String? {
+        Addresses.asked(question)?.let { who ->
+            val hits = Addresses.find(contacts(), who)
+            if (hits.isEmpty()) return "Zu „$who“ habe ich keine Adresse in den geladenen Mails."
+            return "Gefunden:\n" + hits.joinToString("\n") { (if (it.name.isEmpty()) "" else "${it.name}: ") + it.address + if (it.automatic) " (automatisch)" else "" }
+        }
+        if (!Draft.wanted(question)) return null
+        onWrite(question)
+        return "Ich habe das Vorschreiben geöffnet. Beantworte dort die Rückfragen und wähle den Empfänger."
+    }
 
     private var job: Job? = null
     private var asking: Job? = null
@@ -147,6 +179,11 @@ class Assistant(
         }
         val id = current
         chats = chats.map { if (it.id == id) it.copy(exchanges = it.exchanges + Exchange(question)) else it }
+        tool(question)?.let {
+            put(id, at, Exchange(question, it))
+            save(chats)
+            return
+        }
         asking = scope.launch {
             val answer = try {
                 Agent.run(question, history, context, ::model) { step -> put(id, at, Exchange(question, step = step)) }

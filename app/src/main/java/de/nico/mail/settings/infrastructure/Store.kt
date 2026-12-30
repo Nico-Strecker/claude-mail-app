@@ -244,6 +244,14 @@ class Store(private val context: Context) {
         return String(c.doFinal(raw, 12, raw.size - 12))
     }
 
+    /** Name, Telefon und Ähnliches für vorgeschriebene Mails; nicht Teil der Synchronisierung. */
+    var answers: Map<String, String>
+        get() = runCatching {
+            val o = JSONObject(Vault.decrypt(prefs.getString("answers", null) ?: return emptyMap()))
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.getOrDefault(emptyMap())
+        set(map) = prefs.edit().putString("answers", Vault.encrypt(JSONObject(map).toString())).apply()
+
     /** Die Gespräche mit der KI, verschlüsselt: in den Antworten stehen Auszüge aus Mails. */
     var chats: List<Chat>
         get() = runCatching {
