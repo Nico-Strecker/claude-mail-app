@@ -311,6 +311,7 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
                     "Domain steht auf der Phishing-Liste" to listed,
                     "Von dir als vermutlich Spam markiert" to (address in model.settings.suspects),
                     "Du vertraust dem Absender" to trusted,
+                    "Du hast dieser Adresse schon geschrieben" to model.written(address),
                 ) + signals.map { it.title to it.hit },
                 startOpen = verdict.risk != Risk.NONE,
             )

@@ -176,7 +176,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
         val address = mail.fromAddress.lowercase()
         val body = bodies[mail.key]
-        var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, Blocklist::contains)
+        var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, written(address), Blocklist::contains)
         // Ohne geladenen Text gilt, was er früher ergeben hat
         if (body == null && address !in settings.trusted) warned[mail.key]?.let { if (it.risk > checked.risk) checked = it }
         return if (address in settings.suspects && checked.risk != Risk.DANGER) {
@@ -188,7 +188,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Was der Text über eine Mail verrät, dauerhaft merken. Aus jedem Thread aufrufbar. */
     private fun judge(mail: Mail, body: Body): Pair<String, Verdict> =
-        mail.key to Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, body.html, body.text, Blocklist::contains)
+        mail.key to Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, body.html, body.text, written(mail.fromAddress), Blocklist::contains)
 
     private fun keepWarnings(found: List<Pair<String, Verdict>>) {
         val next = warned.toMutableMap()
@@ -204,6 +204,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun indexBytes(mail: Mail) = store.indexBytes(mail)
     /** Mailtexte, die gerade im Arbeitsspeicher liegen: Anzahl und Zeichen mal zwei. */
     fun loadedTexts() = bodies.size to bodies.values.sumOf { (it.text.length + (it.html?.length ?: 0)) * 2L }
+
+    /** Hat man dieser Adresse selbst schon geschrieben? */
+    fun written(address: String) = address.lowercase() in recipients
 
     fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html, bodies[mail.key]?.text)
 

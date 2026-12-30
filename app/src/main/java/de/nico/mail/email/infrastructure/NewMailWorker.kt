@@ -58,6 +58,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             val settings = store.settings()
             if (!settings.notifications) return
             val since = store.notifiedUntil
+            val written = store.recipients().keys
             val now = System.currentTimeMillis()
             if (settings.spamCheck) {
                 Blocklist.load(applicationContext)
@@ -86,7 +87,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
                 }
             // Werbung und Verdächtiges werden nie einzeln gemeldet
             fun harmless(m: Mail) = !settings.spamCheck ||
-                Spam.check(m, m.fromAddress.lowercase() in settings.trusted, listed = Blocklist::contains).risk == Risk.NONE
+                Spam.check(m, m.fromAddress.lowercase() in settings.trusted, written = m.fromAddress.lowercase() in written, listed = Blocklist::contains).risk == Risk.NONE
             val old = AutoRead.due(settings.autoRead, settings.autoReadExcept, unread, now)
             old.groupBy { it.account }.forEach { (email, list) ->
                 val account = accounts.firstOrNull { it.email == email } ?: return@forEach

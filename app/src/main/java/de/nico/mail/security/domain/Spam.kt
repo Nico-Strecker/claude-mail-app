@@ -145,20 +145,20 @@ object Spam {
         return listOf(
             Step("Name oder Betreff tarnen sich mit fremden Buchstaben (z. B. kyrillisch statt lateinisch)", lookalike(m.from) || lookalike(m.subject), 4),
             Step("Dein Anbieter hält die Mail für Spam", m.serverSpam, 3),
-            Step("Der Server durfte nicht für diese Domain senden (SPF)", m.spfFail, 2),
-            Step("Ungewöhnliche Domain-Endung .${labels.last()}", labels.last() in cheapEndings, 2),
-            Step("Die Domain ahmt mit .com.de eine .com-Adresse nach", labels.size >= 3 && labels.takeLast(2) == listOf("com", "de"), 2),
-            Step("Der Betreff macht Druck (z. B. letzte Erinnerung, Konto bestätigen)", pressure.containsMatchIn(m.subject), 1),
+            Step("Der Server durfte nicht für diese Domain senden (SPF)", m.spfFail, 2, soft = true),
+            Step("Ungewöhnliche Domain-Endung .${labels.last()}", labels.last() in cheapEndings, 2, soft = true),
+            Step("Die Domain ahmt mit .com.de eine .com-Adresse nach", labels.size >= 3 && labels.takeLast(2) == listOf("com", "de"), 2, soft = true),
+            Step("Der Betreff macht Druck (z. B. letzte Erinnerung, Konto bestätigen)", pressure.containsMatchIn(m.subject), 1, soft = true),
             Step("Ein Link führt auf eine Seite, die nur als Datei in einem Cloud-Speicher liegt", html != null && linksToCloudPage(html), 3),
             Step("Langer unsichtbarer Text (Schrift in Hintergrundfarbe)", html != null && invisibleText(html), 2),
-            Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2),
+            Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2, soft = true),
             Step("Absender nicht nachweisbar (kein SPF, kein DMARC, keine gültige Signatur)", m.unverified, 2),
             Step("Die digitale Signatur (DKIM) ist kaputt", m.brokenSignature, 1),
             (html?.let { redirect(it, m.fromAddress) } ?: 0).let {
                 Step("Ein Link versteckt sein Ziel hinter der Weiterleitung einer Suchmaschine", it > 0, it)
             },
-            Step("Der Name passt in keinem Teil zu dieser Zahlenadresse", oddName(m.fromAddress) > 0 && unrelated(m.from, m.fromAddress), 1),
-            oddName(m.fromAddress).let { Step("Der Teil vor dem @ sieht maschinell erzeugt aus", it > 0, it) },
+            Step("Der Name passt in keinem Teil zu dieser Zahlenadresse", oddName(m.fromAddress) > 0 && unrelated(m.from, m.fromAddress), 1, soft = true),
+            oddName(m.fromAddress).let { Step("Der Teil vor dem @ sieht maschinell erzeugt aus", it > 0, it, soft = true) },
             Step("Normale Buchstaben sind als Zahlencodes versteckt", html != null && disguisedLetters(html), 3),
             Step("Nur ein verlinktes Bild, dazu ein unsichtbarer Fülltext ohne Bezug", html != null && text != null && decoy(text, html), 3),
             Step("Ein Link oder Zählpixel zeigt auf eine nackte IP-Adresse", html != null && linksToBareIp(html), 2),
@@ -167,17 +167,19 @@ object Spam {
 
     const val LIMIT = 3
 
-    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, listed: (String) -> Boolean): Verdict {
+    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, written: Boolean = false, listed: (String) -> Boolean): Verdict {
         val forged = "Der Absender ist vermutlich gefälscht (DMARC-Prüfung fehlgeschlagen)"
         if (m.dmarcFail) return Verdict(Risk.DANGER, listOf(forged))
         if (trusted) return Verdict(Risk.NONE)
         if (candidates(m.fromAddress).any(listed)) return Verdict(Risk.DANGER, listOf("Die Absender-Domain steht auf einer Phishing-Liste"))
 
-        val hits = signals(m, html, text).filter { it.hit }
+        // Wem man selbst geschrieben hat und wessen Server-Prüfungen sauber sind, den verdächtigt kein weicher Hinweis
+        val known = written && !m.unverified && !m.brokenSignature && !m.spfFail
+        val hits = signals(m, html, text).filter { it.hit && !(known && it.soft) }
         var score = hits.sumOf { it.points }
         val reasons = hits.map { it.title }.toMutableList()
         // Der fehlende Name zählt nicht, wenn nur die Adresse selbst auffällt
-        if (m.from.equals(m.fromAddress, true) && score > oddName(m.fromAddress)) {
+        if (!known && m.from.equals(m.fromAddress, true) && score > oddName(m.fromAddress)) {
             score += 1
             reasons += "Kein Absendername"
         }
@@ -185,4 +187,5 @@ object Spam {
     }
 }
 
-data class Step(val title: String, val hit: Boolean, val points: Int = 0)
+/** [soft]: nur ein Verdacht aus Äußerlichkeiten, der bei bekannten, echten Absendern nicht zählt. */
+data class Step(val title: String, val hit: Boolean, val points: Int = 0, val soft: Boolean = false)

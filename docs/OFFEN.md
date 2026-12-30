@@ -268,7 +268,7 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [ ] N40 Generelle Lösungen statt Muster nach Beispielen: Spam, KI-Chat und überall sonst (30.12. 00:44)
   - [x] Behörden-Wortliste entfernt
   - [x] Ähnlichkeitserkennung wieder ausgebaut: markierte normale Newsletter als Spam (30.12. 05:12)
-  - [ ] Spam Erkennung neu bewerten: weiche Hinweise dürfen echte, angemeldete Absender nicht treffen
+  - [x] Spam neu bewertet: wem man selbst geschrieben hat, den treffen weiche Hinweise nicht mehr (30.12. 22:30); am Gerät zu beobachten
   - [x] KI: Pakete-Sonderwerkzeug und Wortlisten entfernt; eine Suche für jede Frage
   - [ ] Rest prüfen: Erkennung von Codes/Paketen/Terminen, Kategorien, Suchmaschinen- und .com.de-Regel
 - [x] N41 KI als Schleife: Frage verstehen, suchen, Mail für Mail prüfen, neu suchen, antworten; bei mehreren Personen nachfragen (30.12. 05:22); am Gerät zu bestätigen

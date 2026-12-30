@@ -879,4 +879,13 @@ class LogicTest {
             de.nico.mail.email.domain.Contact("Erika Muster", "erika@example.org"))
         assertEquals("erika@example.org", a.find(list, "muster").first().address)
     }
+
+    @Test fun knownSendersIgnoreSoftHints() {
+        val m = mail("info@verein.xyz", "Letzte Erinnerung: Beitrag")
+        assertEquals(Risk.SUSPECT, Spam.check(m, false) { false }.risk)
+        assertEquals(Risk.NONE, Spam.check(m, false, written = true) { false }.risk)
+        // Ohne saubere Server-Prüfung hilft Bekanntheit nicht, ebenso wenig gegen harte Hinweise
+        assertEquals(Risk.SUSPECT, Spam.check(m.copy(unverified = true), false, written = true) { false }.risk)
+        assertEquals(Risk.SUSPECT, Spam.check(m.copy(serverSpam = true), false, written = true) { false }.risk)
+    }
 }
