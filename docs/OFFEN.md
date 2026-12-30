@@ -226,7 +226,7 @@ Umbau (Plan freigegeben)
 - [x] N3 KI auf dem Gerät (AICore): KI-Knopf als erstes Element in der Relevant/Sonstige-Pille, so breit wie hoch, nur wenn vorhanden
 - [x] N4 KI: Fragen zu Mails; Zusammenfassung 24 h / 7 Tage; wichtigste Infos richtig cool dargestellt
 - [x] N5 Kalender durchsuchen; am Gerät zu bestätigen
-- [ ] N6 Regeln und virtuelle Ordner anlegen: Ablauf und Oberfläche neu, Name erst am Ende
+- [x] N6 Regeln und virtuelle Ordner anlegen: Ablauf und Oberfläche neu, Name erst am Ende; am Gerät zu bestätigen
 - [x] N7 Offline: besser erklären; MB-Schätzung auch je Tage; erst Zeitraum ("so viel belegen die letzten 7 Tage, so viele Mails"), darunter Mindestmenge
 - [x] N8 Offline: "Belegt" aktualisiert sich viel zu langsam
 - [x] N9 Lizenztexte werden nicht angezeigt; schönere Knöpfe
