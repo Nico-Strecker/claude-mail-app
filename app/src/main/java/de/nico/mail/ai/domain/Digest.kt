@@ -74,7 +74,10 @@ object Prompts {
 
     private val word = Regex("[\\p{L}\\p{N}]{3,}")
     /** Nur Funktionswörter; was sonst häufig ist, wertet die Seltenheit von selbst ab. */
-    private val filler = setOf("der", "die", "das", "und", "oder", "ist", "sind", "war", "was", "wie", "wann", "wer", "warum", "ich", "mir", "mich", "mein", "meine", "meinem", "meiner", "habe", "hat", "hast", "gibt", "von", "für", "fürs", "mit", "nach", "bei", "eine", "ein", "einen", "den", "dem", "des", "noch", "nicht", "mal", "bitte", "mail", "mails")
+    private val filler = setOf("der", "die", "das", "und", "oder", "ist", "sind", "war", "was", "wie", "wann", "wer", "warum", "ich", "mir", "mich", "mein", "meine", "meinem", "meiner", "habe", "hat", "hast", "gibt", "von", "für", "fürs", "mit", "nach", "bei", "eine", "ein", "einen", "den", "dem", "des", "noch", "nicht", "mal", "bitte", "mail", "mails", "gibt", "gibts", "will", "wird", "kann", "welche", "welcher", "welches", "mich", "kommt", "schon", "auch", "aber", "denn", "doch", "dass", "sich", "sie", "ihr", "uns", "wir", "über", "unter", "zum", "zur", "aus", "auf", "vom", "beim")
+
+    /** Die inhaltlichen Wörter einer Frage, für die Suche beim Anbieter. */
+    fun keywords(text: String): List<String> = word.findAll(text.lowercase()).map { it.value }.filter { it !in filler }.distinct().toList()
 
     private fun terms(text: String) = word.findAll(text.lowercase()).map { it.value }.filter { it !in filler }.map { it.take(6) }.toSet()
 

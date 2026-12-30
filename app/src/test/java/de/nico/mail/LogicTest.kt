@@ -585,21 +585,26 @@ class LogicTest {
         // Zählen ohne Modell
         val count = Agent.run("Wie oft bekomme ich Werbung?", emptyList(), data, { error("nicht fragen") }) {}
         assertTrue(count.text, count.text.startsWith("Werbung: 6 in den letzten 6 Tagen"))
-        // Modell wählt das Werkzeug, liest dann die gewählten Mails
+        // Sonst: Suchwörter ergänzen lassen, suchen, lesen, einmal antworten
         val asked = mutableListOf<String>()
-        val replies = ArrayDeque(listOf("SUCHEN|Sendung|30", "Deine Sendung kommt."))
-        val found = Agent.run("Wo ist mein Zeug?", emptyList(), data, { asked += it; replies.removeFirst() }) {}
-        assertEquals("Deine Sendung kommt.", found.text)
-        assertEquals(listOf(parcel), found.sources)
+        val found = Agent.run("Wo bleibt meine Sendung?", emptyList(), data, { asked += it; if (asked.size == 1) "Paket, Lieferung" else "Sie ist unterwegs." }) {}
+        assertEquals("Sie ist unterwegs.", found.text)
+        assertEquals(parcel, found.sources.first())
         assertEquals(2, asked.size)
         // Lehnt das Modell alles ab, bleiben die Treffer
         val refused = Agent.run("Sendung?", emptyList(), data, { error("abgelehnt") }) {}
         assertTrue(refused.text, "Deine Sendung" in refused.text)
-        assertEquals(Agent.Tool(Agent.Kind.LIST, "Werbung", 7), Agent.parse("Gern: LISTE|Werbung|7 Tage"))
-        assertEquals(Agent.Kind.SENDER, Agent.parse("ABSENDER|ALLE|30")?.kind)
-        assertEquals(Agent.Kind.UNREAD, Agent.parse("UNGELESEN|ALLE|30")?.kind)
-        assertEquals(Agent.Kind.ATTACHMENTS, Agent.parse("ANHAENGE|ALLE|30")?.kind)
-        assertEquals(listOf(1, 3), Agent.numbers("1, 3 und 9", 4))
+    }
+
+    @Test fun agentReadsThePassageThatAnswersTheQuestion() {
+        val long = "Guten Tag.\n" + "Allgemeine Hinweise zu unserem Service.\n".repeat(60) + "Ihr Tarif kostet 42,95 € im Monat.\nViele Grüße"
+        val part = Agent.passages(long, listOf("tarif", "kostet"), 300)
+        assertTrue(part, "42,95" in part)
+        assertTrue(part.length <= 320)
+        assertEquals(listOf("rechnung", "monatlicher beitrag"), Agent.words("Rechnung, monatlicher Beitrag, das ist ein ganzer Satz ohne Sinn"))
+        assertEquals(Agent.Kind.SEARCH, Agent.choose("Wo finde ich den Anhang zum Mietvertrag?").kind)
+        assertEquals(Agent.Kind.SEARCH, Agent.choose("Welche Rechnungen sind offen?").kind)
+        assertEquals(Agent.Kind.LIST, Agent.choose("was gibts so neues").kind)
     }
 
     @Test fun agentFindsTopSenderAcrossTheWholeCalendarMonth() = kotlinx.coroutines.runBlocking {
@@ -631,11 +636,11 @@ class LogicTest {
         assertEquals(listOf(first, third).map { it.key }.toSet(), answer.sources.map { it.key }.toSet())
         assertEquals(
             java.time.LocalDate.of(2026, 11, 1).atStartOfDay(zone).toInstant().toEpochMilli(),
-            Agent.obvious("Welcher Absender schickte mir letzten Monat die meisten Mails?", now)?.since,
+            Agent.choose("Welcher Absender schickte mir letzten Monat die meisten Mails?", now)?.since,
         )
         assertEquals(
             monthStart,
-            Agent.obvious("Welcher Absender schickte mir letzten Monat die meisten Mails?", now)?.until,
+            Agent.choose("Welcher Absender schickte mir letzten Monat die meisten Mails?", now)?.until,
         )
     }
 
@@ -647,14 +652,12 @@ class LogicTest {
         val data = Agent.Data(
             emptyList(), { "Relevant" }, { "" }, now,
             load = { it.preview },
-            search = { query, _, _, _ -> searched = query == "Paket"; listOf(remote) },
+            search = { query, _, _, _ -> if (query == "paket") searched = true; listOf(remote) },
         )
         val answer = Agent.run(
             "Wo ist mein Paket?",
             emptyList(), data,
-            { prompt ->
-                if ("SUCHEN|" in prompt) "SUCHEN|Paket|30" else error("Modell lehnt ab")
-            },
+            { error("Modell lehnt ab") },
         ) {}
         assertTrue(searched)
         assertTrue(answer.text, "Zustellung am Freitag" in answer.text)
@@ -682,11 +685,9 @@ class LogicTest {
     }
 
     @Test
-    fun agentAvoidsCopiedTemplates() {
+    fun agentTakesANamedAddress() {
         val agent = de.nico.mail.ai.domain.Agent
-        check(agent.parse("SUCHEN|Suchwörter|365") == null)
-        check(agent.parse("SUCHEN|Heizung|365") != null)
-        check(agent.obvious("such mal info@beispiel.de")!!.argument == "info@beispiel.de")
+        check(agent.choose("such mal info@beispiel.de").argument == "info@beispiel.de")
     }
 
     @Test
