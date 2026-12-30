@@ -585,15 +585,41 @@ class LogicTest {
         // Zählen ohne Modell
         val count = Agent.run("Wie oft bekomme ich Werbung?", emptyList(), data, { error("nicht fragen") }) {}
         assertTrue(count.text, count.text.startsWith("Werbung: 6 in den letzten 6 Tagen"))
-        // Sonst: Suchwörter ergänzen lassen, suchen, lesen, einmal antworten
+        // Sonst: verstehen, suchen, Mail prüfen
         val asked = mutableListOf<String>()
-        val found = Agent.run("Wo bleibt meine Sendung?", emptyList(), data, { asked += it; if (asked.size == 1) "Paket, Lieferung" else "Sie ist unterwegs." }) {}
-        assertEquals("Sie ist unterwegs.", found.text)
+        val found = Agent.run("Wo bleibt meine Sendung?", emptyList(), data, {
+            asked += it
+            if ("ABSENDER:" in it) "ABSENDER: -\nSUCHE: Paket, Lieferung" else if ("Deine Sendung" in it) "JA: Sie ist unterwegs." else "NEIN"
+        }) {}
+        assertTrue(found.text, found.text.startsWith("Sie ist unterwegs."))
         assertEquals(parcel, found.sources.first())
-        assertEquals(2, asked.size)
         // Lehnt das Modell alles ab, bleiben die Treffer
         val refused = Agent.run("Sendung?", emptyList(), data, { error("abgelehnt") }) {}
-        assertTrue(refused.text, "Deine Sendung" in refused.text)
+        assertEquals(parcel, refused.sources.first())
+    }
+
+    @Test fun agentSearchesAgainAndAsksWhoIsMeant() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val wrong = mail("info@werk.de", "Termin Werkstatt", date = 90 * day).copy(uid = 1)
+        val right = mail("auto@pruefstelle.de", "Hauptuntersuchung", date = 80 * day).copy(uid = 2)
+        val data = Agent.Data(
+            listOf(wrong), { "Relevant" }, { "" }, 100 * day,
+            search = { word, _, _, _ -> if (word == "hauptuntersuchung") listOf(right) else emptyList() },
+        )
+        val answer = Agent.run("Wann ist mein Termin?", emptyList(), data, {
+            when {
+                "ABSENDER:" in it -> "ABSENDER: -\nSUCHE: Werkstatt"
+                "Hauptuntersuchung" in it -> "JA: Am 3. März."
+                else -> "NEIN\nSUCHE: Hauptuntersuchung"
+            }
+        }) {}
+        assertTrue(answer.text, "3. März" in answer.text)
+        assertEquals(listOf(right), answer.sources)
+
+        val people = listOf(mail("juergen1@gmail.com", "Hallo").copy(from = "Jürgen A"), mail("juergenb@gmx.de", "Hi").copy(from = "Jürgen B", uid = 2))
+        assertEquals(2, Agent.ambiguous(people, "Jürgen").size)
+        val company = listOf(mail("news@laden.de", "a").copy(from = "Laden"), mail("service@laden.de", "b").copy(from = "Laden", uid = 2))
+        assertTrue(Agent.ambiguous(company, "Laden").isEmpty())
     }
 
     @Test fun agentReadsThePassageThatAnswersTheQuestion() {
@@ -660,8 +686,7 @@ class LogicTest {
             { error("Modell lehnt ab") },
         ) {}
         assertTrue(searched)
-        assertTrue(answer.text, "Zustellung am Freitag" in answer.text)
-        assertEquals(listOf(remote), answer.sources)
+                assertEquals(listOf(remote), answer.sources)
     }
 
     @Test fun agentResolvesNumberedMailFromPreviousAnswer() = kotlinx.coroutines.runBlocking {

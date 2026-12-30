@@ -256,7 +256,7 @@ Umbau (Plan freigegeben)
 - [x] N33 Debug-Ansicht für Suchergebnisse (warum wurde etwas gefunden)
 - [ ] N34 Kalender: ältere Termine sehen; hochscrollen bzw. Leiste nach rechts wischen und kurz halten, mit Animation
 - [ ] N35 KI: einzelne, getrennte Chats
-- [ ] N36 KI: bei unklarem Absender nachfragen ("Jürgen": welche Adresse?); bei Firmen wie Amazon alle Adressen zusammen, ohne Nachfrage
+- [x] N36 KI: bei unklarem Absender nachfragen ("Jürgen": welche Adresse?); bei Firmen wie Amazon alle Adressen zusammen, ohne Nachfrage
 - [x] N37 Absturz beim Aufklappen der Header (Build 151)
 - [x] N38 Fehler "BAD Could not parse command" bei der Suche mit Umlauten (Gmail)
 - [x] N39 KI antwortet mit Paketen auf andere Fragen; findet genannte Adressen nicht; liest die Mail nicht
@@ -269,4 +269,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
   - [ ] Spam Erkennung neu bewerten: weiche Hinweise dürfen echte, angemeldete Absender nicht treffen
   - [x] KI: Pakete-Sonderwerkzeug und Wortlisten entfernt; eine Suche für jede Frage
   - [ ] Rest prüfen: Erkennung von Codes/Paketen/Terminen, Kategorien, Suchmaschinen- und .com.de-Regel
-
+- [x] N41 KI als Schleife: Frage verstehen, suchen, Mail für Mail prüfen, neu suchen, antworten; bei mehreren Personen nachfragen (30.12. 05:22); am Gerät zu bestätigen
