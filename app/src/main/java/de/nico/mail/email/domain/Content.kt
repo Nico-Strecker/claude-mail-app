@@ -10,6 +10,7 @@ data class Body(
     val unsubscribe: String?,
     val oneClick: Boolean,
     val to: String,
+    val cc: String = "",
 )
 
 class OutFile(val name: String, val type: String, val bytes: ByteArray, val inline: Boolean)

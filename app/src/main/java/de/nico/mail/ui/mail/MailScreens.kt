@@ -1,5 +1,8 @@
 package de.nico.mail.ui.mail
 
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandLess
+import de.nico.mail.security.domain.Links
 import de.nico.mail.email.domain.EventTime
 import java.time.ZoneId
 import java.time.Instant
@@ -191,6 +194,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     var link by remember { mutableStateOf<Uri?>(null) }
     var confirmUnsubscribe by remember { mutableStateOf(false) }
     var sender by remember { mutableStateOf(false) }
+    var details by remember(mail.key) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val body = model.body(mail)
     val verdict = model.verdict(mail)
@@ -234,6 +238,10 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) model.setAccountImage(AccountImages.sender(address), uri)
     }
+
+    // Im Gesendet-Ordner steht in der Liste der Empfänger, abgeschickt hat das eigene Konto
+    val own = mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS
+    val to = body?.to.orEmpty().ifBlank { if (own) mail.fromAddress else mail.account }
 
     // Viele Versender tragen als Namen nur ihre Adresse ein; dann reicht sie einmal
     val nameIsAddress = mail.from.trim().trim('"', '\'').let { it.isEmpty() || it.equals(mail.fromAddress.trim(), true) }
@@ -351,10 +359,32 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                             if (!nameIsAddress) Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(mail.fromAddress, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
+                            Row(
+                                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Empfänger zeigen") { details = !details },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("an $to", Modifier.weight(1f, fill = false), color = Green, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(if (details) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = Green)
+                            }
                         }
                     }
                     // "Bilder laden" als unterster Knopf, am nächsten an der Mail
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { beside.sortedBy { it.first == "images" }.forEach { SideButton(it.second) } }
+                }
+                if (details) SelectionContainer {
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth().panel(14).padding(12.dp)) {
+                        listOf(
+                            "Von" to if (own) mail.account else mail.fromAddress,
+                            "An" to to,
+                            "Cc" to body?.cc.orEmpty(),
+                            "Postfach" to mail.account,
+                        ).filter { it.second.isNotBlank() }.forEach { (name, value) ->
+                            Row(Modifier.padding(vertical = 2.dp)) {
+                                Text(name, Modifier.width(72.dp), color = Grey, fontSize = 13.sp)
+                                Text(value, Modifier.weight(1f), fontSize = 13.sp)
+                            }
+                        }
+                    }
                 }
                 VerdictBanner(
                     verdict,
@@ -364,10 +394,16 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         // Aus dem Spam-Ordner zurück in den Posteingang
                         if (mail.box == Mailbox.SPAM) leave { model.move(listOf(mail), Mailbox.INBOX) }
                     },
-                    // Sperrt den Absender und legt die Mail in den Spam-Ordner
-                    spam = { leave { model.block(mail) } },
+                    // Nur verschieben: Blockieren ist eine eigene, ausdrückliche Aktion im Menü
+                    spam = { leave { model.move(listOf(mail), Mailbox.SPAM) } },
                 )
-                if (spam && verdict.risk == Risk.NONE) Text(
+                if (address in model.settings.blocked) Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Du hast diesen Absender blockiert.", Modifier.weight(1f), fontSize = 13.sp)
+                    TextButton({ model.unblock(address) }) { Text("Freigeben") }
+                } else if (spam && verdict.risk == Risk.NONE) Text(
                     "Spam: Links sind deaktiviert und Bilder werden nicht geladen.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
                 )
@@ -382,7 +418,13 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     if (page == null) {
                         if (model.busy) LoadingBar()
                     } else HtmlView(
-                        page, rich && showImages, !light, { link = it },
+                        page, rich && showImages, !light,
+                        {
+                            // Vertraut, echt und unauffällig: ohne Rückfrage öffnen
+                            val direct = trusted && !spam && verdict.risk == Risk.NONE && !mail.dmarcFail && !mail.unverified &&
+                                !mail.brokenSignature && Links.plain(it.toString())
+                            if (direct) openUrl(it.toString()) else link = it
+                        },
                         Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                             .background(if (light) Color.White else Panel),
                         scroller,
@@ -437,7 +479,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         },
         dismissButton = { TextButton({ sender = false }) { Text("Schließen") } },
     )
-    // Links nie direkt öffnen, sondern erst die echte Adresse zeigen
+    // Sonst erst die echte Adresse zeigen
     link?.let { uri ->
         AlertDialog(
             onDismissRequest = { link = null },
@@ -541,7 +583,7 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
     val scroll = rememberScrollState()
     val more by remember { derivedStateOf { scroll.value < scroll.maxValue } }
     var open by remember(mail.key) { mutableStateOf(false) }
-    fun label(a: Attachment) = "${a.name.take(28)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}"
+    fun label(a: Attachment) = "${Links.shortName(a.name)} · ${Formatter.formatShortFileSize(context, a.size.toLong())}"
     fun show(a: Attachment) = model.attachment(mail, a) { bytes ->
         runCatching { openAttachment(context, a, bytes) }.onFailure { model.fail("Keine App zum Öffnen gefunden") }
     }

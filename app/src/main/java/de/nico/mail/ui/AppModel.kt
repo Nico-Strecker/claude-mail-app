@@ -1218,7 +1218,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun trust(address: String, trusted: Boolean) {
         val a = address.lowercase()
+        // Vertrauen hebt auch eine Blockade auf
         saveSettings(settings.copy(trusted = if (trusted) settings.trusted + a else settings.trusted - a,
+            blocked = if (trusted) settings.blocked - a else settings.blocked,
             suspects = if (trusted) settings.suspects - a else settings.suspects))
     }
 
@@ -1275,6 +1277,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         net { saveToDownloads(getApplication(), "spam-beispiele.zip", "application/zip", zip) }
         notice = if (missing == 0) "spam-beispiele.zip liegt in Downloads" else "In Downloads gespeichert, $missing ohne Original"
+    }
+
+    fun unblock(address: String) {
+        saveSettings(settings.copy(blocked = settings.blocked - address.lowercase()))
+        notice = "Absender freigegeben"
     }
 
     fun block(mail: Mail) {

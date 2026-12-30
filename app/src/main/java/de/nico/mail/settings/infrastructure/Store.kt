@@ -194,7 +194,7 @@ class Store(private val context: Context) {
         // Riesige Mails (eingebettete Bilder) bleiben nur auf dem Server
         if (b.text.length + (b.html?.length ?: 0) > 2_000_000) return
         val json = JSONObject().put("text", b.text).put("html", b.html).put("unsubscribe", b.unsubscribe)
-            .put("oneClick", b.oneClick).put("to", b.to)
+            .put("oneClick", b.oneClick).put("to", b.to).put("cc", b.cc)
             .put("files", JSONArray(b.attachments.map { JSONObject().put("i", it.index).put("name", it.name).put("type", it.type).put("size", it.size) }))
         runCatching {
             val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, dataKey()) }
@@ -215,7 +215,7 @@ class Store(private val context: Context) {
         Body(
             o.getString("text"), optional("html"),
             o.getJSONArray("files").objects().map { Attachment(it.getInt("i"), it.getString("name"), it.getString("type"), it.getInt("size")) },
-            optional("unsubscribe"), o.getBoolean("oneClick"), o.getString("to"),
+            optional("unsubscribe"), o.getBoolean("oneClick"), o.getString("to"), o.optString("cc"),
         )
     }.getOrNull()
 

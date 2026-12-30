@@ -1,5 +1,7 @@
 package de.nico.mail.ui.calendar
 
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -123,7 +125,6 @@ import de.nico.mail.calendar.infrastructure.showRoute
 import de.nico.mail.ui.AppModel
 import de.nico.mail.ui.Green
 import de.nico.mail.ui.Grey
-import de.nico.mail.ui.components.Header
 import de.nico.mail.ui.components.panel
 import de.nico.mail.ui.inbox.BottomBar
 
@@ -322,33 +323,39 @@ fun CalendarScreen(model: AppModel) {
         // Im geteilten Bildschirm ist kein Platz für Auswahl und Liste zugleich
         val cramped = maxHeight < 620.dp
         Column(Modifier.fillMaxSize()) {
-            Header("Kalender", { model.home() }) {
-                if (allowed) IconButton({ choosing = false; query = if (query == null) "" else null }) {
-                    Icon(Icons.Outlined.Search, "Termine suchen", tint = if (query != null) Green else White)
-                }
-                if (shownDay != today) Text(
-                    "Heute", Modifier.clip(CircleShape).clickable { jump(today) }.padding(horizontal = 12.dp, vertical = 8.dp),
-                    color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                )
-                // Zeigt den Monat und öffnet die Datumswahl
-                Row(
-                    Modifier.padding(end = 10.dp).clip(CircleShape).background(GreenDark).border(1.dp, Green.copy(alpha = 0.45f), CircleShape)
-                        .clickable(onClickLabel = "Datum wählen") {
+            // Der Monat ist die Überschrift und öffnet die Datumswahl; die Lupe sitzt wie im Posteingang rechts
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ model.home() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück") }
+                Box(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Row(
+                        Modifier.clip(CircleShape).clickable(onClickLabel = "Datum wählen") {
                             if (!choosing) page = YearMonth.from(shownDay)
                             choosing = !choosing
-                        }
-                        .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // Der Monatsname blendet weich um, statt zu springen
-                    AnimatedContent(
-                        shownDay.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY)),
-                        transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) },
-                        label = "monat",
-                    ) { Text(it, color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-                    val turned by animateFloatAsState(if (choosing) 180f else 0f, label = "auf")
-                    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp).rotate(turned), tint = Green)
+                        }.padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Der Monatsname blendet weich um, statt zu springen
+                        AnimatedContent(
+                            shownDay.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY)),
+                            Modifier.weight(1f, fill = false),
+                            transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) },
+                            label = "monat",
+                        ) { Text(it, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        val turned by animateFloatAsState(if (choosing) 180f else 0f, label = "auf")
+                        Icon(Icons.Outlined.ExpandMore, null, Modifier.padding(start = 2.dp).size(22.dp).rotate(turned), tint = Green)
+                    }
                 }
+                if (shownDay != today) Text(
+                    "Heute",
+                    Modifier.padding(end = 8.dp).clip(CircleShape).background(GreenDark).clickable { jump(today) }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                )
+                if (allowed) Box(
+                    Modifier.size(42.dp).clip(CircleShape).background(if (query != null) GreenDark else Panel)
+                        .clickable { choosing = false; query = if (query == null) "" else null },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (query != null) Icons.Outlined.Close else Icons.Outlined.Search, if (query != null) "Suche schließen" else "Termine suchen", tint = Green) }
             }
             if (!allowed) {
                 Column(Modifier.weight(1f).padding(16.dp)) {

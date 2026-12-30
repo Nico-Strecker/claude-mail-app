@@ -839,5 +839,12 @@ class LogicTest {
         check(spam.disguisedLetters("&#72;&#97;&#108;&#108;&#111; ".repeat(4)))
         check(!spam.disguisedLetters("Gr&#252;&#223;e &#38; mehr ".repeat(20)))
     }
-}
 
+    @Test fun trustedLinks() {
+        val plain = de.nico.mail.security.domain.Links::plain
+        assertTrue(plain("https://shop.example.org/bestellung?id=1"))
+        listOf("http://shop.example.org", "https://192.168.0.1/a", "https://bank.example.org@boese.example/", "https://xn--bnk-qla.example/",
+            "https://shop.example.org:8443/", "mailto:a@example.org").forEach { assertFalse(it, plain(it)) }
+        assertTrue(de.nico.mail.security.domain.Links.shortName("sehr_langer_dateiname_einer_rechnung_2026.pdf").endsWith(".pdf"))
+    }
+}

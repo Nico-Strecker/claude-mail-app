@@ -462,6 +462,7 @@ object MailClient {
             m.getHeader("List-Unsubscribe", " "),
             m.getHeader("List-Unsubscribe-Post", " ")?.contains("One-Click", true) == true,
             m.getRecipients(Message.RecipientType.TO)?.joinToString { (it as InternetAddress).address } ?: "",
+            m.getRecipients(Message.RecipientType.CC)?.joinToString { (it as InternetAddress).address } ?: "",
         )
     }
 
