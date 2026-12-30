@@ -284,3 +284,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N51 Vertraute Absender: saubere https-Links öffnen ohne Rückfrage (30.12. 16:54)
 - [x] N52 Langer Anhangname: Endung bleibt sichtbar (30.12. 16:54)
 - [x] N53 KI: Werkzeug "Adresse heraussuchen"; Aktion "Mail vorschreiben" mit Rückfragen, gemerkten Antworten und Empfänger-Auswahl (30.12. 21:51); am Gerät zu bestätigen
+- [x] N54 Vorschreiben: eigene Vorlagen speichern und löschen, gemerkte Angaben löschen (30.12. 23:00); am Gerät zu bestätigen

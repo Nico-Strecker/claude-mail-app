@@ -1,5 +1,6 @@
 package de.nico.mail.settings.infrastructure
 
+import de.nico.mail.ai.domain.Draft
 import de.nico.mail.email.domain.SpamMark
 import de.nico.mail.security.domain.Risk
 import de.nico.mail.security.domain.Verdict
@@ -251,6 +252,20 @@ class Store(private val context: Context) {
             o.keys().asSequence().associateWith { o.getString(it) }
         }.getOrDefault(emptyMap())
         set(map) = prefs.edit().putString("answers", Vault.encrypt(JSONObject(map).toString())).apply()
+
+    /** Eigene Vorlagen zum Vorschreiben, verschlüsselt und nur auf dem Handy. */
+    var templates: List<Draft.Own>
+        get() = runCatching {
+            JSONArray(Vault.decrypt(prefs.getString("templates", null) ?: return emptyList())).objects().map { o ->
+                val q = o.getJSONArray("q")
+                Draft.Own(o.getString("n"), o.getString("w"), List(q.length()) { q.getString(it) })
+            }
+        }.getOrDefault(emptyList())
+        set(list) {
+            val a = JSONArray()
+            list.forEach { a.put(JSONObject().put("n", it.name).put("w", it.wish).put("q", JSONArray(it.questions))) }
+            prefs.edit().putString("templates", Vault.encrypt(a.toString())).apply()
+        }
 
     /** Die Gespräche mit der KI, verschlüsselt: in den Antworten stehen Auszüge aus Mails. */
     var chats: List<Chat>

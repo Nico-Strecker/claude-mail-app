@@ -12,6 +12,16 @@ object Draft {
 
     data class Written(val subject: String, val body: String)
 
+    /** Eine selbst gespeicherte Vorlage: der Wunsch und die Rückfragen dazu. */
+    data class Own(val name: String, val wish: String, val questions: List<String> = emptyList()) {
+        fun asked() = questions.mapIndexed { i, q -> Question("frage$i", q) }
+    }
+
+    private const val MAX_OWN = 20
+
+    /** Gleicher Name ersetzt die alte Vorlage. */
+    fun keep(list: List<Own>, new: Own): List<Own> = (list.filterNot { it.name.equals(new.name, true) } + new).takeLast(MAX_OWN)
+
     private val name = Question("name", "Wie heißt du?", "Vor- und Nachname", true)
     private val phone = Question("telefon", "Telefonnummer für Rückfragen?", "freiwillig", true)
 

@@ -1,5 +1,6 @@
 package de.nico.mail.ui
 
+import de.nico.mail.ai.domain.Draft
 import de.nico.mail.email.domain.Contact
 import de.nico.mail.ai.domain.Agent
 import de.nico.mail.email.domain.SpamMark
@@ -1155,6 +1156,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var answers: Map<String, String>
         get() = store.answers
         set(value) { store.answers = value }
+
+    var templates: List<Draft.Own>
+        get() = store.templates
+        set(value) { store.templates = value }
 
     fun suggestRecipients(field: String): List<String> {
         if (Recipients.typing(field).isEmpty()) return emptyList()

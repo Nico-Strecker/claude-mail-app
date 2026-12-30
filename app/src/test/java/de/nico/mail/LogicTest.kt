@@ -888,4 +888,12 @@ class LogicTest {
         assertEquals(Risk.SUSPECT, Spam.check(m.copy(unverified = true), false, written = true) { false }.risk)
         assertEquals(Risk.SUSPECT, Spam.check(m.copy(serverSpam = true), false, written = true) { false }.risk)
     }
+
+    @Test fun ownTemplates() {
+        val d = de.nico.mail.ai.domain.Draft
+        val first = d.Own("Stammtisch", "Tisch reservieren", listOf("Wie viele kommen?"))
+        val list = d.keep(d.keep(emptyList(), first), first.copy(name = "stammtisch", wish = "neu"))
+        assertEquals(listOf("neu"), list.map { it.wish })
+        assertEquals("frage0", list.first().asked().first().key)
+    }
 }

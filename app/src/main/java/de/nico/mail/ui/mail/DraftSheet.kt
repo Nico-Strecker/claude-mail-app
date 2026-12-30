@@ -69,6 +69,10 @@ fun DraftSheet(model: AppModel, start: String, to: String, close: () -> Unit, us
     var search by remember { mutableStateOf(Draft.recipient(start)) }
     var chosen by remember { mutableStateOf(to) }
     var busy by remember { mutableStateOf("") }
+    var own by remember { mutableStateOf(model.templates) }
+    var picked by remember { mutableStateOf<Draft.Own?>(null) }
+    var naming by remember { mutableStateOf<String?>(null) }
+    var forgotten by remember { mutableStateOf(false) }
     val contacts = remember { model.contacts() }
     val hits = remember(search) { if (search.isBlank()) contacts.filterNot { it.automatic }.take(4) else Addresses.find(contacts, search, 5) }
     val questions = extra + kind.questions
@@ -84,15 +88,22 @@ fun DraftSheet(model: AppModel, start: String, to: String, close: () -> Unit, us
                 Beta()
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Draft.kinds.forEach { k ->
-                    val on = k == kind
-                    Text(
-                        k.name,
-                        Modifier.clip(CircleShape).background(if (on) GreenDark else Panel).border(1.dp, if (on) Green else Line, CircleShape)
-                            .clickable { kind = k; extra = emptyList() }.padding(horizontal = 14.dp, vertical = 8.dp),
-                        color = if (on) Green else Grey, fontSize = 13.sp,
-                    )
+                // Eigene Vorlagen zuerst
+                own.forEach { t ->
+                    Chip(t.name, t == picked) {
+                        picked = t
+                        kind = Draft.kinds.last()
+                        wish = t.wish
+                        extra = t.asked()
+                        answers = answers.filterKeys { !it.startsWith("frage") } + Draft.known(t.wish)
+                    }
                 }
+                Draft.kinds.forEach { k ->
+                    Chip(k.name, picked == null && k == kind) { picked = null; kind = k; extra = emptyList() }
+                }
+            }
+            picked?.let { t ->
+                TextButton({ own = own - t; model.templates = own; picked = null; extra = emptyList() }) { Text("Vorlage „${t.name}“ löschen", color = Grey) }
             }
             Field("Was willst du schreiben?", wish, "z. B. Tisch für 4 Personen am Freitag") { wish = it }
             // Freie Mails: das Modell fragt nach, was ihm noch fehlt
@@ -113,6 +124,27 @@ fun DraftSheet(model: AppModel, start: String, to: String, close: () -> Unit, us
                     contentAlignment = Alignment.Center,
                 ) { if (keep) Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = Green) }
                 Text("Name und Telefon merken (nur auf diesem Handy)", Modifier.padding(start = 10.dp), color = Grey, fontSize = 13.sp)
+            }
+
+            if (stored.isNotEmpty() && !forgotten) TextButton({
+                model.answers = emptyMap()
+                forgotten = true
+                keep = false
+                answers = answers - setOf("name", "telefon")
+            }) { Text("Gemerkte Angaben löschen", color = Grey) }
+            val name = naming
+            if (name == null) {
+                if (wish.isNotBlank()) TextButton({ naming = picked?.name.orEmpty() }) { Text("Als eigene Vorlage speichern") }
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Field("Name der Vorlage", name, "z. B. Stammtisch") { naming = it } }
+                TextButton({
+                    val new = Draft.Own(name.trim(), wish, extra.map { it.label })
+                    own = Draft.keep(own, new)
+                    model.templates = own
+                    picked = new
+                    kind = Draft.kinds.last()
+                    naming = null
+                }, enabled = name.isNotBlank()) { Text("Speichern") }
             }
 
             Text("An wen?", Modifier.padding(top = 4.dp), fontWeight = FontWeight.Bold)
@@ -154,6 +186,14 @@ fun DraftSheet(model: AppModel, start: String, to: String, close: () -> Unit, us
         }
     }
 }
+
+@Composable
+private fun Chip(label: String, on: Boolean, click: () -> Unit) = Text(
+    label,
+    Modifier.clip(CircleShape).background(if (on) GreenDark else Panel).border(1.dp, if (on) Green else Line, CircleShape)
+        .clickable(onClick = click).padding(horizontal = 14.dp, vertical = 8.dp),
+    color = if (on) Green else Grey, fontSize = 13.sp,
+)
 
 @Composable
 private fun Field(label: String, value: String, hint: String, change: (String) -> Unit) = Column {
