@@ -94,6 +94,7 @@ sealed interface Screen {
     data object Stats : Screen
     data object Messages : Screen
     data object Assistant : Screen
+    data object Chat : Screen
     data object Calendar : Screen
     data object SettingsView : Screen
     data class SettingsDetail(val page: SettingsPage) : Screen
@@ -675,7 +676,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         ai.check()
         ai.awaitForeground = { while (!inForeground()) kotlinx.coroutines.delay(1000) }
         ai.onAnswer = { question ->
-            val watching = inForeground() && stack.last().screen == Screen.Assistant
+            val watching = inForeground() && stack.last().screen == Screen.Chat
             if (!watching) {
                 if (inForeground()) notice = "Die KI-Antwort ist da"
                 AnswerNotification.show(getApplication(), question)
@@ -734,7 +735,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openAssistant() {
-        if (accounts.isNotEmpty() && stack.last().screen != Screen.Assistant) go(Screen.Assistant)
+        if (accounts.isNotEmpty() && stack.last().screen != Screen.Chat) go(Screen.Chat)
     }
 
     /** Text einer offline gespeicherten Mail, sonst leer; für Fragen an die KI. */

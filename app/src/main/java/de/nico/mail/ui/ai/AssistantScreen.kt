@@ -6,9 +6,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,16 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Key
@@ -36,25 +29,19 @@ import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +55,8 @@ import de.nico.mail.shared.formatSize
 import de.nico.mail.ui.AppModel
 import de.nico.mail.ui.Black
 import de.nico.mail.ui.Green
+import de.nico.mail.ui.Screen
+import androidx.compose.material.icons.rounded.ArrowUpward
 import de.nico.mail.ui.Grey
 import de.nico.mail.ui.White
 import de.nico.mail.ui.Yellow
@@ -126,49 +115,26 @@ fun AssistantScreen(model: AppModel) {
                     }
                 }
                 if (digest.total > 0) Spread(digest)
-                if (ai.chats.isNotEmpty()) {
-                    Title("DEINE FRAGEN")
-                    Chats(ai)
-                    ai.chat.forEach { exchange ->
-                        Text(
-                            exchange.question,
-                            Modifier.padding(start = 40.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp))
-                                .background(GreenDark).padding(12.dp),
-                            color = White, fontSize = 14.sp,
-                        )
-                        Column(Modifier.padding(end = 24.dp, bottom = 12.dp).fillMaxWidth().panel(18).animateContentSize().padding(12.dp)) {
-                            if (exchange.answer.isEmpty()) {
-                                Text(exchange.step, Modifier.padding(bottom = 8.dp), color = Grey, fontSize = 13.sp)
-                                LoadingBar()
-                            } else {
-                                Text(exchange.answer, color = White, fontSize = 14.sp, lineHeight = 20.sp)
-                                // Die gelesenen Mails zum Nachsehen
-                                exchange.sources.take(3).forEach { m ->
-                                    Text(
-                                        "↗ ${m.from}: ${m.subject}",
-                                        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(GreenDark)
-                                            .clickable { model.open(m) }.padding(horizontal = 10.dp, vertical = 7.dp),
-                                        color = Green, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (exchange.used.isNotEmpty()) Text(exchange.used, Modifier.padding(top = 8.dp), color = Grey, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
                 Text(
                     "Berechnet aus ${model.mails.size} geladenen Mails. Die KI läuft auf deinem Handy, Mailinhalte verlassen es nicht; " +
                         "Google erhält von ML Kit nur Nutzungs- und Leistungsdaten. Antworten können falsch sein.",
                     Modifier.padding(vertical = 16.dp, horizontal = 6.dp), color = Grey, fontSize = 11.sp, lineHeight = 15.sp,
                 )
             }
-            if (ai.state == OnDeviceAi.State.READY) Ask(ai) { question ->
-                ai.question(question, model.agentData())
+            // Der Chat ist ein eigenes Fenster; von hier aus sieht er aus wie sein Eingabefeld
+            if (ai.state == OnDeviceAi.State.READY) Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).clip(CircleShape).background(GreenDark)
+                    .clickable { model.go(Screen.Chat) }.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(20.dp), tint = Green)
+                Text("Frag deine Mails …", Modifier.weight(1f).padding(horizontal = 12.dp), color = White, fontSize = 15.sp)
+                Box(Modifier.size(38.dp).clip(CircleShape).background(Green), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.ArrowUpward, "Chat öffnen", tint = Black)
+                }
             }
         }
     }
-    // Nach einer neuen Frage ans Ende, damit die Antwort zu sehen ist
-    LaunchedEffect(ai.chat.size, ai.chat.lastOrNull()?.answer) { if (ai.chat.isNotEmpty()) scroll.animateScrollTo(scroll.maxValue) }
 }
 
 /** Die wichtigste Zahl groß, passend zu den übrigen Karten. */
@@ -261,65 +227,6 @@ private fun Spread(digest: Digest) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(colors[i % colors.size]))
                 Text(name, Modifier.weight(1f).padding(start = 8.dp), fontSize = 13.sp, color = White)
                 Text("$n", fontSize = 13.sp, color = Grey)
-            }
-        }
-    }
-}
-
-/** Die Gespräche als Reihe zum Umschalten; das offene lässt sich löschen. */
-@Composable
-private fun Chats(ai: Assistant) = Row(
-    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-) {
-    @Composable
-    fun Pill(text: String, selected: Boolean, click: () -> Unit, end: (@Composable () -> Unit)? = null) = Row(
-        Modifier.clip(CircleShape).background(if (selected) GreenDark else Color.Transparent).border(1.dp, if (selected) Green else Line, CircleShape)
-            .clickable(onClick = click).padding(start = 14.dp, end = if (end == null) 14.dp else 8.dp, top = 7.dp, bottom = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, color = if (selected) Green else White, fontSize = 13.sp, maxLines = 1)
-        end?.invoke()
-    }
-    Pill("+ Neu", ai.chats.none { it.id == ai.current }, ai::newChat)
-    ai.chats.asReversed().forEach { chat ->
-        val open = chat.id == ai.current
-        Pill(chat.title, open, { ai.open(chat.id) }, if (!open) null else ({
-            Icon(Icons.Outlined.Close, "Chat löschen", Modifier.padding(start = 6.dp).size(18.dp).clip(CircleShape).clickable { ai.delete(chat.id) }, tint = Grey)
-        }))
-    }
-}
-
-@Composable
-private fun Ask(ai: Assistant, send: (String) -> Unit) = Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Black)))) {
-    var question by rememberSaveable { mutableStateOf("") }
-    fun go(text: String) {
-        if (text.isBlank() || ai.answering) return
-        send(text.trim())
-        question = ""
-    }
-    if (question.isEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(
-            "Was muss ich erledigen?",
-            "Kommt ein Paket?",
-            "Welche Rechnungen sind offen?",
-            "Welche Termine stehen an?",
-            "Welcher Absender schickt mir am meisten Mails?",
-            "Was ist noch ungelesen?",
-            "Welche Mails haben Anhänge?",
-        ).forEach {
-            Text(it, Modifier.panel(50).clickable { go(it) }.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = 13.sp, color = White)
-        }
-    }
-    Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            question, { question = it }, Modifier.weight(1f), placeholder = { Text("Frag deine Mails …") },
-            shape = RoundedCornerShape(24.dp), maxLines = 3,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { go(question) }),
-        )
-        Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
-            IconButton({ go(question) }, enabled = question.isNotBlank() && !ai.answering) {
-                Icon(Icons.AutoMirrored.Outlined.Send, "Fragen", tint = if (question.isNotBlank() && !ai.answering) Green else Grey)
             }
         }
     }

@@ -276,3 +276,5 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N43 KI sucht gezielt nach dem Absender (30.12. 05:46)
 - [ ] N44 KI (30.12. 05:56): schneller; nicht gleichzeitig Absender und Inhalt suchen; Zählen und Fragen nicht verwechseln (gebaut, am Gerät zu bestätigen)
 - [x] N45 KI: das Modell bestimmt den Absender (30.12. 12:06); Link aus der Mail anzeigen; am Gerät zu bestätigen
+- [x] N46 KI-Chat als eigenes Fenster im Stil üblicher KI-Apps (30.12. 13:11); am Gerät zu bestätigen
+- [ ] N47 KI-Antworten später noch einmal gemeinsam durchgehen (noch holprig)
