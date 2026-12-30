@@ -140,7 +140,7 @@ fun AssistantScreen(model: AppModel) {
                             } else {
                                 Text(exchange.answer, color = White, fontSize = 14.sp, lineHeight = 20.sp)
                                 // Die gelesenen Mails zum Nachsehen
-                                exchange.sources.forEach { m ->
+                                exchange.sources.take(3).forEach { m ->
                                     Text(
                                         "↗ ${m.from}: ${m.subject}",
                                         Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(GreenDark)
@@ -272,7 +272,15 @@ private fun Ask(ai: Assistant, send: (String) -> Unit) = Column(Modifier.fillMax
         question = ""
     }
     if (question.isEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Was muss ich erledigen?", "Kommt ein Paket?", "Welche Rechnungen sind offen?", "Welche Termine stehen an?").forEach {
+        listOf(
+            "Was muss ich erledigen?",
+            "Kommt ein Paket?",
+            "Welche Rechnungen sind offen?",
+            "Welche Termine stehen an?",
+            "Welcher Absender schickt mir am meisten Mails?",
+            "Was ist noch ungelesen?",
+            "Welche Mails haben Anhänge?",
+        ).forEach {
             Text(it, Modifier.panel(50).clickable { go(it) }.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = 13.sp, color = White)
         }
     }

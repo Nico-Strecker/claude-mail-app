@@ -106,11 +106,12 @@ class Assistant(private val scope: CoroutineScope) {
     fun question(question: String, data: Agent.Data) {
         if (asking?.isActive == true) return
         val history = chat.filter { it.answer.isNotEmpty() }.map { it.question to it.answer }
+        val context = data.copy(references = chat.lastOrNull()?.sources.orEmpty())
         val at = chat.size
         chat += Exchange(question)
         asking = scope.launch {
             val answer = try {
-                Agent.run(question, history, data, ::model) { step -> chat[at] = chat[at].copy(step = step) }
+                Agent.run(question, history, context, ::model) { step -> chat[at] = chat[at].copy(step = step) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {

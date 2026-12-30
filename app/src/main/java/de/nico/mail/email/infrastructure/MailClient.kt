@@ -330,6 +330,7 @@ object MailClient {
         if (q.unread) terms += FlagTerm(Flags(Flags.Flag.SEEN), false)
         // Einen Tag Luft: der Server vergleicht nur das Datum, genau gefiltert wird am Gerät
         if (q.since > 0) terms += ReceivedDateTerm(ComparisonTerm.GE, Date(q.since - 86_400_000L))
+        if (q.until > 0) terms += ReceivedDateTerm(ComparisonTerm.LT, Date(q.until))
         return if (terms.size > 1) AndTerm(terms.toTypedArray()) else terms.firstOrNull()
     }
 
