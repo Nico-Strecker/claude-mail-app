@@ -253,7 +253,9 @@ Umbau (Plan freigegeben)
 - [x] N30 "Vermutlich Spam" bleibt auch ohne Netz sichtbar (30.12. 00:10)
 - [x] N31 Frage: Warum lädt April früher als der Rest? Antwort: vermutlich laden die Konten in 500er-Schritten; ein ruhiges Konto reicht damit viel weiter zurück
 - [x] N32 Unscharfe Treffer anders darstellen und filterbar machen, gut in die Oberfläche eingefügt
+  - [x] Neu nach Kritik: eigener klappbarer Abschnitt "Ähnliche Treffer", sofort sichtbar (30.12. 00:47)
 - [x] N33 Debug-Ansicht für Suchergebnisse (warum wurde etwas gefunden)
+  - [x] Neu nach Kritik: eigenes Fenster mit Suchlauf und Begründungen (30.12. 00:48)
 - [ ] N34 Kalender: ältere Termine sehen; hochscrollen bzw. Leiste nach rechts wischen und kurz halten, mit Animation
 - [ ] N35 KI: einzelne, getrennte Chats
 - [x] N36 KI: bei unklarem Absender nachfragen ("Jürgen": welche Adresse?); bei Firmen wie Amazon alle Adressen zusammen, ohne Nachfrage
@@ -270,3 +272,5 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
   - [x] KI: Pakete-Sonderwerkzeug und Wortlisten entfernt; eine Suche für jede Frage
   - [ ] Rest prüfen: Erkennung von Codes/Paketen/Terminen, Kategorien, Suchmaschinen- und .com.de-Regel
 - [x] N41 KI als Schleife: Frage verstehen, suchen, Mail für Mail prüfen, neu suchen, antworten; bei mehreren Personen nachfragen (30.12. 05:22); am Gerät zu bestätigen
+- [x] N42 KI sucht parallel, mit mehreren Namen nach Wichtigkeit (30.12. 05:44)
+- [x] N43 KI sucht gezielt nach dem Absender (30.12. 05:46)

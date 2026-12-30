@@ -377,8 +377,8 @@ fun MailList(
     onSeen: ((String) -> Unit)? = null,
     /** Meldet, ob die Liste von ganz oben weggerollt ist. */
     collapsed: ((Boolean) -> Unit)? = null,
-    /** Kleine Zeile unter einer Karte, etwa warum die Suche sie gefunden hat. */
-    note: ((Mail) -> Pair<String, Color>?)? = null,
+    /** Trennzeile vor der Mail mit diesem Platz (oder ganz am Ende), etwa für „Ähnliche Treffer“. */
+    divider: Pair<Int, @Composable () -> Unit>? = null,
 ) {
     val state = rememberLazyListState()
     if (onSeen != null) {
@@ -512,6 +512,11 @@ fun MailList(
         var last = ""
         val seenLabels = HashMap<String, Int>()
         mails.forEachIndexed { i, mail ->
+            if (divider?.first == i) {
+                item(key = "divider", contentType = "divider") { divider.second() }
+                // Darunter beginnen die Überschriften von vorn
+                last = ""
+            }
             val label = groups[i]
             if (label != last) {
                 last = label
@@ -522,16 +527,12 @@ fun MailList(
             // Nur die Mails weichen der Laufleiste aus; Ticker und Hinweise behalten die volle Breite
             item(key = mail.key, contentType = "mail") {
                 Box(Modifier.padding(end = if (indexed) 34.dp else 0.dp)) {
-                    Column {
-                        MailRow(model, mail, swipeable, scrolling = { state.isScrollInProgress })
-                        note?.invoke(mail)?.let { (text, color) ->
-                            Text(text, Modifier.padding(start = 26.dp, end = 16.dp, top = 1.dp, bottom = 6.dp), color = color, fontSize = 11.sp, lineHeight = 15.sp)
-                        }
-                    }
+                    MailRow(model, mail, swipeable, scrolling = { state.isScrollInProgress })
                 }
             }
         }
-        if (mails.isEmpty() && !model.busy && !model.loadingOlder && !loading && !model.starting) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
+        if (divider != null && divider.first >= mails.size) item(key = "divider", contentType = "divider") { divider.second() }
+        if (mails.isEmpty() && divider == null && !model.busy && !model.loadingOlder && !loading && !model.starting) item(key = "empty") { Text("Keine Mails", Modifier.padding(24.dp), color = Grey) }
         if (loading) item(key = "searching") { Text("Suche läuft …", Modifier.padding(24.dp), color = Grey) }
         else if (onEnd != null && (older || model.loadingOlder)) item(key = "older") {
             Text("Lade ältere Mails …", Modifier.padding(24.dp), color = Grey)
@@ -545,10 +546,12 @@ fun MailList(
         here = { state.layoutInfo.visibleItemsInfo.firstOrNull { it.contentType == "mail" && it.offset + it.size > 0 }?.let { labels[it.key]?.firstOrNull() } },
     ) { position ->
         // Vor der Mail liegen der Kopf und die Überschriften; steht sie ganz vorne, springt die Überschrift mit
+        val cut = divider?.first ?: -1
+        fun starts(i: Int) = i == 0 || i == cut || groups[i] != groups[i - 1]
         var headings = 0
-        for (i in 0..position) if (i == 0 || groups[i] != groups[i - 1]) headings++
-        val first = position == 0 || groups[position] != groups[position - 1]
-        val index = (if (header != null) 1 else 0) + position + headings - if (first) 1 else 0
+        for (i in 0..position) if (starts(i)) headings++
+        val above = if (cut in 0..position) 1 else 0
+        val index = (if (header != null) 1 else 0) + above + position + headings - if (starts(position)) 1 else 0
         scope.launch { state.scrollToItem(index) }
     }
     }

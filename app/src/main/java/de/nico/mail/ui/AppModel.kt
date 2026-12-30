@@ -794,7 +794,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         nothingShown = { results.isEmpty() },
         visible = { it.key !in gone && it.fromAddress.lowercase() !in settings.blocked },
         problem = ::note,
+        trace = ::trace,
     )
+
+    /** Ablauf der letzten Suche mit Zeit seit dem Start, für die Debug-Ansicht. */
+    var searchSteps by mutableStateOf(listOf<Pair<Long, String>>()); private set
+    private var searchStarted = 0L
+    private fun trace(text: String) {
+        searchSteps = (searchSteps + (System.currentTimeMillis() - searchStarted to text)).takeLast(200)
+    }
+    /** Steigt, wenn sich ändert, was das Gerät über die Treffer weiß. */
+    var indexVersion by mutableIntStateOf(0); private set
+
     /** Was der Anbieter selbst gefunden hat; er durchsucht den ganzen Text und gilt als genau. */
     private val fromServer = mutableSetOf<Triple<String, Long, String>>()
     private fun identity(m: Mail) = Triple(m.account, m.date, m.subject)
@@ -820,8 +831,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return "$source · ${words.ifEmpty { "nur Filter, kein Suchwort" }}"
     }
 
-    fun similar(mail: Mail) = matches(mail).filter { it.fuzzy }.joinToString(" · ") { "≈ „${it.found}“ statt „${it.typed}“" }
-
     private var searchJob: Job? = null
     private var lastQuery: Pair<SearchQuery, Boolean>? = null
     var searching by mutableStateOf(false); private set
@@ -833,13 +842,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private val indexed = java.util.concurrent.ConcurrentHashMap<String, IndexedMail>()
     private var index: MailIndex? = null
 
-    private fun buildIndex(mails: List<Mail>): MailIndex {
+    private fun buildIndex(mails: List<Mail>, bodies: Boolean = true): MailIndex {
         indexed.keys.retainAll(mails.mapTo(HashSet()) { it.key })
         return MailIndex(mails.map { m ->
             val known = indexed[m.key]
             // Kam inzwischen der Offline-Text dazu, die Mail neu aufnehmen
-            if (known != null && (known.full || !store.hasBody(m))) known else {
-                val body = store.savedBody(m)
+            if (known != null && (known.full || !bodies || !store.hasBody(m))) known else {
+                val body = if (bodies) store.savedBody(m) else null
                 val text = body?.let { it.text.ifBlank { IndexedMail.plain(it.html.orEmpty()) } }
                 IndexedMail.of(m, text).also { indexed[m.key] = it }
             }
@@ -855,6 +864,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         searchJob?.cancel()
         searcher.clear()
         fromServer.clear()
+        searchStarted = System.currentTimeMillis()
+        searchSteps = emptyList()
+        trace("Start: " + listOf("Suchwort" to query.text, "Von" to query.from, "Betreff" to query.subject, "Text" to query.body)
+            .filter { it.second.isNotBlank() }.joinToString { "${it.first} „${it.second}“" }.ifEmpty { "nur Filter" })
         // Ohne Eingabe erscheint alles: erst das Geladene, dann Archiv und Gesendet vom Server
         // Schon Gefundenes behalten, soweit es noch passt
         val known = index?.search(query).orEmpty()
@@ -866,15 +879,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             // Zuerst das Gerät: auch Offline-Texte, mit verziehenen Tippfehlern
             if (!query.isEmpty) {
                 val mails = visibleMails
-                val fresh = withContext(Dispatchers.Default) { buildIndex(mails) }
-                index = fresh
-                val hits = fresh.search(query).orEmpty()
-                addResults(mails.filter { it.key in hits && query.accepts(it) && it.key !in gone })
+                // Erst Absender, Betreff, Vorschau: das ist sofort da. Danach die offline gespeicherten Texte.
+                for (bodies in listOf(false, true)) {
+                    val fresh = withContext(Dispatchers.Default) { buildIndex(mails, bodies) }
+                    index = fresh
+                    val hits = fresh.search(query).orEmpty()
+                    addResults(mails.filter { it.key in hits && query.accepts(it) && it.key !in gone })
+                    indexVersion++
+                    trace("Gerät (${if (bodies) "mit Mailtexten" else "Kopfzeilen"}): ${hits.size} von ${mails.size} Mails")
+                }
             }
             // Erst suchen, wenn kurz nicht mehr getippt wird
             if (!query.isEmpty) delay(350)
             try {
                 searcher.start(targets(), query, oldestFirst)
+                trace("Fertig: ${results.size} Mails")
             } finally {
                 if (lastQuery == key) searching = false
             }

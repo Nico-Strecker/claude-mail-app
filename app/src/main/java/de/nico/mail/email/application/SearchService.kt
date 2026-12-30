@@ -24,6 +24,8 @@ class SearchService(
     /** Verschobene und blockierte Mails bleiben draußen. */
     private val visible: (Mail) -> Boolean,
     private val problem: (String) -> Unit,
+    /** Ein Schritt des Suchlaufs, für die Debug-Ansicht. */
+    private val trace: (String) -> Unit = {},
 ) {
     private class Source(val account: Account, val box: Mailbox, val ids: ArrayDeque<Long>) {
         val buffer = mutableListOf<Mail>()
@@ -46,8 +48,12 @@ class SearchService(
                         MailClient.searchIds(a, query) { box, ids ->
                             found.trySend(Source(a, box, ArrayDeque(if (oldestFirst) ids.reversed() else ids)))
                         }
+                        withContext(Dispatchers.Main) { trace("${a.email}: alle Ordner durchsucht") }
                     } catch (e: Exception) {
-                        withContext(Dispatchers.Main) { problem("${a.email}: ${e.message}") }
+                        withContext(Dispatchers.Main) {
+                            trace("${a.email}: Fehler – ${e.message}")
+                            problem("${a.email}: ${e.message}")
+                        }
                     }
                 }
             }
@@ -57,6 +63,7 @@ class SearchService(
             }
             for (source in found) {
                 sources += source
+                trace("${source.account.email} · ${source.box.name}: ${source.ids.size} Treffer beim Anbieter")
                 // Noch nichts zu sehen: die ersten Treffer sofort zeigen
                 if (nothingShown()) {
                     fetch(source, query, oldestFirst)
@@ -102,6 +109,8 @@ class SearchService(
             return
         }
         source.edge = if (oldestFirst) page.maxOfOrNull { it.date } else page.minOfOrNull { it.date }
-        source.buffer += page.filter { query.accepts(it) && visible(it) }
+        val kept = page.filter { query.accepts(it) && visible(it) }
+        source.buffer += kept
+        trace("${source.account.email} · ${source.box.name}: ${page.size} geholt, ${kept.size} passen")
     }
 }
