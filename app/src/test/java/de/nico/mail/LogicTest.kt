@@ -660,6 +660,19 @@ class LogicTest {
         assertTrue("parallel: $most", most in 2..3)
     }
 
+    @Test fun agentSplitsCompoundsAndQuotesTheAmount() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val flight = mail("info@fluege.de", "Preis für deinen Flug", date = 99 * day).copy(uid = 1, preview = "Der Preis kostet jetzt weniger")
+        val bill = mail("service@netz.de", "Glasfaser-Rechnung", date = 90 * day).copy(uid = 2, preview = "Ihr Vertrag")
+        val data = Agent.Data(listOf(flight, bill), { "Relevant" }, { if (it == bill) "Zu zahlender Betrag\n31,50 €" else "Preis 99,00 €" }, 100 * day)
+        val answer = Agent.run("was kostet mein Glasfaservertrag", emptyList(), data, { if ("ART:" in it) "ART: ANTWORT\nABSENDER: -\nTHEMA: Preis, Kosten" else "NEIN" }) {}
+        assertEquals(bill, answer.sources.first())
+        assertTrue(answer.text, "31,50" in answer.text)
+        // „Neues auf X“: X ist ein Absender, keine allgemeine Übersicht
+        val news = Agent.run("was gibts neues auf netz", emptyList(), data, { if ("ART:" in it) "ART: ÜBERSICHT\nABSENDER: -\nTHEMA: -" else "• Rechnung" }) {}
+        assertEquals(listOf(bill), news.sources)
+    }
+
     @Test fun agentReadsThePassageThatAnswersTheQuestion() {
         val long = "Guten Tag.\n" + "Allgemeine Hinweise zu unserem Service.\n".repeat(60) + "Ihr Tarif kostet 42,95 € im Monat.\nViele Grüße"
         val part = Agent.passages(long, listOf("tarif", "kostet"), 300)
