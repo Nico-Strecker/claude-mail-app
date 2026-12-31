@@ -1,5 +1,6 @@
 package de.nico.mail.core.storage
 
+import de.nico.mail.App
 import android.content.Context
 import android.content.Intent
 import android.net.Uri

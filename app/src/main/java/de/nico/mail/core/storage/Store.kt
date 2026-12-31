@@ -3,6 +3,10 @@ package de.nico.mail.core.storage
 import de.nico.mail.core.domain.Recipients
 import de.nico.mail.core.model.Body
 import de.nico.mail.core.model.Attachment
+import de.nico.mail.ai.domain.Draft
+import de.nico.mail.core.domain.SpamMark
+import de.nico.mail.core.domain.Risk
+import de.nico.mail.core.domain.Verdict
 import android.content.Context
 import android.util.Base64
 import org.json.JSONArray
@@ -17,6 +21,9 @@ import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Mailbox
 import de.nico.mail.core.model.PendingMove
 import de.nico.mail.core.model.Settings
+import de.nico.mail.ai.domain.Chat
+import de.nico.mail.ai.domain.Exchange
+import de.nico.mail.core.storage.Vault
 
 private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
@@ -111,6 +118,38 @@ class Store(private val context: Context) {
         get() = prefs.getStringSet("ruleDone", emptySet())!!.toSet()
         set(v) = prefs.edit().putStringSet("ruleDone", v.toList().takeLast(3000).toSet()).apply()
 
+    /** Warnungen, die erst der Mailtext ergab: ohne Netz ist der Text nicht da, die Warnung soll es bleiben. */
+    var warned: Map<String, Verdict>
+        get() = runCatching {
+            array("warned2").associate { o ->
+                val reasons = o.getJSONArray("r")
+                o.getString("k") to Verdict(Risk.valueOf(o.getString("v")), List(reasons.length()) { reasons.getString(it) })
+            }
+        }.getOrDefault(emptyMap())
+        set(map) {
+            val a = JSONArray()
+            map.entries.toList().takeLast(1500).forEach {
+                a.put(JSONObject().put("k", it.key).put("v", it.value.risk.name).put("r", JSONArray(it.value.reasons)))
+            }
+            prefs.edit().putString("warned2", a.toString()).remove("warned").apply()
+        }
+
+    var spamMarks: List<SpamMark>
+        get() = runCatching {
+            val a = JSONArray(Vault.decrypt(prefs.getString("spamMarks", null) ?: return emptyList()))
+            List(a.length()) { a.getJSONObject(it) }.map { o ->
+                val seen = o.getJSONArray("seen")
+                SpamMark(o.getString("a"), o.getString("f"), o.getString("s"), o.getLong("d"), o.getString("k"), List(seen.length()) { seen.getString(it) })
+            }
+        }.getOrDefault(emptyList())
+        set(list) {
+            val a = JSONArray()
+            list.takeLast(100).forEach {
+                a.put(JSONObject().put("a", it.account).put("f", it.address).put("s", it.subject).put("d", it.date).put("k", it.kind).put("seen", JSONArray(it.seen)))
+            }
+            prefs.edit().putString("spamMarks", Vault.encrypt(a.toString())).apply()
+        }
+
     /** Verschiebungen, die der Server noch nicht bestätigt hat (nur Konto, Ordner und Nummer). */
     var pending: List<PendingMove>
         get() = array("pending").mapNotNull { o ->
@@ -156,7 +195,7 @@ class Store(private val context: Context) {
         // Riesige Mails (eingebettete Bilder) bleiben nur auf dem Server
         if (b.text.length + (b.html?.length ?: 0) > 2_000_000) return
         val json = JSONObject().put("text", b.text).put("html", b.html).put("unsubscribe", b.unsubscribe)
-            .put("oneClick", b.oneClick).put("to", b.to)
+            .put("oneClick", b.oneClick).put("to", b.to).put("cc", b.cc)
             .put("files", JSONArray(b.attachments.map { JSONObject().put("i", it.index).put("name", it.name).put("type", it.type).put("size", it.size) }))
         runCatching {
             val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, dataKey()) }
@@ -177,7 +216,7 @@ class Store(private val context: Context) {
         Body(
             o.getString("text"), optional("html"),
             o.getJSONArray("files").objects().map { Attachment(it.getInt("i"), it.getString("name"), it.getString("type"), it.getInt("size")) },
-            optional("unsubscribe"), o.getBoolean("oneClick"), o.getString("to"),
+            optional("unsubscribe"), o.getBoolean("oneClick"), o.getString("to"), o.optString("cc"),
         )
     }.getOrNull()
 
@@ -206,18 +245,68 @@ class Store(private val context: Context) {
         return String(c.doFinal(raw, 12, raw.size - 12))
     }
 
+    /** Name, Telefon und Ähnliches für vorgeschriebene Mails; nicht Teil der Synchronisierung. */
+    var answers: Map<String, String>
+        get() = runCatching {
+            val o = JSONObject(Vault.decrypt(prefs.getString("answers", null) ?: return emptyMap()))
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.getOrDefault(emptyMap())
+        set(map) = prefs.edit().putString("answers", Vault.encrypt(JSONObject(map).toString())).apply()
+
+    /** Eigene Vorlagen zum Vorschreiben, verschlüsselt und nur auf dem Handy. */
+    var templates: List<Draft.Own>
+        get() = runCatching {
+            JSONArray(Vault.decrypt(prefs.getString("templates", null) ?: return emptyList())).objects().map { o ->
+                val q = o.getJSONArray("q")
+                Draft.Own(o.getString("n"), o.getString("w"), List(q.length()) { q.getString(it) })
+            }
+        }.getOrDefault(emptyList())
+        set(list) {
+            val a = JSONArray()
+            list.forEach { a.put(JSONObject().put("n", it.name).put("w", it.wish).put("q", JSONArray(it.questions))) }
+            prefs.edit().putString("templates", Vault.encrypt(a.toString())).apply()
+        }
+
+    /** Die Gespräche mit der KI, verschlüsselt: in den Antworten stehen Auszüge aus Mails. */
+    var chats: List<Chat>
+        get() = runCatching {
+            JSONArray(Vault.decrypt(prefs.getString("chats", null) ?: return emptyList())).objects().map { c ->
+                Chat(c.getLong("id"), c.getJSONArray("x").objects().map { x ->
+                    Exchange(
+                        x.getString("q"), x.getString("a"), used = x.getString("u"),
+                        sources = x.getJSONArray("s").objects().map { mail(it) },
+                    )
+                })
+            }
+        }.getOrDefault(emptyList())
+        set(list) {
+            val a = JSONArray()
+            list.forEach { c ->
+                val x = JSONArray()
+                c.exchanges.takeLast(30).filter { it.answer.isNotEmpty() }.forEach { e ->
+                    val sources = JSONArray()
+                    // Für die Liste reichen die Kopfdaten
+                    e.sources.take(3).forEach { sources.put(entry(it.copy(preview = "")).put("box", it.box.name)) }
+                    x.put(JSONObject().put("q", e.question).put("a", e.answer).put("u", e.used).put("s", sources))
+                }
+                if (x.length() > 0) a.put(JSONObject().put("id", c.id).put("x", x))
+            }
+            prefs.edit().putString("chats", Vault.encrypt(a.toString())).apply()
+        }
+
+    private fun mail(it: JSONObject) = Mail(
+        it.getString("account"), it.getLong("uid"), it.getString("from"), it.getString("address"),
+        it.getString("subject"), it.getLong("date"), it.getBoolean("unread"), it.getBoolean("bulk"),
+        it.optJSONArray("files")?.let { f -> List(f.length()) { i -> f.getString(i) } } ?: emptyList(),
+        it.getString("preview"),
+        box = runCatching { Mailbox.valueOf(it.getString("box")) }.getOrDefault(Mailbox.INBOX),
+        dmarcFail = it.optBoolean("dmarc"), spfFail = it.optBoolean("spf"), serverSpam = it.optBoolean("spam"), size = it.optLong("size"),
+        unverified = it.optBoolean("unverified"), brokenSignature = it.optBoolean("broken"),
+    )
+
     /** Offline-Cache der Posteingänge, verschlüsselt. */
     fun cachedMails(): List<Mail> = runCatching {
-        JSONArray(readCache()).objects().map {
-            Mail(
-                it.getString("account"), it.getLong("uid"), it.getString("from"), it.getString("address"),
-                it.getString("subject"), it.getLong("date"), it.getBoolean("unread"), it.getBoolean("bulk"),
-                it.optJSONArray("files")?.let { f -> List(f.length()) { i -> f.getString(i) } } ?: emptyList(),
-                it.getString("preview"),
-                dmarcFail = it.optBoolean("dmarc"), spfFail = it.optBoolean("spf"), serverSpam = it.optBoolean("spam"), size = it.optLong("size"),
-                unverified = it.optBoolean("unverified"), brokenSignature = it.optBoolean("broken"),
-            )
-        }
+        JSONArray(readCache()).objects().map { mail(it) }
     }.getOrDefault(emptyList())
 
     private fun entry(m: Mail): JSONObject =

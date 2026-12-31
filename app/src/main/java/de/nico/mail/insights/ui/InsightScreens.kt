@@ -2,6 +2,7 @@ package de.nico.mail.insights.ui
 
 import de.nico.mail.core.storage.Storage
 import de.nico.mail.core.domain.formatSize
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.outlined.SmartButton
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -280,9 +281,14 @@ fun InsightListScreen(model: AppModel, group: String) {
                     Avatar(m.from, m.fromAddress, model.settings.logos, 38)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(m.subject, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(Categorize.decide(m.fromAddress, m.bulk).second, color = Grey, fontSize = 12.sp, maxLines = 2)
+                        // Bei Blockierten zählt, wer gesperrt ist, nicht die Kategorie
+                        Text(
+                            if (model.blocked(m)) "Blockiert: ${m.fromAddress}" else Categorize.decide(m.fromAddress, m.bulk).second,
+                            color = Grey, fontSize = 12.sp, maxLines = 2,
+                        )
                     }
-                    Text("›", color = Green, fontSize = 22.sp)
+                    if (model.blocked(m)) TextButton({ model.unblock(m.fromAddress) }) { Text("Freigeben") }
+                    else Text("›", color = Green, fontSize = 22.sp)
                 }
             }
         }

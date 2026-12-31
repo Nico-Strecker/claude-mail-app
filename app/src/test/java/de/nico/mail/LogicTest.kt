@@ -1,5 +1,15 @@
 package de.nico.mail
 
+import de.nico.mail.core.data.Logos
+import de.nico.mail.core.domain.decodeEntities
+import de.nico.mail.core.model.Account
+import de.nico.mail.ai.domain.Agent
+import de.nico.mail.ai.domain.Digest
+import de.nico.mail.ai.domain.Prompts
+import de.nico.mail.core.storage.Updater
+import de.nico.mail.core.storage.Release
+import de.nico.mail.core.model.notifyMode
+import de.nico.mail.core.model.NotifyMode
 
 import de.nico.mail.core.storage.Storage
 import de.nico.mail.core.model.SelectionAction
@@ -345,6 +355,8 @@ class LogicTest {
         assertTrue(SearchQuery(text = "lena", unread = true).matchesLocally(m))
         assertFalse(SearchQuery(attachment = true).matchesLocally(m))
         assertFalse(SearchQuery(subject = "lena").matchesLocally(m))
+        assertTrue(SearchQuery(since = 10, until = 30).accepts(m.copy(date = 20)))
+        assertFalse(SearchQuery(since = 10, until = 30).accepts(m.copy(date = 30)))
         assertEquals("gmx.net", providerDomain("a@gmx.de"))
         assertEquals("google.com", providerDomain("a@gmail.com"))
     }
@@ -520,5 +532,371 @@ class LogicTest {
         val fields = Headers.parse(raw)
         assertEquals("Hallo", fields.first { it.first == "Subject" }.second)
         assertEquals(listOf("SPF" to "pass", "DKIM" to "fail", "DMARC" to "pass"), Headers.checks(fields))
+    }
+
+    @Test fun phishingTricks() {
+        val link = "<a href=\"https://s3.amazonaws.com/abc/1/x.htm\">Start</a>"
+        assertTrue(Spam.linksToCloudPage(link))
+        assertTrue(Spam.linksToCloudPage("<a href='https://demo.blob.core.windows.net/a/login.html#x'>x</a>"))
+        assertFalse(Spam.linksToCloudPage("<a href=\"https://s3.amazonaws.com/abc/rechnung.pdf\">PDF</a>"))
+        val words = List(60) { "Fülltext" }.joinToString(" ")
+        assertTrue(Spam.invisibleText("<div style=\"color:#fff !important;background:#fff !important\"><p>$words</p></div>"))
+        assertFalse(Spam.invisibleText("<div style=\"color:#ffffff;background-color:#000\">$words</div>"))
+        assertFalse(Spam.invisibleText("<div style=\"color:#fff;background:#fff\">kurz</div>"))
+        val fake = mail("service@konto.beispiel.com.de", "LETZTE ERINNERUNG: Kontoverifizierung offen")
+        assertEquals(Risk.SUSPECT, Spam.check(fake, false) { false }.risk)
+        assertEquals(Risk.SUSPECT, Spam.check(mail("info@beispiel.de", "Hallo"), false, link) { false }.risk)
+        assertEquals(Risk.NONE, Spam.check(mail("info@beispiel.de", "Letzte Erinnerung: Elternabend"), false) { false }.risk)
+    }
+
+    @Test fun notifyPerCategory() {
+        val s = Settings()
+        assertEquals(NotifyMode.NOW, s.notifyMode(""))
+        assertEquals(NotifyMode.BUNDLE, s.notifyMode("Werbung"))
+        assertEquals(NotifyMode.OFF, s.copy(notifyOther = false).notifyMode("Social"))
+        assertEquals(NotifyMode.OFF, s.copy(notifyBy = mapOf("" to NotifyMode.OFF)).notifyMode(""))
+    }
+
+    @Test fun updateOnlyFromOwnProject() {
+        val url = "https://github.com/Nico-Strecker/claude-mail-app/releases/download/build-7/mail.apk"
+        fun json(u: String) = "{\"tag_name\":\"build-7\",\"assets\":[{\"name\":\"mail.apk\",\"browser_download_url\":\"$u\",\"size\":5}]}"
+        assertEquals(Release(7, url, 5), Updater.parse(json(url)))
+        assertEquals(null, Updater.parse(json("https://example.org/mail.apk")))
+        assertEquals(null, Updater.parse("kaputt"))
+    }
+
+    @Test fun digestAndQuestions() {
+        val day = 86_400_000L
+        val code = mail("a@shop.de", "Dein Anmeldecode 482913", date = 10 * day)
+        val old = mail("b@shop.de", "Alt", date = day)
+        val bad = mail("c@boese.de", "Konto", date = 10 * day)
+        val d = Digest.of(listOf(code, old, bad), 9 * day, { true }, { it == bad })
+        assertEquals(2, d.total)
+        assertEquals(1, d.suspicious)
+        assertEquals(listOf(code), d.readable)
+        assertEquals("482913", d.infos.first().value)
+        assertEquals(listOf(code), Prompts.relevantFor("Wie ist mein Anmeldecode?", listOf(old, code), { "" }))
+        assertTrue(Prompts.summary(List(500) { code }, "24 Stunden").length < 6200)
+        assertEquals("• eins\n• zwei", Prompts.tidy("* **eins**\n- zwei"))
+    }
+
+    @Test fun agentPlansAndUsesTools() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val ads = (1..6).map { mail("angebot$it@shop.de", "Nur heute $it", date = (100 - it) * day).copy(uid = it.toLong()) }
+        val parcel = mail("info@post.de", "Deine Sendung ist unterwegs", date = 99 * day).copy(uid = 7)
+        val data = Agent.Data(ads + parcel, { if (it == parcel) "Relevant" else "Werbung" }, { "Inhalt" }, 100 * day)
+        // Zählen ohne Modell
+        val count = Agent.run("Wie oft bekomme ich Werbung?", emptyList(), data, { error("nicht fragen") }) {}
+        assertTrue(count.text, count.text.startsWith("Werbung: 6 in den letzten 6 Tagen"))
+        // Sonst: verstehen, suchen, Mail prüfen
+        val asked = mutableListOf<String>()
+        val found = Agent.run("Wo bleibt meine Sendung?", emptyList(), data, {
+            asked += it
+            if ("ABSENDER:" in it) "ABSENDER: -\nSUCHE: Paket, Lieferung" else if ("Deine Sendung" in it) "JA: Sie ist unterwegs." else "NEIN"
+        }) {}
+        assertTrue(found.text, found.text.startsWith("Sie ist unterwegs."))
+        assertEquals(parcel, found.sources.first())
+        // Lehnt das Modell alles ab, bleiben die Treffer
+        val refused = Agent.run("Sendung?", emptyList(), data, { error("abgelehnt") }) {}
+        assertEquals(parcel, refused.sources.first())
+    }
+
+    @Test fun agentSearchesAgainAndAsksWhoIsMeant() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val wrong = mail("info@werk.de", "Termin Werkstatt", date = 90 * day).copy(uid = 1)
+        val right = mail("auto@pruefstelle.de", "Hauptuntersuchung", date = 80 * day).copy(uid = 2)
+        val data = Agent.Data(
+            listOf(wrong), { "Relevant" }, { "" }, 100 * day,
+            search = { word, _, _, _ -> if (word == "hauptuntersuchung") listOf(right) else emptyList() },
+        )
+        val answer = Agent.run("Wann ist mein Termin?", emptyList(), data, {
+            when {
+                "ABSENDER:" in it -> "ABSENDER: -\nSUCHE: Werkstatt"
+                "Hauptuntersuchung" in it -> "JA: Am 3. März."
+                else -> "NEIN\nSUCHE: Hauptuntersuchung"
+            }
+        }) {}
+        assertTrue(answer.text, "3. März" in answer.text)
+        assertEquals(listOf(right), answer.sources)
+
+        val people = listOf(mail("juergen1@gmail.com", "Hallo").copy(from = "Jürgen A"), mail("juergenb@gmx.de", "Hi").copy(from = "Jürgen B", uid = 2))
+        assertEquals(2, Agent.ambiguous(people, "Jürgen").size)
+        val company = listOf(mail("news@laden.de", "a").copy(from = "Laden"), mail("service@laden.de", "b").copy(from = "Laden", uid = 2))
+        assertTrue(Agent.ambiguous(company, "Laden").isEmpty())
+    }
+
+    @Test fun agentTrustsOnlyWhatWasAsked() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val club = mail("post@turnverein.de", "Kursprogramm", unread = false, date = 95 * day).copy(uid = 1, from = "Turnverein")
+        val bank = mail("info@bank.de", "Ihr Kontoauszug", date = 99 * day).copy(uid = 2)
+        val searched = mutableListOf<String>()
+        val data = Agent.Data(listOf(bank, club), { "Relevant" }, { "" }, 100 * day, search = { q, _, _, _ -> searched += q; if (q == Agent.FROM + "turnverein") listOf(club) else emptyList() })
+        // Ungelesen und Zählen ohne Modell
+        assertEquals(listOf(bank), Agent.run("Was ist noch ungelesen?", emptyList(), data, { error("nicht fragen") }) {}.sources)
+        assertTrue(Agent.run("Wie viele Mails von Turnverein?", emptyList(), data, { error("nicht fragen") }) {}.text.startsWith("Turnverein: 1 "))
+        // Nur nach dem Absender suchen und zusammenfassen
+        searched.clear()
+        val news = Agent.run("gibt es was Neues von Turnverein", emptyList(), data, { if ("ART:" in it) "ART: ANTWORT\nABSENDER: Turnverein\nTHEMA: -" else "• Kurse" }) {}
+        assertEquals(listOf(club), news.sources)
+        assertEquals(listOf(Agent.FROM + "turnverein"), searched)
+        // Ein erfundener Absender zählt nicht: es wird nach dem Inhalt gesucht
+        searched.clear()
+        Agent.run("Wo ist der Link zum Kontoauszug?", emptyList(), data, { if ("ART:" in it) "ART: ANTWORT\nABSENDER: Turnverein\nTHEMA: -" else "NEIN" }) {}
+        assertTrue(searched.toString(), searched.isNotEmpty() && searched.none { it.startsWith(Agent.FROM) })
+    }
+
+    @Test fun agentSearchesSeveralNamesAtOnce() = kotlinx.coroutines.runBlocking {
+        val news = mail("info@konzern.de", "Neue Bedingungen", date = 90).copy(uid = 1, from = "Konzern")
+        var running = 0
+        var most = 0
+        val data = Agent.Data(
+            emptyList(), { "Relevant" }, { "" }, 100,
+            search = { word, _, _, _ ->
+                most = maxOf(most, ++running)
+                kotlinx.coroutines.delay(20)
+                running--
+                if (word == Agent.FROM + "konzern") listOf(news) else emptyList()
+            },
+        )
+        val answer = Agent.run("Frage zum Dienst", emptyList(), data, { if ("Von wem" in it) "Dienst, Konzern" else if ("ART:" in it) "ART: ÜBERSICHT\nTHEMA: -" else "• Bedingungen" }) {}
+        assertEquals(listOf(news), answer.sources)
+        assertTrue("parallel: $most", most in 2..3)
+    }
+
+    @Test fun agentSplitsCompoundsAndQuotesTheAmount() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val flight = mail("info@fluege.de", "Preis für deinen Flug", date = 99 * day).copy(uid = 1, preview = "Der Preis kostet jetzt weniger")
+        val bill = mail("service@netz.de", "Glasfaser-Rechnung", date = 90 * day).copy(uid = 2, preview = "Ihr Vertrag")
+        val data = Agent.Data(listOf(flight, bill), { "Relevant" }, { if (it == bill) "Zu zahlender Betrag\n31,50 €" else "Preis 99,00 €" }, 100 * day)
+        val answer = Agent.run("was kostet mein Glasfaservertrag", emptyList(), data, { if ("ART:" in it) "ART: ANTWORT\nABSENDER: -\nTHEMA: Preis, Kosten" else "NEIN" }) {}
+        assertEquals(bill, answer.sources.first())
+        assertTrue(answer.text, "31,50" in answer.text)
+        // „Neues auf X“: X ist ein Absender, keine allgemeine Übersicht
+        val news = Agent.run("was gibts neues auf netz", emptyList(), data, { if ("ART:" in it) "ART: ÜBERSICHT\nABSENDER: -\nTHEMA: -" else "• Rechnung" }) {}
+        assertEquals(listOf(bill), news.sources)
+    }
+
+    @Test fun agentFindsMultiPartNamesAndLinks() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val fund = mail("app@meine.abkasse.de", "Ihre Unterlagen", date = 98 * day).copy(uid = 1, from = "app@meine.abkasse.de")
+        val other = mail("info@wunderbar.de", "Neues von der Bar", date = 99 * day).copy(uid = 2)
+        val rental = mail("info@waldsee-kanus.de", "Status der Bestellung", date = 97 * day).copy(uid = 3, from = "Waldsee-Kanus")
+        val agb = mail("news@dienst.de", "Änderung der Bedingungen", date = 99 * day).copy(uid = 4, from = "Link")
+        val data = Agent.Data(
+            listOf(fund, other, rental, agb), { "Relevant" },
+            { if (it == rental) "Alles über diesen Link:\nhttps://www.waldsee-kanus.de/bestellung?1234." else "Hallo" }, 100 * day,
+        )
+        assertEquals("abkasse", Agent.namedSender("was gibts neues von der ab kasse", data.mails))
+        val news = Agent.run("was gibts neues von der ab kasse", emptyList(), data, { if ("ART:" in it) "ART: ÜBERSICHT" else "• Unterlagen" }) {}
+        assertEquals(listOf(fund), news.sources)
+        val link = Agent.run("findest du den link für meinen Kanufahrgutschein", emptyList(), data, { if ("ART:" in it) "ART: ANTWORT" else "NEIN" }) {}
+        assertEquals(rental, link.sources.first())
+        assertTrue(link.text, "https://www.waldsee-kanus.de/bestellung?1234" in link.text)
+    }
+
+    @Test fun agentLetsTheModelPickTheSender() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val fund = mail("app@meine.abkasse.de", "Ihre Unterlagen", date = 98 * day).copy(uid = 1, from = "app@meine.abkasse.de")
+        val other = mail("info@wunderbar.de", "Neues von der Bar", date = 99 * day).copy(uid = 2)
+        val data = Agent.Data(listOf(fund, other), { "Relevant" }, { "" }, 100 * day)
+        var asked = 0
+        val answer = Agent.run("irgendwas neues zur ab kasse?", emptyList(), data, { asked++; if ("Von wem" in it) "ab kasse" else "• Unterlagen" }) {}
+        assertEquals(listOf(fund), answer.sources)
+        // Nur ein Name: eine Frage nach dem Absender und die Zusammenfassung, mehr nicht
+        assertEquals(2, asked)
+        assertEquals("", Agent.senderFrom("-", "wo ist die Rechnung"))
+        assertNull(Agent.senderFrom("mir", "was wollte sie von mir"))
+        assertNull(Agent.senderFrom("Facebook", "wie lautet der Link"))
+        assertEquals("Lea", Agent.senderFrom("Name: Lea", "was wollte lea von mir"))
+    }
+
+    @Test fun calendarSearch() {
+        val agenda = de.nico.mail.core.domain.Agenda
+        assertTrue(agenda.found("zahnartz", "Zahnarzt Kontrolle Praxis"))
+        assertTrue(agenda.found("kontrolle praxis", "Zahnarzt Kontrolle Praxis"))
+        assertTrue(!agenda.found("friseur", "Zahnarzt Kontrolle Praxis"))
+        assertTrue(!agenda.found("", "Zahnarzt"))
+    }
+
+    @Test fun agentNeverTakesAPronounAsSender() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val friend = mail("lea.muster@gmail.com", "Kommst du Samstag?", date = 98 * day).copy(uid = 1, from = "Lea Muster")
+        val shop = mail("info@mirabella.de", "Letzte Chance", date = 99 * day).copy(uid = 2, from = "Mirabella")
+        val data = Agent.Data(listOf(friend, shop), { "Relevant" }, { "" }, 100 * day)
+        assertEquals("", Agent.namedSender("was wollte sie von mir", data.mails))
+        val answer = Agent.run("was wollte lea von mir letztens", emptyList(), data, { if ("ART:" in it) "keine Ahnung" else "• Samstag" }) {}
+        assertEquals(listOf(friend), answer.sources)
+    }
+
+    @Test fun agentReadsThePassageThatAnswersTheQuestion() {
+        val long = "Guten Tag.\n" + "Allgemeine Hinweise zu unserem Service.\n".repeat(60) + "Ihr Tarif kostet 42,95 € im Monat.\nViele Grüße"
+        val part = Agent.passages(long, listOf("tarif", "kostet"), 300)
+        assertTrue(part, "42,95" in part)
+        assertTrue(part.length <= 320)
+        assertEquals(listOf("rechnung", "monatlicher beitrag"), Agent.words("Rechnung, monatlicher Beitrag, das ist ein ganzer Satz ohne Sinn"))
+        assertEquals(Agent.Task.ANSWER, Agent.plan("keine Zeilen").task)
+        assertEquals(Agent.Plan(Agent.Task.OVERVIEW, words = listOf("miete")), Agent.plan("ART: ÜBERSICHT\nABSENDER: -\nTHEMA: Miete"))
+    }
+
+    @Test fun agentFindsTopSenderAcrossTheWholeCalendarMonth() = kotlinx.coroutines.runBlocking {
+        val now = java.time.Instant.parse("2026-12-30T12:00:00Z").toEpochMilli()
+        val zone = java.time.ZoneId.systemDefault()
+        val monthStart = java.time.LocalDate.of(2026, 12, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val day = 86_400_000L
+        val first = mail("A@example.de", "Erste", date = now - day).copy(uid = 1, from = "A")
+        val second = mail("B@example.de", "Zweite", date = now - 2 * day).copy(uid = 2, from = "B")
+        val third = mail("A@example.de", "Dritte", date = now - 3 * day).copy(uid = 3, from = "A")
+        val data = Agent.Data(
+            listOf(first, second),
+            { "Relevant" },
+            { "" },
+            now,
+            search = { query, since, until, limit ->
+                assertEquals("", query)
+                assertEquals(monthStart, since)
+                assertNull(until)
+                assertEquals(1000, limit)
+                listOf(third)
+            },
+        )
+        val answer = Agent.run(
+            "Welcher Absender schickte mir diesen Monat am meisten Mails?",
+            emptyList(), data, { error("deterministische Werkzeugwahl") },
+        ) {}
+        assertTrue(answer.text, "A (2)" in answer.text)
+        assertEquals(listOf(first, third).map { it.key }.toSet(), answer.sources.map { it.key }.toSet())
+        val lastMonth = Agent.period("Wer schrieb im letzten Monat am meisten?", now)
+        assertEquals(java.time.LocalDate.of(2026, 11, 1).atStartOfDay(zone).toInstant().toEpochMilli(), lastMonth.since)
+        assertEquals(monthStart, Agent.period("letzten Monat", now).until)
+    }
+
+    @Test fun agentSearchesServerAndGivesMailTextWhenModelRefuses() = kotlinx.coroutines.runBlocking {
+        val day = 86_400_000L
+        val now = 100 * day
+        val remote = mail("service@anbieter.de", "Dein Paket", date = now - day).copy(preview = "Zustellung am Freitag")
+        var searched = false
+        val data = Agent.Data(
+            emptyList(), { "Relevant" }, { "" }, now,
+            load = { it.preview },
+            search = { query, _, _, _ -> if (query == "paket") searched = true; listOf(remote) },
+        )
+        val answer = Agent.run(
+            "Wo ist mein Paket?",
+            emptyList(), data,
+            { error("Modell lehnt ab") },
+        ) {}
+        assertTrue(searched)
+                assertEquals(listOf(remote), answer.sources)
+    }
+
+    @Test fun agentResolvesNumberedMailFromPreviousAnswer() = kotlinx.coroutines.runBlocking {
+        val mails = (1..20).map { mail("sender$it@example.de", "Betreff $it", date = it.toLong()) }
+        val data = Agent.Data(
+            mails, { "Relevant" }, { "" }, 100,
+            references = mails,
+        )
+        val answer = Agent.run("Was bitte ist Mail 20?", emptyList(), data, { error("kein Modell nötig") }) {}
+        assertTrue(answer.text, "Betreff 20" in answer.text)
+        assertEquals(listOf(mails.last()), answer.sources)
+    }
+
+    @Test
+    fun longHeaderLinesAreBroken() {
+        val long = "a".repeat(1500) + " " + "wort ".repeat(400)
+        val out = de.nico.mail.core.domain.Headers.limit(long)
+        assert(out.lines().all { it.length <= 600 })
+        check(long.filterNot { it == ' ' } == out.filterNot { it == ' ' || it == '\n' })
+        check(de.nico.mail.core.domain.Headers.limit("kurz") == "kurz")
+    }
+
+    @Test
+    fun retrievalWorksForAnyTopic() {
+        val prompts = de.nico.mail.ai.domain.Prompts
+        val dentist = mail("praxis@zahn.de", "Ihr Kontrolltermin")
+        val heating = mail("service@waerme.de", "Wartung der Heizung")
+        val other = (1..10).map { mail("x$it@laden.de", "Ihr Angebot $it") }
+        val all = other + dentist + heating
+        check(prompts.relevantFor("Wann wird die Heizung gewartet?", all, { "" }, 3).first() == heating)
+        // Tippfehler und Nachfrage mit Thema aus der Frage davor
+        check(prompts.relevantFor("Kontroltermin", all, { "" }, 3).first() == dentist)
+        check(prompts.relevantFor("und wann genau?", all, { "" }, 3, "Ihr Kontrolltermin beim Zahnarzt").first() == dentist)
+    }
+
+    @Test
+    fun searchExplainsItsHits() {
+        val index = de.nico.mail.core.domain.IndexedMail("k", setOf("boote"), setOf("gutschein"), setOf("doeners"), false)
+        val explain = { text: String -> de.nico.mail.core.domain.MailIndex.explain(de.nico.mail.core.model.SearchQuery(text = text), index).single() }
+        check(explain("gutschein").let { !it.fuzzy && it.field == "Betreff" })
+        check(explain("döner").let { !it.fuzzy && it.found == "doeners" })
+        check(explain("gutschien").fuzzy)
+        check(explain("festnetz").found == null)
+    }
+
+    @Test
+    fun disguisedSender() {
+        val spam = de.nico.mail.core.domain.Spam
+        check(spam.oddName("4471902256@anbieter.com") == 2)
+        check(spam.oddName("noreply-20261229@firma.de") == 0)
+        check(spam.oddName("max.mustermann1990@firma.de") == 0)
+        check(spam.check(mail("4471902256@anbieter.com", "Hallo").copy(from = "Stadtwerke Musterstadt"), false) { false }.risk == Risk.SUSPECT)
+        check(spam.disguisedLetters("&#72;&#97;&#108;&#108;&#111; ".repeat(4)))
+        check(!spam.disguisedLetters("Gr&#252;&#223;e &#38; mehr ".repeat(20)))
+    }
+
+    @Test fun trustedLinks() {
+        val plain = de.nico.mail.core.domain.Links::plain
+        assertTrue(plain("https://shop.example.org/bestellung?id=1"))
+        listOf("http://shop.example.org", "https://192.168.0.1/a", "https://bank.example.org@boese.example/", "https://xn--bnk-qla.example/",
+            "https://shop.example.org:8443/", "mailto:a@example.org").forEach { assertFalse(it, plain(it)) }
+        assertTrue(de.nico.mail.core.domain.Links.shortName("sehr_langer_dateiname_einer_rechnung_2026.pdf").endsWith(".pdf"))
+    }
+
+    @Test fun recipientChips() {
+        val r = de.nico.mail.core.domain.Recipients
+        assertEquals(listOf("a@x.de") to "b@", r.parts("a@x.de, b@", true))
+        assertEquals(listOf("a@x.de", "b@x.de") to "", r.parts("a@x.de, b@x.de", false))
+        assertEquals("a@x.de, b@x.de, ", r.type(listOf("a@x.de"), "b@x.de "))
+        assertEquals("Anna ", r.type(emptyList(), "Anna "))
+    }
+
+    @Test fun mailDrafts() {
+        val d = de.nico.mail.ai.domain.Draft
+        val wish = "Schreib eine Mail an Trattoria Sole, Tisch für 4 Personen am Freitag um 19 Uhr"
+        assertTrue(d.wanted(wish))
+        assertFalse(d.wanted("Wer hat mir eine Mail geschrieben?"))
+        assertFalse(d.wanted("Was stand in der Kündigung von gestern?"))
+        assertEquals("Reservierung", d.kind(wish).name)
+        assertEquals("Trattoria Sole", d.recipient(wish))
+        assertEquals(mapOf("zeit" to "19 Uhr", "personen" to "4", "datum" to "Freitag"), d.known(wish))
+        val mail = d.plain(d.kind(wish), wish, d.known(wish) + ("name" to "Alex Beispiel"), d.kind(wish).questions)
+        assertTrue(mail.body.contains("4 Personen") && mail.body.contains("19 Uhr") && mail.body.contains("Alex Beispiel"))
+        assertEquals(null, d.read("Betreff: Tisch\n\nGuten Tag, ich komme am [Datum] zu Ihnen. Viele Grüße", emptyList()))
+        assertEquals(2, d.questions("1. Wann soll es sein?\n- Wie viele Gäste kommen?\nWie heißt du?").size)
+    }
+
+    @Test fun addressLookup() {
+        val a = de.nico.mail.core.domain.Addresses
+        assertEquals("Erika Muster", a.asked("Was ist die E-Mail Adresse von Erika Muster?"))
+        assertEquals(null, a.asked("Was wollte Erika von mir?"))
+        val list = listOf(de.nico.mail.core.domain.Contact("Muster Shop", "noreply@muster.example", true),
+            de.nico.mail.core.domain.Contact("Erika Muster", "erika@example.org"))
+        assertEquals("erika@example.org", a.find(list, "muster").first().address)
+    }
+
+    @Test fun knownSendersIgnoreSoftHints() {
+        val m = mail("info@verein.xyz", "Letzte Erinnerung: Beitrag")
+        assertEquals(Risk.SUSPECT, Spam.check(m, false) { false }.risk)
+        assertEquals(Risk.NONE, Spam.check(m, false, written = true) { false }.risk)
+        // Ohne saubere Server-Prüfung hilft Bekanntheit nicht, ebenso wenig gegen harte Hinweise
+        assertEquals(Risk.SUSPECT, Spam.check(m.copy(unverified = true), false, written = true) { false }.risk)
+        assertEquals(Risk.SUSPECT, Spam.check(m.copy(serverSpam = true), false, written = true) { false }.risk)
+    }
+
+    @Test fun ownTemplates() {
+        val d = de.nico.mail.ai.domain.Draft
+        val first = d.Own("Stammtisch", "Tisch reservieren", listOf("Wie viele kommen?"))
+        val list = d.keep(d.keep(emptyList(), first), first.copy(name = "stammtisch", wish = "neu"))
+        assertEquals(listOf("neu"), list.map { it.wish })
+        assertEquals("frage0", list.first().asked().first().key)
     }
 }

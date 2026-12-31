@@ -1,5 +1,8 @@
 package de.nico.mail.search.ui
 
+import de.nico.mail.core.designsystem.Yellow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -65,6 +68,16 @@ import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.SearchQuery
 import de.nico.mail.inbox.ui.SelectionBar
 import de.nico.mail.inbox.ui.SortMenu
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.text.style.TextOverflow
 
 private enum class Range(val label: String, val days: Int) {
     YEAR("Dieses Jahr", 0), DAY("Letzter Tag", 1), WEEK("Letzte Woche", 7), MONTH("Letzter Monat", 31), LAST_YEAR("Letztes Jahr", 365);
@@ -192,22 +205,77 @@ fun SearchScreen(model: AppModel, start: String = "") {
         val all = remember(model.results, sort) { sort.apply(model.results) }
         // Kommen während der Suche Treffer dazu, darf die gerade gelesene Stelle nicht hinten herausfallen
         val seen = remember(query, sort) { arrayOfNulls<String>(1) }
-        val list = remember(all, model.shown) {
-            val at = seen[0]?.let { key -> all.indexOfFirst { it.key == key } } ?: -1
-            all.take(maxOf(model.shown, at + 200))
+        var similarOpen by rememberSaveable { mutableStateOf(true) }
+        var debug by remember { mutableStateOf(false) }
+        // Genaue Treffer zuerst; bloß ähnliche stehen in einem eigenen Abschnitt darunter
+        val (close, exact) = remember(all, model.indexVersion) { all.partition(model::fuzzy) }
+        val matching = remember(exact, close, similarOpen) { if (similarOpen) exact + close else exact }
+        val list = remember(matching, model.shown) {
+            val at = seen[0]?.let { key -> matching.indexOfFirst { it.key == key } } ?: -1
+            matching.take(maxOf(model.shown, at + 200))
         }
         // "Alle" meint alle Treffer, nicht nur die gerade angezeigten
-        if (model.selected.isNotEmpty()) SelectionBar(model, all, model.hasMoreResults, model::searchMore)
+        if (model.selected.isNotEmpty()) SelectionBar(model, matching, model.hasMoreResults, model::searchMore)
         else Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${all.size} Mails", Modifier.weight(1f), color = Grey, fontSize = 13.sp)
+            Text("${exact.size} Mails", color = Grey, fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            IconButton({ debug = true }) {
+                Icon(Icons.Outlined.BugReport, "Suchlauf ansehen", Modifier.size(18.dp), tint = Grey)
+            }
             Box {
                 TextButton({ sorting = true }) { Text(model.sort.label + " ▾", fontSize = 13.sp) }
                 SortMenu(model, sorting) { sorting = false }
             }
         }
-        Box(Modifier.weight(1f).nestedScroll(collapse)) { MailList(model, list, swipeable = false, onEnd = model::searchMore, loading = model.searching, pin = "$query ${model.sort}", onSeen = { seen[0] = it }) }
-        if (all.size > list.size) TextButton({ model.shown += 1000 }, Modifier.fillMaxWidth()) {
-            Text("Mehr anzeigen (${all.size - list.size} weitere)")
+        // Die Trennzeile bleibt auch zugeklappt stehen
+        val divider: Pair<Int, @Composable () -> Unit>? = if (close.isEmpty() || list.size < exact.size) null else exact.size to {
+            SimilarHeading(close.size, similarOpen) { similarOpen = !similarOpen }
+        }
+        Box(Modifier.weight(1f).nestedScroll(collapse)) {
+            MailList(model, list, swipeable = false, onEnd = model::searchMore, loading = model.searching, pin = "$query ${model.sort}", onSeen = { seen[0] = it }, divider = divider)
+        }
+        if (debug) SearchRun(model, all, close) { debug = false }
+        if (matching.size > list.size) TextButton({ model.shown += 1000 }, Modifier.fillMaxWidth()) {
+            Text("Mehr anzeigen (${matching.size - list.size} weitere)")
+        }
+    }
+}
+
+@Composable
+private fun SimilarHeading(count: Int, open: Boolean, toggle: () -> Unit) = Row(
+    Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().clip(CircleShape).background(PillFill)
+        .border(1.dp, PillBorder, CircleShape).clickable(onClick = toggle).padding(horizontal = 16.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text("≈  Ähnliche Treffer", Modifier.weight(1f), color = Yellow, fontSize = 14.sp)
+    Text("$count", color = Grey, fontSize = 13.sp)
+    Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) "Zuklappen" else "Aufklappen", tint = Grey)
+}
+
+/** Alles zur letzten Suche an einem Ort: was nacheinander geschah und warum jede Mail dabei ist. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchRun(model: AppModel, all: List<Mail>, close: List<Mail>, dismiss: () -> Unit) {
+    var hits by remember { mutableStateOf(false) }
+    val similar = remember(close) { close.mapTo(HashSet()) { it.key } }
+    ModalBottomSheet(dismiss) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!hits, { hits = false }, { Text("Ablauf") }, shape = CircleShape)
+            FilterChip(hits, { hits = true }, { Text("Treffer (${all.size})") }, shape = CircleShape)
+        }
+        LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
+            if (!hits) items(model.searchSteps) { (time, step) ->
+                Row(Modifier.padding(vertical = 3.dp)) {
+                    Text("$time ms", Modifier.width(72.dp), color = Green, fontSize = 12.sp)
+                    Text(step, color = White, fontSize = 12.sp, lineHeight = 16.sp)
+                }
+            }
+            else items(all.take(150)) { mail ->
+                Column(Modifier.padding(vertical = 5.dp)) {
+                    Text("${mail.from} · ${mail.subject}", color = White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(model.why(mail), color = if (mail.key in similar) Yellow else Grey, fontSize = 11.sp, lineHeight = 15.sp)
+                }
+            }
         }
     }
 }

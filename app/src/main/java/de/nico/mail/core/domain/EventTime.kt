@@ -1,5 +1,6 @@
 package de.nico.mail.core.domain
 
+import de.nico.mail.core.model.Mail
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId

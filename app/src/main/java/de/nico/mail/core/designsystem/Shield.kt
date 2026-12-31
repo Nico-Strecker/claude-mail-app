@@ -1,5 +1,6 @@
 package de.nico.mail.core.designsystem
 
+import de.nico.mail.core.domain.Links
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column

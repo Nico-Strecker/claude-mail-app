@@ -1,0 +1,9 @@
+ML Kit GenAI Prompt API, Copyright Google LLC.
+
+Die Bibliothek ist kein Open Source. Sie steht unter den Nutzungsbedingungen von Google ML Kit
+(https://developers.google.com/ml-kit/terms) und darf kostenlos in Apps verwendet werden. Sie verlangt
+nicht, den Quelltext der App offenzulegen.
+
+Die Verarbeitung läuft auf dem Gerät: Eingaben und Antworten werden nicht an Google gesendet. ML Kit
+kann Google-Server für Fehlerbehebungen und neue Modelle erreichen und Daten zu Nutzung und Leistung
+der Schnittstelle übermitteln.

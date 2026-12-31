@@ -1,6 +1,11 @@
 package de.nico.mail.inbox.ui
 
+import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.designsystem.HeaderTop
+import de.nico.mail.ai.data.OnDeviceAi
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.slideOutVertically
@@ -414,7 +419,15 @@ fun InboxScreen(model: AppModel) {
                             }
                             Box {
                                 IconButton({ sorting = true }) {
-                                    Icon(Icons.AutoMirrored.Outlined.Sort, "Sortieren", tint = if (model.sort == SortMode.NEWEST && !model.onlyFiles && !model.onlyUnread) White else Green)
+                                    // Grünes Zeichen: andere Sortierung. Zahl daran: so viele Filter sind aktiv.
+                                    val count = listOf(model.onlyFiles, model.onlyUnread).count { it }
+                                    Box {
+                                        Icon(Icons.AutoMirrored.Outlined.Sort, "Sortieren und filtern", tint = if (model.sort == SortMode.NEWEST) White else Green)
+                                        if (count > 0) Box(
+                                            Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-6).dp).size(14.dp).clip(CircleShape).background(Green),
+                                            contentAlignment = Alignment.Center,
+                                        ) { Text("$count", color = Color.Black, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold) }
+                                    }
                                 }
                                 SortMenu(model, sorting, filters = true) { sorting = false }
                             }
@@ -425,7 +438,10 @@ fun InboxScreen(model: AppModel) {
                 StatusLine(model.busy || model.loadingOlder) { pull }
                 Box(Modifier.weight(1f).onGloballyPositioned { areaTop = it.boundsInRoot().top }) {
                     Column(Modifier.fillMaxSize().nestedScroll(closeOnScroll)) {
-                        Segmented(listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp), { shrink.value }) {
+                        Segmented(
+                            listOf("Relevant", "Sonstige"), if (other) 1 else 0, Modifier.padding(start = 14.dp, end = 14.dp), { shrink.value },
+                            leading = if (model.assistant.state == OnDeviceAi.State.NONE) null else { side -> AiButton(side) { tickerOpen = false; model.go(Screen.Assistant) } },
+                        ) {
                             if (other == (it == 1)) { if (other) topOther++ else topRelevant++ }
                             other = it == 1
                             tickerOpen = false
@@ -489,11 +505,15 @@ private fun RoundButton(onClick: () -> Unit, content: @Composable () -> Unit) =
 
 @Composable
 fun SortMenu(model: AppModel, open: Boolean, filters: Boolean = false, close: () -> Unit) = DropdownMenu(open, close) {
+    @Composable
+    fun heading(text: String) = Text(text, Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp), color = Grey, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    if (filters) heading("SORTIEREN")
     SortMode.entries.forEach { mode ->
         DropdownMenuItem({ Text(mode.label, color = if (model.sort == mode) Green else White) }, { model.sort = mode; close() })
     }
     if (filters) {
         HorizontalDivider(color = Line)
+        heading("FILTERN")
         @Composable
         fun toggle(label: String, on: Boolean, set: (Boolean) -> Unit) = DropdownMenuItem(
             { Text(label, color = if (on) Green else White) }, { set(!on); close() },
@@ -529,6 +549,7 @@ fun BoxScreen(model: AppModel, box: Mailbox) {
     Column(Modifier.fillMaxSize()) {
         if (model.selected.isNotEmpty()) SelectionBar(model, model.boxMails)
         else Header(box.label, { model.back() })
+        if (box == Mailbox.SPAM && model.selected.isEmpty()) SpamExport(model)
         PullBar(model.busy, { model.loadBox(box) }) {
             val sort = model.sort
             val mails = model.boxMails
@@ -538,4 +559,34 @@ fun BoxScreen(model: AppModel, box: Mailbox) {
             )
         }
     }
+}
+
+/** Von Hand Eingestuftes gesammelt speichern, um die Filter daran zu verbessern. */
+@Composable
+private fun SpamExport(model: AppModel) {
+    var ask by remember { mutableStateOf(false) }
+    val count = model.spamMarks.size
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (count == 0) "Was du ab jetzt als Spam markierst, kannst du hier exportieren." else "Von dir markiert: $count",
+            Modifier.weight(1f), color = Grey, fontSize = 13.sp,
+        )
+        if (count > 0) TextButton({ ask = true }, enabled = !model.busy) { Text("Exportieren") }
+    }
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        title = { Text("$count Mails exportieren?") },
+        text = { Text("Es entsteht spam-beispiele.zip in Downloads: die Originalmails und ein Bericht. Darin stehen deine Adresse und Mailinhalte. Gib die Datei nur gezielt weiter und lade sie nicht öffentlich hoch.") },
+        confirmButton = { TextButton({ ask = false; model.exportSpam() }) { Text("Exportieren") } },
+        dismissButton = { TextButton({ ask = false }) { Text("Abbrechen") } },
+    )
+}
+
+/** Erstes Feld in der Pille: so breit wie hoch, gezeichnet wie ein nicht gewählter Reiter, nur in der Akzentfarbe. */
+@Composable
+private fun AiButton(side: Dp, onClick: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(side).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.AutoAwesome, "KI-Überblick", Modifier.size(side * 0.46f), tint = Green)
+    }
+    Box(Modifier.padding(end = 3.dp).width(1.dp).height(side * 0.5f).background(Line))
 }

@@ -15,7 +15,7 @@ val Yellow = Color(0xFFD9B45A)
 val Orange = Color(0xFFD98C5A)
 /** Fertige Akzentfarben zur Auswahl; die erste ist die Voreinstellung. */
 val Accents = listOf(
-    "DATEV-Grün" to 0xFF94B872L, "Hellgrün" to 0xFFB8E07AL, "Dunkelgrün" to 0xFF5E9E74L, "Blau" to 0xFF72A6D9L,
+    "Hellgrün" to 0xFF94B872L, "Limette" to 0xFFB8E07AL, "Dunkelgrün" to 0xFF5E9E74L, "Blau" to 0xFF72A6D9L,
     "Violett" to 0xFFA892C0L, "Sand" to 0xFFC9AE73L, "Rot" to 0xFFD9786EL,
 )
 

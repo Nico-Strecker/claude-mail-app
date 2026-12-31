@@ -1,5 +1,6 @@
 package de.nico.mail
 
+import de.nico.mail.core.domain.Info
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -57,6 +58,7 @@ class DemoActivity : Activity() {
             )
             saveSettings(Settings(logos = false, notifications = false))
         }
+        de.nico.mail.ai.ui.Assistant.demoSummary = "• Dein Paket kommt heute.\n• Eine Rechnung ist bis Freitag offen.\n• Der Rest ist Werbung."
         startActivity(Intent(this, MainActivity::class.java))
         finish()
     }

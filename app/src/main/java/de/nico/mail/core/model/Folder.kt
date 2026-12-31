@@ -1,5 +1,6 @@
 package de.nico.mail.core.model
 
+import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.model.Mailbox
 import de.nico.mail.App
 

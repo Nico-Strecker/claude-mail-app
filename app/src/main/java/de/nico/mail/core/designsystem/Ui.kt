@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.TextUnit
 import de.nico.mail.core.designsystem.Black
 import de.nico.mail.core.model.AccountLook
 import de.nico.mail.core.domain.accountTag
+import androidx.compose.ui.unit.Dp
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
@@ -230,8 +231,13 @@ fun ActionRow(content: @Composable () -> Unit) = Row(
  * ziehen nimmt sie mit; losgelassen rastet sie auf der nächsten Seite ein.
  */
 @Composable
-fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, shrink: () -> Float = { 0f }, pick: (Int) -> Unit) =
-    BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Panel).border(1.5.dp, tint(0.36f), CircleShape).padding(4.dp - 1.dp * shrink())) {
+fun Segmented(
+    options: List<String>, selected: Int, modifier: Modifier = Modifier, shrink: () -> Float = { 0f },
+    /** Quadratisches erstes Element innerhalb der Pille; bekommt seine Kantenlänge. */
+    leading: (@Composable (Dp) -> Unit)? = null, pick: (Int) -> Unit,
+) = Row(modifier.fillMaxWidth().clip(CircleShape).background(Panel).border(1.5.dp, tint(0.36f), CircleShape).padding(4.dp - 1.dp * shrink())) {
+    if (leading != null) leading(42.dp - 12.dp * shrink())
+    BoxWithConstraints(Modifier.weight(1f)) {
         // Folgt dem Finger Stück für Stück, ohne eigene Animation
         val small = shrink()
         val height = 42.dp - 12.dp * small
@@ -301,6 +307,7 @@ fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifie
             }
         }
     }
+}
 
 @Composable
 fun Input(label: String, value: String, modifier: Modifier = Modifier, type: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) =

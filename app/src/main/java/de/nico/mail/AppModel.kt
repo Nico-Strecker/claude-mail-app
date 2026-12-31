@@ -5,6 +5,11 @@ import de.nico.mail.core.network.MailActionReceiver
 import de.nico.mail.core.network.MailAction
 import de.nico.mail.core.network.MailRef
 import de.nico.mail.core.domain.AutoRead
+import de.nico.mail.ai.domain.Draft
+import de.nico.mail.core.domain.Contact
+import de.nico.mail.ai.domain.Agent
+import de.nico.mail.core.domain.SpamMark
+import de.nico.mail.ai.data.AnswerNotification
 import android.app.Application
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -64,13 +69,21 @@ import de.nico.mail.core.network.PushService
 import de.nico.mail.core.storage.FileSync
 import de.nico.mail.core.domain.IndexedMail
 import de.nico.mail.core.domain.MailIndex
+import androidx.core.content.pm.PackageInfoCompat
+import de.nico.mail.core.domain.formatSize
+import de.nico.mail.core.storage.Release
+import de.nico.mail.core.storage.Updater
 
 sealed interface Screen {
     data object Welcome : Screen
     data object Setup : Screen
     data object Inbox : Screen
     data class Read(val mail: Mail) : Screen
-    data class Compose(val to: String = "", val subject: String = "", val text: String = "", val from: String = "") : Screen
+    data class Compose(
+        val to: String = "", val subject: String = "", val text: String = "", val from: String = "",
+        /** Wunsch an die KI: öffnet gleich das Vorschreiben. */
+        val wish: String? = null,
+    ) : Screen
     data class FolderView(val name: String) : Screen
     data class BoxView(val box: Mailbox) : Screen
     data class FolderEdit(val name: String?) : Screen
@@ -86,6 +99,8 @@ sealed interface Screen {
     data object Trusted : Screen
     data object Stats : Screen
     data object Messages : Screen
+    data object Assistant : Screen
+    data object Chat : Screen
     data object Calendar : Screen
     data object SettingsView : Screen
     data class SettingsDetail(val page: SettingsPage) : Screen
@@ -161,10 +176,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         blocklist // neu bewerten, sobald die Liste geladen ist
         if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
         val address = mail.fromAddress.lowercase()
-        val checked = Spam.check(mail, address in settings.trusted, bodies[mail.key]?.html, bodies[mail.key]?.text, Blocklist::contains)
+        val body = bodies[mail.key]
+        var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, written(address), Blocklist::contains)
+        // Ohne geladenen Text gilt, was er früher ergeben hat
+        if (body == null && address !in settings.trusted) warned[mail.key]?.let { if (it.risk > checked.risk) checked = it }
         return if (address in settings.suspects && checked.risk != Risk.DANGER) {
             Verdict(Risk.SUSPECT, listOf("Von dir als vermutlich Spam markiert") + checked.reasons)
         } else checked
+    }
+
+    private var warned by mutableStateOf(store.warned)
+
+    /** Was der Text über eine Mail verrät, dauerhaft merken. Aus jedem Thread aufrufbar. */
+    private fun judge(mail: Mail, body: Body): Pair<String, Verdict> =
+        mail.key to Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, body.html, body.text, written(mail.fromAddress), Blocklist::contains)
+
+    private fun keepWarnings(found: List<Pair<String, Verdict>>) {
+        val next = warned.toMutableMap()
+        found.forEach { (key, verdict) -> if (verdict.risk == Risk.NONE) next -= key else next[key] = verdict }
+        if (next != warned) {
+            warned = next
+            store.warned = next
+        }
     }
 
     fun listed(domain: String) = Blocklist.contains(domain)
@@ -172,6 +205,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun indexBytes(mail: Mail) = store.indexBytes(mail)
     /** Mailtexte, die gerade im Arbeitsspeicher liegen: Anzahl und Zeichen mal zwei. */
     fun loadedTexts() = bodies.size to bodies.values.sumOf { (it.text.length + (it.html?.length ?: 0)) * 2L }
+
+    /** Hat man dieser Adresse selbst schon geschrieben? */
+    fun written(address: String) = address.lowercase() in recipients
 
     fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html, bodies[mail.key]?.text)
 
@@ -472,26 +508,68 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private var offline: Job? = null
 
+    data class OfflinePlan(val days: Int, val total: Int)
+
+    /** Wie viele Mails aus dem Zeitraum offline gehalten würden. */
+    fun offlineDays(days: Int): Int {
+        val cutoff = System.currentTimeMillis() - days * 86_400_000L
+        return mails.count { it.date >= cutoff }.coerceAtMost(OFFLINE_MAX)
+    }
+
+    private fun minimum() = mails.filter { Rules.relevant(settings.rules, it) }.take(settings.offlineMin)
+
+    private fun wanted(): List<Mail> {
+        val days = if (settings.offlineDays == 0) emptyList()
+        else (System.currentTimeMillis() - settings.offlineDays * 86_400_000L).let { cutoff -> mails.filter { it.date >= cutoff }.take(OFFLINE_MAX) }
+        return (days + minimum()).distinctBy { it.key }
+    }
+
+    fun offlinePlan() = OfflinePlan(if (settings.offlineDays == 0) 0 else offlineDays(settings.offlineDays), wanted().size)
+
+    /** So viele Texte fehlen noch auf dem Handy. */
+    var offlineLeft by mutableStateOf(0); private set
+
     /** Holt die Texte der letzten Tage auf das Handy und wirft ältere weg. */
     private fun keepOffline() {
         offline?.cancel()
         val days = settings.offlineDays
         val cutoff = if (days == 0) Long.MAX_VALUE else System.currentTimeMillis() - days * 86_400_000L
         val owners = accounts.map { it.email }
-        val minimum = mails.filter { Rules.relevant(settings.rules, it) }.take(settings.offlineMin)
-        val wanted = (mails.filter { it.date >= cutoff }.take(300) + minimum).distinctBy { it.key }
+        val minimum = minimum()
+        val wanted = wanted()
         offline = io(spinner = false) {
             net { store.pruneBodies(cutoff, owners, minimum) }
-            for (m in wanted) {
-                if (net { store.hasBody(m) }) continue
-                // Ohne Netz hier aufhören; beim nächsten Laden geht es weiter
-                val body = runCatching { net { MailClient.body(acc(m.account), m.box, m.uid, markRead = false, background = true) } }.getOrNull() ?: break
-                net { store.saveBody(m, body) }
+            val missing = net { wanted.filterNot(store::hasBody) }
+            offlineLeft = missing.size
+            try {
+                // Je Ordner in Paketen: der Ordner wird nur einmal geöffnet statt für jede Mail
+                for ((from, group) in missing.groupBy { it.account to it.box }) {
+                    for (part in group.chunked(20)) {
+                        val found = mutableListOf<Pair<String, Verdict>>()
+                        val done = runCatching {
+                            net {
+                                MailClient.bodies(acc(from.first), from.second, part.map { it.uid }) { uid, body ->
+                                    val mail = part.first { it.uid == uid }
+                                    store.saveBody(mail, body)
+                                    found += judge(mail, body)
+                                }
+                            }
+                        }
+                        keepWarnings(found)
+                        // Ohne Netz hier aufhören; beim nächsten Laden geht es weiter
+                        if (done.isFailure) return@io
+                        offlineLeft = (offlineLeft - part.size).coerceAtLeast(0)
+                    }
+                }
+            } finally {
+                offlineLeft = 0
             }
         }
     }
 
     private fun remember(key: String, body: Body) {
+        (mails.firstOrNull { it.key == key } ?: boxMails.firstOrNull { it.key == key } ?: results.firstOrNull { it.key == key })
+            ?.let { keepWarnings(listOf(judge(it, body))) }
         bodies = (bodies - key + (key to body)).entries.toList().takeLast(30).associate { it.toPair() }
     }
 
@@ -521,6 +599,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun removeAccount(a: Account) {
         accounts = accounts - a
         store.saveAccounts(accounts)
+        assistant.clearChats()
         mails = mails.filterNot { it.account == a.email }
         val snapshot = mails
         val owners = accounts.map { it.email }
@@ -592,6 +671,131 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun offlineUsage() = store.textUsage()
 
+    init {
+        de.nico.mail.core.storage.CrashLog.take(getApplication())?.let {
+            note("Die App ist beim letzten Mal abgestürzt. Zum Weitergeben gedrückt halten und kopieren:\n$it")
+        }
+    }
+
+    /** Ändert sich, wenn eine neue Sperrliste da ist. */
+    val verdictStamp get() = blocklist
+
+    /** KI auf dem Gerät; ohne passendes Modell bleibt alles davon unsichtbar. */
+    val assistant = de.nico.mail.ai.ui.Assistant(viewModelScope, store.chats) { store.chats = it }.also { ai ->
+        ai.check()
+        ai.contacts = { contacts() }
+        ai.onWrite = { go(Screen.Compose(wish = it)) }
+        ai.awaitForeground = { while (!inForeground()) kotlinx.coroutines.delay(1000) }
+        ai.onAnswer = { question ->
+            val watching = inForeground() && stack.last().screen == Screen.Chat
+            if (!watching) {
+                if (inForeground()) notice = "Die KI-Antwort ist da"
+                AnswerNotification.show(getApplication(), question)
+            }
+        }
+    }
+
+    private fun inForeground() = android.app.ActivityManager.RunningAppProcessInfo()
+        .also(android.app.ActivityManager::getMyMemoryState).importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+
+    /** Was die KI nachschlagen darf: nur unverdächtige Mails, nur lesend. */
+    fun agentData() = de.nico.mail.ai.domain.Agent.Data(
+        mails.filter {
+            it.fromAddress.lowercase() !in settings.blocked &&
+                verdict(it).risk == de.nico.mail.core.domain.Risk.NONE
+        },
+        { if (Rules.relevant(settings.rules, it)) "Relevant" else it.category },
+        ::savedText, System.currentTimeMillis(), ::fullText,
+        ::searchAgentMails,
+    )
+
+    /** Holt nur Treffer-Kopfzeilen nach; Mailtexte werden erst für die ausgewählten Quellen geladen. */
+    private suspend fun searchAgentMails(term: String, since: Long, until: Long?, limit: Int): List<Mail> {
+        val query = when {
+            term.startsWith(Agent.FROM) -> SearchQuery(from = term.removePrefix(Agent.FROM), since = since, until = until ?: 0L)
+            else -> when (term) {
+            "__UNREAD__" -> SearchQuery(unread = true, since = since, until = until ?: 0L)
+            "__ATTACHMENTS__" -> SearchQuery(attachment = true, since = since, until = until ?: 0L)
+            else -> SearchQuery(text = term, since = since, until = until ?: 0L)
+            }
+        }
+        // Alle Konten gleichzeitig
+        val found = kotlinx.coroutines.coroutineScope {
+            targets().map { a ->
+                async {
+                    val ids = linkedMapOf<Mailbox, MutableList<Long>>()
+                    net {
+                        MailClient.searchIds(a, query) { box, uids ->
+                            ids.getOrPut(box) { mutableListOf() }.addAll(uids.take((limit + 2) / 3))
+                        }
+                    }
+                    ids.flatMap { (box, matches) -> matches.chunked(100).flatMap { page -> net { MailClient.byUids(a, box, page) } } }
+                }
+            }.map { it.await() }.flatten()
+        }
+        return found.distinctBy { it.key }.filter {
+            it.key !in gone && it.fromAddress.lowercase() !in settings.blocked &&
+                it.date >= since && (until == null || it.date < until) &&
+                verdict(it).risk == de.nico.mail.core.domain.Risk.NONE
+        }
+    }
+
+    private suspend fun fullText(mail: Mail): String = savedText(mail).ifBlank {
+        runCatching { net { MailClient.body(acc(mail.account), mail.box, mail.uid, markRead = false) } }.getOrNull()
+            ?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html.orEmpty()) }.take(4000) }.orEmpty()
+    }
+
+    fun openAssistant() {
+        if (accounts.isNotEmpty() && stack.last().screen != Screen.Chat) go(Screen.Chat)
+    }
+
+    /** Text einer offline gespeicherten Mail, sonst leer; für Fragen an die KI. */
+    fun savedText(mail: Mail): String = (bodies[mail.key] ?: store.savedBody(mail))?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html.orEmpty()) } }.orEmpty().take(4000)
+
+    /** Stand des Update-Knopfs. */
+    data class Update(val text: String, val release: Release? = null, val percent: Int? = null, val busy: Boolean = false)
+
+    var update by mutableStateOf(Update("Tippen, um nachzusehen")); private set
+
+    fun checkUpdate() {
+        if (update.busy) return
+        update = Update("Sehe nach …", busy = true)
+        viewModelScope.launch {
+            update = try {
+                val release = net { Updater.latest() }
+                val context = getApplication<Application>()
+                val mine = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
+                when {
+                    release == null -> Update("Noch nichts veröffentlicht")
+                    release.build <= mine -> Update("Du hast die neueste Version")
+                    else -> Update("Build ${release.build} ist da · ${formatSize(release.size)} · tippen zum Installieren", release)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Update("Ging nicht: ${friendly(e.message)}")
+            }
+        }
+    }
+
+    fun installUpdate() {
+        val release = update.release ?: return
+        if (update.busy) return
+        update = update.copy(text = "Lade …", percent = 0, busy = true)
+        viewModelScope.launch {
+            try {
+                val context = getApplication<Application>()
+                val file = net { Updater.download(context, release) { p -> update = update.copy(text = "Lade … $p %", percent = p) } }
+                update = Update("Geladen · tippen zum erneuten Installieren", release)
+                Updater.install(context, file)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                update = Update("Ging nicht: ${friendly(e.message)} · tippen für neuen Versuch", release)
+            }
+        }
+    }
+
     fun headers(mail: Mail, use: (String) -> Unit) = io(spinner = false) {
         use(net { MailClient.headers(acc(mail.account), mail.box, mail.uid) })
     }
@@ -599,11 +803,47 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // Suche: Treffer laufen seitenweise in Sortierrichtung ein, damit unten angehängt wird statt dazwischen
 
     private val searcher = SearchService(
-        onPage = ::addResults,
+        onPage = { page -> fromServer += page.map(::identity); addResults(page) },
         nothingShown = { results.isEmpty() },
         visible = { it.key !in gone && it.fromAddress.lowercase() !in settings.blocked },
         problem = ::note,
+        trace = ::trace,
     )
+
+    /** Ablauf der letzten Suche mit Zeit seit dem Start, für die Debug-Ansicht. */
+    var searchSteps by mutableStateOf(listOf<Pair<Long, String>>()); private set
+    private var searchStarted = 0L
+    private fun trace(text: String) {
+        searchSteps = (searchSteps + (System.currentTimeMillis() - searchStarted to text)).takeLast(200)
+    }
+    /** Steigt, wenn sich ändert, was das Gerät über die Treffer weiß. */
+    var indexVersion by mutableIntStateOf(0); private set
+
+    /** Was der Anbieter selbst gefunden hat; er durchsucht den ganzen Text und gilt als genau. */
+    private val fromServer = mutableSetOf<Triple<String, Long, String>>()
+    private fun identity(m: Mail) = Triple(m.account, m.date, m.subject)
+
+    private fun matches(mail: Mail): List<MailIndex.Match> {
+        val query = lastQuery?.first ?: return emptyList()
+        return indexed[mail.key]?.let { MailIndex.explain(query, it) }.orEmpty()
+    }
+
+    /** Nur wegen eines ähnlichen Worts gefunden? */
+    fun fuzzy(mail: Mail) = identity(mail) !in fromServer && matches(mail).any { it.fuzzy }
+
+    /** Kurze Begründung eines Treffers für die Debug-Ansicht. */
+    fun why(mail: Mail): String {
+        val source = if (identity(mail) in fromServer) "Anbieter" else "nur Handy"
+        val words = matches(mail).joinToString(" · ") {
+            when {
+                it.found == null -> "„${it.typed}“: nicht in Absender, Betreff, Vorschau"
+                it.fuzzy -> "„${it.typed}“ ≈ „${it.found}“ (${it.field})"
+                else -> "„${it.typed}“ in „${it.found}“ (${it.field})"
+            }
+        }
+        return "$source · ${words.ifEmpty { "nur Filter, kein Suchwort" }}"
+    }
+
     private var searchJob: Job? = null
     private var lastQuery: Pair<SearchQuery, Boolean>? = null
     var searching by mutableStateOf(false); private set
@@ -615,13 +855,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private val indexed = java.util.concurrent.ConcurrentHashMap<String, IndexedMail>()
     private var index: MailIndex? = null
 
-    private fun buildIndex(mails: List<Mail>): MailIndex {
+    private fun buildIndex(mails: List<Mail>, bodies: Boolean = true): MailIndex {
         indexed.keys.retainAll(mails.mapTo(HashSet()) { it.key })
         return MailIndex(mails.map { m ->
             val known = indexed[m.key]
             // Kam inzwischen der Offline-Text dazu, die Mail neu aufnehmen
-            if (known != null && (known.full || !store.hasBody(m))) known else {
-                val body = store.savedBody(m)
+            if (known != null && (known.full || !bodies || !store.hasBody(m))) known else {
+                val body = if (bodies) store.savedBody(m) else null
                 val text = body?.let { it.text.ifBlank { IndexedMail.plain(it.html.orEmpty()) } }
                 IndexedMail.of(m, text).also { indexed[m.key] = it }
             }
@@ -636,6 +876,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         lastQuery = key
         searchJob?.cancel()
         searcher.clear()
+        fromServer.clear()
+        searchStarted = System.currentTimeMillis()
+        searchSteps = emptyList()
+        trace("Start: " + listOf("Suchwort" to query.text, "Von" to query.from, "Betreff" to query.subject, "Text" to query.body)
+            .filter { it.second.isNotBlank() }.joinToString { "${it.first} „${it.second}“" }.ifEmpty { "nur Filter" })
         // Ohne Eingabe erscheint alles: erst das Geladene, dann Archiv und Gesendet vom Server
         // Schon Gefundenes behalten, soweit es noch passt
         val known = index?.search(query).orEmpty()
@@ -647,15 +892,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             // Zuerst das Gerät: auch Offline-Texte, mit verziehenen Tippfehlern
             if (!query.isEmpty) {
                 val mails = visibleMails
-                val fresh = withContext(Dispatchers.Default) { buildIndex(mails) }
-                index = fresh
-                val hits = fresh.search(query).orEmpty()
-                addResults(mails.filter { it.key in hits && query.accepts(it) && it.key !in gone })
+                // Erst Absender, Betreff, Vorschau: das ist sofort da. Danach die offline gespeicherten Texte.
+                for (bodies in listOf(false, true)) {
+                    val fresh = withContext(Dispatchers.Default) { buildIndex(mails, bodies) }
+                    index = fresh
+                    val hits = fresh.search(query).orEmpty()
+                    addResults(mails.filter { it.key in hits && query.accepts(it) && it.key !in gone })
+                    indexVersion++
+                    trace("Gerät (${if (bodies) "mit Mailtexten" else "Kopfzeilen"}): ${hits.size} von ${mails.size} Mails")
+                }
             }
             // Erst suchen, wenn kurz nicht mehr getippt wird
             if (!query.isEmpty) delay(350)
             try {
                 searcher.start(targets(), query, oldestFirst)
+                trace("Fertig: ${results.size} Mails")
             } finally {
                 if (lastQuery == key) searching = false
             }
@@ -705,6 +956,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun move(list: List<Mail>, to: Mailbox) {
         val moving = list.filter { it.box != to }
         if (moving.isEmpty()) return
+        if (to == Mailbox.SPAM) noteSpam(moving.filter { m -> spamMarks.none { it.date == m.date && it.subject == m.subject } }, "Spam")
+        else if (to == Mailbox.INBOX) forgetSpam(moving.filter { it.box == Mailbox.SPAM })
         val keys = moving.map { it.key }.toSet()
         io(spinner = false) { net { moving.forEach(store::forgetBody) } }
         val before = Triple(mails, boxMails, results)
@@ -730,7 +983,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         waiting += hurry
         lateinit var job: Job
         job = viewModelScope.launch {
-            withTimeoutOrNull(4000) { hurry.await() }
+            withTimeoutOrNull(2500) { hurry.await() }
             waiting -= hurry
             held -= keys
             if (undo?.job === job) undo = null
@@ -886,6 +1139,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private var recipients = store.recipients()
 
+    /** Wem man schreiben kann: zuerst die oft Angeschriebenen, dann die Absender. */
+    fun contacts(): List<Contact> {
+        val now = System.currentTimeMillis()
+        val names = mails.associate { it.fromAddress.lowercase() to it.from }
+        val written = recipients.entries.sortedByDescending { Recipients.score(it.value, now) }.map { it.key }
+        val senders = mails.map { it.fromAddress.lowercase() }
+        val own = accounts.map { it.email.lowercase() }.toSet()
+        return (written + senders).distinct().filter { '@' in it && it !in own }.map { a ->
+            val automatic = a !in recipients && (a.startsWith("noreply") || a.startsWith("no-reply") || mails.any { it.bulk && it.fromAddress.equals(a, true) })
+            Contact(names[a].orEmpty().trim('"', '\'').takeIf { !it.equals(a, true) }.orEmpty(), a, automatic)
+        }
+    }
+
+    /** Gemerkte Antworten für das Vorschreiben; bleiben verschlüsselt auf dem Handy. */
+    var answers: Map<String, String>
+        get() = store.answers
+        set(value) { store.answers = value }
+
+    var templates: List<Draft.Own>
+        get() = store.templates
+        set(value) { store.templates = value }
+
     fun suggestRecipients(field: String): List<String> {
         if (Recipients.typing(field).isEmpty()) return emptyList()
         val senders = mails.asSequence().filter { !it.bulk && "noreply" !in it.fromAddress && "no-reply" !in it.fromAddress }
@@ -976,7 +1251,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun trust(address: String, trusted: Boolean) {
         val a = address.lowercase()
+        // Vertrauen hebt auch eine Blockade auf
         saveSettings(settings.copy(trusted = if (trusted) settings.trusted + a else settings.trusted - a,
+            blocked = if (trusted) settings.blocked - a else settings.blocked,
             suspects = if (trusted) settings.suspects - a else settings.suspects))
     }
 
@@ -986,8 +1263,63 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             trusted = if (on) settings.trusted - a else settings.trusted))
     }
 
+    var spamMarks by mutableStateOf(store.spamMarks); private set
+
+    /** Merkt sich von Hand Eingestuftes, damit man es gesammelt ansehen und die Filter verbessern kann. */
+    fun noteSpam(list: List<Mail>, kind: String) {
+        val new = list.map { m ->
+            val seen = verdict(m).reasons + signals(m).filter { it.hit }.map { it.title }
+            SpamMark(m.account, m.fromAddress, m.subject, m.date, kind, seen.distinct())
+        }
+        saveMarks(spamMarks.filterNot { old -> new.any { it.date == old.date && it.subject == old.subject } } + new)
+    }
+
+    fun forgetSpam(list: List<Mail>) = saveMarks(spamMarks.filterNot { old -> list.any { it.date == old.date && it.subject == old.subject } })
+
+    private fun saveMarks(list: List<SpamMark>) {
+        if (list == spamMarks) return
+        spamMarks = list
+        store.spamMarks = list
+    }
+
+    fun exportSpam() = io(quiet = false) {
+        val marks = spamMarks
+        var missing = 0
+        val zip = net {
+            val bytes = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(bytes).use { out ->
+                val report = StringBuilder()
+                marks.forEachIndexed { i, mark ->
+                    val raw = runCatching { MailClient.original(acc(mark.account), mark.address, mark.date, mark.subject) }.getOrNull()
+                    if (raw == null) missing++
+                    else {
+                        out.putNextEntry(java.util.zip.ZipEntry("${i + 1}.eml"))
+                        out.write(raw)
+                        out.closeEntry()
+                    }
+                    report.append("${i + 1}. ${mark.kind}\nVon: ${mark.address}\nBetreff: ${mark.subject}\n")
+                    report.append("Prüfung sah: ${mark.seen.joinToString("; ").ifEmpty { "nichts" }}\n")
+                    if (raw == null) report.append("(Original nicht mehr gefunden)\n")
+                    report.append('\n')
+                }
+                out.putNextEntry(java.util.zip.ZipEntry("bericht.txt"))
+                out.write(report.toString().toByteArray())
+                out.closeEntry()
+            }
+            bytes.toByteArray()
+        }
+        net { saveToDownloads(getApplication(), "spam-beispiele.zip", "application/zip", zip) }
+        notice = if (missing == 0) "spam-beispiele.zip liegt in Downloads" else "In Downloads gespeichert, $missing ohne Original"
+    }
+
+    fun unblock(address: String) {
+        saveSettings(settings.copy(blocked = settings.blocked - address.lowercase()))
+        notice = "Absender freigegeben"
+    }
+
     fun block(mail: Mail) {
         val a = mail.fromAddress.lowercase()
+        noteSpam(listOf(mail), "Blockiert")
         saveSettings(settings.copy(blocked = settings.blocked + a, trusted = settings.trusted - a))
         move(listOf(mail), Mailbox.SPAM)
     }
@@ -1079,5 +1411,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         saveSettings(newSettings)
         saveFolders(newFolders)
         store.configChanged = remote.getLong("changed")
+    }
+
+    companion object {
+        const val OFFLINE_MAX = 300
     }
 }

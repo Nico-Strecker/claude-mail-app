@@ -1,6 +1,7 @@
 package de.nico.mail.core.storage
 
 import de.nico.mail.core.model.RuleAction
+import de.nico.mail.core.model.NotifyMode
 import org.json.JSONArray
 import org.json.JSONObject
 import de.nico.mail.core.designsystem.contactPhotos
@@ -53,7 +54,7 @@ object Config {
     fun json(s: Settings): JSONObject = JSONObject()
         .put("days", s.days).put("swipeRight", s.swipeRight.name).put("swipeLeft", s.swipeLeft.name)
         .put("darkMails", s.darkMails).put("footer", s.footer)
-        .put("currentFirst", s.currentFirst).put("logos", s.logos).put("spamCheck", s.spamCheck).put("notifications", s.notifications).put("push", s.push).put("notifyOther", s.notifyOther)
+        .put("currentFirst", s.currentFirst).put("logos", s.logos).put("spamCheck", s.spamCheck).put("notifications", s.notifications).put("push", s.push).put("notifyOther", s.notifyOther).put("notifyBy", JSONObject(s.notifyBy.mapValues { it.value.name }))
         .put("autoRead", JSONObject(s.autoRead)).put("autoReadExcept", JSONArray(s.autoReadExcept.toList()))
         .put("defaultFrom", s.defaultFrom).put("blocked", JSONArray(s.blocked.toList())).put("trusted", JSONArray(s.trusted.toList()))
         .put("suspects", JSONArray(s.suspects.toList())).put("inMenu", JSONArray(s.inMenu.toList()))
@@ -97,6 +98,9 @@ object Config {
             notifications = o.optBoolean("notifications", true),
             push = o.optBoolean("push", false),
             notifyOther = o.optBoolean("notifyOther", true),
+            notifyBy = o.optJSONObject("notifyBy")?.let { m ->
+                m.keys().asSequence().mapNotNull { key -> NotifyMode.entries.firstOrNull { it.name == m.optString(key) }?.let { key to it } }.toMap()
+            } ?: emptyMap(),
             autoRead = o.optJSONObject("autoRead")?.let { j -> j.keys().asSequence().associateWith { j.getInt(it) } } ?: emptyMap(),
             autoReadExcept = set("autoReadExcept"),
             defaultFrom = o.optString("defaultFrom"), blocked = List(blocked.length()) { blocked.getString(it) }.toSet(),

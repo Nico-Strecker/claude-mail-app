@@ -32,6 +32,8 @@ import de.nico.mail.core.model.Mailbox
 import de.nico.mail.core.network.MailClient
 import de.nico.mail.core.storage.Blocklist
 import de.nico.mail.core.storage.Store
+import de.nico.mail.core.model.notifyMode
+import de.nico.mail.core.model.NotifyMode
 
 class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
@@ -60,6 +62,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             val settings = store.settings()
             if (!settings.notifications) return
             val since = store.notifiedUntil
+            val written = store.recipients().keys
             val now = System.currentTimeMillis()
             if (settings.spamCheck) {
                 Blocklist.load(applicationContext)
@@ -88,15 +91,16 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
                 }
             // Werbung und Verdächtiges werden nie einzeln gemeldet
             fun harmless(m: Mail) = !settings.spamCheck ||
-                Spam.check(m, m.fromAddress.lowercase() in settings.trusted, listed = Blocklist::contains).risk == Risk.NONE
+                Spam.check(m, m.fromAddress.lowercase() in settings.trusted, written = m.fromAddress.lowercase() in written, listed = Blocklist::contains).risk == Risk.NONE
             val old = AutoRead.due(settings.autoRead, settings.autoReadExcept, unread, now)
             old.groupBy { it.account }.forEach { (email, list) ->
                 val account = accounts.firstOrNull { it.email == email } ?: return@forEach
                 runCatching { MailClient.setRead(account, Mailbox.INBOX, list.map { it.uid }, true, background = true) }
             }
-            val (important, others) = (unread - old.toSet()).filter(::harmless).filterNot { Rules.muted(settings.rules, it) }
-                .partition { Rules.relevant(settings.rules, it) }
-            if (settings.notifyOther) reportOthers(applicationContext, store, others, now)
+            val heard = (unread - old.toSet()).filter(::harmless).filterNot { Rules.muted(settings.rules, it) }
+                .groupBy { settings.notifyMode(if (Rules.relevant(settings.rules, it)) "" else it.category) }
+            val important = heard[NotifyMode.NOW].orEmpty()
+            reportOthers(applicationContext, store, heard[NotifyMode.BUNDLE].orEmpty(), now)
             val fresh = unread.filter { it.date > since }
             // Für die Anzeige in den Einstellungen, damit man sieht, ob Android die Prüfung überhaupt ausführt
             store.lastCheck = now
@@ -117,7 +121,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             post(applicationContext, "mail", "Neue Mails", relevant.map(::note))
         }
 
-        /** Sonstige Mails kommen gesammelt, höchstens alle zehn Minuten. */
+        /** Gesammelte Kategorien kommen höchstens alle zehn Minuten. */
         private fun reportOthers(context: Context, store: Store, others: List<Mail>, now: Long) {
             // Beim ersten Mal nur den Stand merken, sonst käme alles Alte auf einmal
             if (store.otherUntil == 0L) {
@@ -128,7 +132,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             if (waiting.isEmpty() || now - store.otherAt < OTHER_EVERY) return
             store.otherAt = now
             store.otherUntil = waiting.maxOf { it.date }
-            post(context, "other", "Sonstige Mails", waiting.map(::note))
+            post(context, "other", "Gesammelte Mails", waiting.map(::note))
         }
 
         private fun online() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -164,9 +168,10 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
             return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
-        // Am gesperrten Handy erst nach dem Entsperren
-        private fun button(label: String, intent: PendingIntent) =
-            NotificationCompat.Action.Builder(0, label, intent).setAuthenticationRequired(true).build()
+        // [locked]: am gesperrten Handy erst nach dem Entsperren. Android klappt dafür die Leiste zu,
+        // deshalb nur dort, wo wirklich etwas passieren kann (nicht beim bloßen Gelesen-Markieren).
+        private fun button(label: String, intent: PendingIntent, locked: Boolean = true) =
+            NotificationCompat.Action.Builder(0, label, intent).setAuthenticationRequired(locked).build()
 
         /** Jede Mail ist eine eigene Meldung in einer Gruppe, die man wie bei Chats aufklappen kann. */
         private fun post(context: Context, channel: String, name: String, notes: List<Note>) {
@@ -186,7 +191,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : Worker(context
                     it.id, 10,
                     builder().setContentTitle(it.title).setContentText(it.text).setContentIntent(openIntent(context, it, false))
                         .addAction(button("Antworten", openIntent(context, it, true)))
-                        .addAction(button("Gelesen", actionIntent(context, it, MailAction.READ)))
+                        .addAction(button("Gelesen", actionIntent(context, it, MailAction.READ), locked = false))
                         .addAction(button("Löschen", actionIntent(context, it, MailAction.TRASH)))
                         .build(),
                 )

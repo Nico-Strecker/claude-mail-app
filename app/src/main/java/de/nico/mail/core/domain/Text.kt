@@ -1,5 +1,6 @@
 package de.nico.mail.core.domain
 
+import de.nico.mail.core.model.Mail
 /** Dateinamen aus Mails sind nicht vertrauenswürdig (Pfad-Tricks). */
 fun safeName(name: String): String =
     name.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^\\p{L}\\p{N} ._-]"), "_")

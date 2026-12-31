@@ -3,6 +3,8 @@ package de.nico.mail
 
 import de.nico.mail.core.network.MailActionReceiver
 import de.nico.mail.core.network.MailRef
+import de.nico.mail.ai.ui.AssistantScreen
+import de.nico.mail.ai.ui.ChatScreen
 import android.content.Intent
 import android.Manifest
 import android.os.Build
@@ -103,6 +105,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        de.nico.mail.core.storage.CrashLog.install(this)
         // Immer dunkle Systemleisten, passend zum schwarzen Design
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         NewMailWorker.schedule(this, model.settings.notifications)
@@ -123,6 +126,10 @@ class MainActivity : ComponentActivity() {
 
     // Die Activity ist exportiert: aus dem Intent zählt nur, welche Mail eines eigenen Kontos gemeint ist
     private fun fromNotification(intent: Intent) {
+        if (intent.getBooleanExtra(de.nico.mail.ai.data.AnswerNotification.EXTRA, false)) {
+            model.openAssistant()
+            return
+        }
         val mail = MailRef.from(intent) ?: return
         intent.getStringExtra("id")?.let { MailActionReceiver.dismiss(this, it) }
         model.openFromNotification(mail, intent.getBooleanExtra("reply", false))
@@ -235,6 +242,8 @@ private fun Navigation(model: AppModel) {
                     Screen.Trusted -> TrustedScreen(model)
                     Screen.Stats -> StatsScreen(model)
                     Screen.Messages -> MessagesScreen(model)
+                    Screen.Assistant -> AssistantScreen(model)
+                    Screen.Chat -> ChatScreen(model)
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.SettingsView -> SettingsScreen(model)
                     is Screen.SettingsDetail -> SettingsDetailScreen(model, s.page)

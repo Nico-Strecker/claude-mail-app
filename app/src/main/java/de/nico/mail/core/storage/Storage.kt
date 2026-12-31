@@ -1,5 +1,9 @@
 package de.nico.mail.core.storage
 
+import de.nico.mail.App
+import de.nico.mail.core.data.Logos
+import de.nico.mail.core.domain.Spam
+import de.nico.mail.core.model.Mail
 import android.content.Context
 import java.io.File
 

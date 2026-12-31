@@ -94,6 +94,13 @@ for minutes, length, title, place in [
 adb("shell", "am", "start", "-W", "-n", "de.nico.mail/.DemoActivity")
 time.sleep(20)
 shot("posteingang")
+tap("KI-Überblick", wait=3)
+shot("ki")
+adb("shell", "input", "swipe", "540", "1600", "540", "600", "500")
+time.sleep(2)
+shot("ki_unten")
+adb("shell", "input", "keyevent", "4")
+time.sleep(2)
 # Der Ticker läuft durch Termine und Ordner
 for n in (1, 2, 3):
     time.sleep(3)
@@ -319,6 +326,23 @@ tap("Konten öffnen")
 shot("menue")
 tap("Einstellungen")
 shot("einstellungen")
+for page, name in (("Offline", "offline"), ("Verwendete Bibliotheken", "lizenzen")):
+    tap(page, wait=2)
+    shot(name)
+    if name == "lizenzen":
+        tap("Lizenztext", wait=2)
+        shot("lizenztext")
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(1)
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(2)
+adb("shell", "input", "swipe", "540", "1800", "540", "300", "300")
+adb("shell", "input", "swipe", "540", "1800", "540", "300", "300")
+time.sleep(2)
+shot("einstellungen_unten")
+for _ in range(3):
+    adb("shell", "input", "swipe", "540", "600", "540", "1900", "200")
+time.sleep(2)
 # Dauerverbindung einschalten: der Dienst muss starten, ohne abzustürzen
 adb("shell", "pm", "grant", "de.nico.mail", "android.permission.POST_NOTIFICATIONS")
 tap("Benachrichtigungen")

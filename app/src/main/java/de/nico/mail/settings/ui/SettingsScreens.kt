@@ -1,5 +1,6 @@
 package de.nico.mail.settings.ui
 
+import de.nico.mail.core.domain.Links
 import de.nico.mail.core.model.AccountLook
 import de.nico.mail.core.data.AccountImages
 import de.nico.mail.core.domain.formatSize
@@ -105,11 +106,17 @@ import de.nico.mail.core.model.Account
 import de.nico.mail.core.model.Settings
 import de.nico.mail.core.model.SwipeAction
 import de.nico.mail.core.storage.Store
+import de.nico.mail.core.model.notifyMode
+import androidx.compose.material.icons.outlined.SystemUpdate
+import de.nico.mail.core.model.NotifyMode
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import de.nico.mail.core.designsystem.LoadingBar
 
 /** Unterseiten der Einstellungen. */
 enum class SettingsPage(val title: String) {
     FOLDERS("Virtuelle Ordner"), BLOCKED("Blockierte Absender"), LOOK("Aussehen"), MAIL("Mail-Ansicht"),
-    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Sync über Drive"), AUTOREAD("Automatisch gelesen"), LICENSES("Verwendete Bibliotheken"), OFFLINE("Offline")
+    SWIPE("Wischen"), TICKER("Ordner-Ticker"), PRIVACY("Privatsphäre"), SIGNATURE("Signatur"), SYNC("Sync über Datei"), AUTOREAD("Automatisch gelesen"), LICENSES("Verwendete Bibliotheken"), OFFLINE("Offline")
 }
 
 /** Eine Gruppe zusammengehöriger Zeilen mit Überschrift. */
@@ -161,6 +168,56 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     if (title.isNotEmpty()) Text(title, Modifier.padding(start = 6.dp, top = 18.dp, bottom = 6.dp), color = Grey, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     else Spacer(Modifier.height(10.dp))
     Column(Modifier.fillMaxWidth().panel(18), content = content)
+}
+
+/** Offline lesen: erst der Zeitraum, darunter die Mindestmenge, unten was wirklich auf dem Handy liegt. */
+@Composable
+private fun Offline(model: AppModel, s: Settings, save: (Settings) -> Unit) {
+    // Laufend neu zählen, solange im Hintergrund geladen wird
+    var usage by remember { mutableStateOf(model.offlineUsage()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(400)
+            usage = withContext(Dispatchers.IO) { model.offlineUsage() }
+        }
+    }
+    val (count, bytes) = usage
+    // Aus dem Gespeicherten geschätzt, anfangs ein üblicher Wert
+    val each = if (count >= 10) bytes / count else 60_000L
+    val plan = remember(model.mails, s.offlineDays, s.offlineMin, s.rules) { model.offlinePlan() }
+    fun size(mails: Int) = "≈ ${formatSize(mails * each)}"
+
+    Text(
+        "Damit du Mails auch ohne Netz lesen kannst, legt die App ihren Text verschlüsselt auf dem Handy ab. Anhänge werden nicht gespeichert.",
+        Modifier.padding(start = 6.dp, end = 6.dp, top = 12.dp), color = Grey, fontSize = 13.sp, lineHeight = 18.sp,
+    )
+    Group("1 · ZEITRAUM") {
+        Choice("Alles aus den letzten", listOf(0, 3, 7, 14, 30), s.offlineDays, {
+            if (it == 0) "Aus" else "$it Tagen · ${size(model.offlineDays(it))}"
+        }) { save(s.copy(offlineDays = it)) }
+        if (s.offlineDays > 0) Text(
+            "Die letzten ${s.offlineDays} Tage sind gerade ${plan.days} Mails und belegen ${size(plan.days)}." +
+                if (plan.days >= AppModel.OFFLINE_MAX) " Mehr als ${AppModel.OFFLINE_MAX} werden je Zeitraum nicht geladen." else "",
+            Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), color = Green, fontSize = 13.sp, lineHeight = 18.sp,
+        )
+    }
+    Group("2 · MINDESTENS") {
+        Choice("Neueste relevante Mails", listOf(0, 50, 100, 250), s.offlineMin, { if (it == 0) "Keine" else "$it · ${size(it)}" }) {
+            save(s.copy(offlineMin = it))
+        }
+        Text(
+            "Gilt auch dann, wenn im Zeitraum oben weniger angekommen ist. Doppelte zählen nur einmal.",
+            Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), color = Grey, fontSize = 12.sp, lineHeight = 16.sp,
+        )
+    }
+    Group("GERADE AUF DEM HANDY") {
+        Entry(Icons.Outlined.Storage, "$count Mailtexte · ${formatSize(bytes)}", "Vorgesehen sind ${plan.total} Mails, ${size(plan.total)}")
+        if (model.offlineLeft > 0) {
+            Text("Lädt noch ${model.offlineLeft} …", Modifier.padding(start = 62.dp), color = Green, fontSize = 12.sp)
+            LoadingBar(Modifier.padding(bottom = 10.dp))
+        }
+    }
+    Text("Die Größen sind Schätzungen.", Modifier.padding(8.dp), color = Grey, fontSize = 12.sp)
 }
 
 @Composable
@@ -258,9 +315,13 @@ fun SettingsScreen(model: AppModel) {
                 Toggle("Sofort benachrichtigen", "Hält eine Verbindung offen: etwas mehr Akku und eine stille Dauer-Mitteilung", s.push) {
                     model.saveSettings(s.copy(push = it))
                 }
-                Toggle("Sonstige gesammelt melden", "Höchstens alle 10 Minuten, als aufklappbare Gruppe", s.notifyOther) {
-                    model.saveSettings(s.copy(notifyOther = it))
+                AutoRead.categories.sortedBy { it.first.isNotEmpty() }.forEach { (key, name) ->
+                    Choice(name, NotifyMode.entries, s.notifyMode(key), { it.label }) { model.saveSettings(s.copy(notifyBy = s.notifyBy + (key to it))) }
                 }
+                Text(
+                    "Gesammelt heißt: höchstens alle 10 Minuten, als aufklappbare Gruppe. Verdächtige Mails werden nie gemeldet.",
+                    Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp), color = Grey, fontSize = 12.sp, lineHeight = 16.sp,
+                )
                 Divider()
                 Entry(Icons.Outlined.NotificationsOff, "Nicht benachrichtigen", "Als Regel: Absender oder Wörter wählen, Aktion „Nicht benachrichtigen“", { model.go(Screen.Rules) })
                 NotificationStatus()
@@ -281,10 +342,19 @@ fun SettingsScreen(model: AppModel) {
             Divider()
             Entry(Icons.Outlined.Lock, "Privatsphäre", "Spam-Prüfung und Absender-Logos", { open(SettingsPage.PRIVACY) })
             Divider()
-            Entry(Icons.Outlined.Sync, "Sync über Drive", if (model.syncEnabled) "An" else "Aus", { open(SettingsPage.SYNC) })
+            Entry(Icons.Outlined.Sync, "Sync über Datei", if (model.syncEnabled) "An" else "Aus", { open(SettingsPage.SYNC) })
             Divider()
             Entry(Icons.Outlined.Info, "Verwendete Bibliotheken", "Lizenzen und Quellen", { open(SettingsPage.LICENSES) })
         }
+        Group("APP") {
+            val update = model.update
+            Entry(
+                Icons.Outlined.SystemUpdate, if (update.release == null) "Nach Update suchen" else "Update installieren", update.text,
+                { if (update.release == null) model.checkUpdate() else model.installUpdate() },
+            )
+            if (update.busy) LoadingBar(Modifier.padding(bottom = 8.dp))
+        }
+        VersionFooter()
     }
 
     account?.let { a ->
@@ -350,33 +420,7 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
                 }
             }
             SettingsPage.LICENSES -> Licenses()
-            SettingsPage.OFFLINE -> {
-                // Jede Sekunde neu zählen, solange im Hintergrund geladen wird
-                var usage by remember { mutableStateOf(model.offlineUsage()) }
-                LaunchedEffect(s.offlineDays, s.offlineMin) {
-                    while (true) {
-                        usage = model.offlineUsage()
-                        kotlinx.coroutines.delay(1000)
-                    }
-                }
-                val (count, bytes) = usage
-                // Aus dem Gespeicherten geschätzt, anfangs ein üblicher Wert
-                val each = if (count >= 10) bytes / count else 60_000L
-                Group("Immer behalten: die neuesten relevanten Mails") {
-                    Choice("Mindestens", listOf(0, 50, 100, 250), s.offlineMin, { if (it == 0) "Keine" else "$it · ≈ ${formatSize(it * each)}" }) {
-                        save(s.copy(offlineMin = it))
-                    }
-                }
-                Group("Zusätzlich alles aus den letzten Tagen") {
-                    Choice("Zeitraum", listOf(0, 3, 7, 14, 30), s.offlineDays, { if (it == 0) "Aus" else "$it Tage" }) {
-                        save(s.copy(offlineDays = it))
-                    }
-                }
-                Group("Belegt") {
-                    Entry(Icons.Outlined.Storage, "$count Mailtexte", "${formatSize(bytes)}, verschlüsselt auf dem Handy")
-                }
-                Text("Gespeichert werden Texte, keine Anhänge. Die MB-Angaben sind Schätzungen.", Modifier.padding(8.dp), color = Grey, fontSize = 12.sp)
-            }
+            SettingsPage.OFFLINE -> Offline(model, s, save = ::save)
             SettingsPage.AUTOREAD -> {
                 Group("Nach wie vielen Tagen") {
                     AutoRead.categories.forEach { (key, name) ->
@@ -472,7 +516,7 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
                         Divider()
                         Entry(Icons.Outlined.Close, "Sync beenden", "Die Datei bleibt erhalten", { model.stopSync() })
                     } else {
-                        Entry(Icons.Outlined.Add, "Neue Sync-Datei anlegen", "Im nächsten Schritt Google Drive wählen", { create.launch("nico-mail-einstellungen.json") })
+                        Entry(Icons.Outlined.Add, "Neue Sync-Datei anlegen", "Im nächsten Schritt den Ort wählen, z. B. Google Drive", { create.launch("nico-mail-einstellungen.json") })
                         Divider()
                         Entry(Icons.Outlined.FileOpen, "Vorhandene Datei übernehmen", "Zweites Gerät oder nach Neuinstallation", { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) })
                     }

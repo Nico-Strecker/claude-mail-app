@@ -218,3 +218,70 @@ Umbau (Plan freigegeben)
 - [x] F16 Debug-Fenster neu gegliedert; Kopfzeilen ganz unten, weiterleiten/teilen/kopieren
 - [x] F17 GPL-Liste ersetzt: nur noch MIT- und Unlicense-Listen
 - [ ] F12 Liste zum Prüfen aller bisherigen Wünsche im neuen (umgebauten) Stand, dann abarbeiten
+
+## Wünsche vom 28.12. (23:18) und 29.12. (04:04)
+
+- [x] N1 Kopfzeilen brechen um; Knopf wie in JetBrains schaltet auf seitliches Scrollen; deutlich schönere Darstellung
+- [x] N2 Links im Debug (z. B. Favicon) anklickbar, mit Hinweis, dass eine externe Seite geöffnet wird
+- [x] N3 KI auf dem Gerät (AICore): KI-Knopf als erstes Element in der Relevant/Sonstige-Pille, so breit wie hoch, nur wenn vorhanden
+- [x] N4 KI: Fragen zu Mails; Zusammenfassung 24 h / 7 Tage; wichtigste Infos richtig cool dargestellt
+- [x] N5 Kalender durchsuchen; am Gerät zu bestätigen
+- [x] N6 Regeln und virtuelle Ordner anlegen: Ablauf und Oberfläche neu, Name erst am Ende; am Gerät zu bestätigen
+- [x] N7 Offline: besser erklären; MB-Schätzung auch je Tage; erst Zeitraum ("so viel belegen die letzten 7 Tage, so viele Mails"), darunter Mindestmenge
+- [x] N8 Offline: "Belegt" aktualisiert sich viel zu langsam
+- [x] N9 Lizenztexte werden nicht angezeigt; schönere Knöpfe
+- [x] N10 Jede Sperrliste in eigener Box
+- [x] N11 "Sync über Drive" heißt "Sync über Datei"
+- [x] N12 Klar unterscheidbar: Filter aktiv, Sortierung aktiv oder beides
+- [x] N13 Phishing-Mail (Kontoverifizierung) allgemein erkennen, kein Filter nur für diese eine
+- [x] N14 Spam-Leiste beim Verschieben bleibt zu lange stehen
+- [x] N15 Update-Knopf in den Einstellungen
+- [x] N16 Version ganz unten in den Einstellungen, beim Antippen ein kleines Easter Egg
+- [x] N17 Je Kategorie wählen: sofort benachrichtigen oder gesammelt alle 10 Minuten
+- [x] N18 Die Farbe heißt "Hellgrün"
+- [x] N19 Eigene Farbe: wirkt sofort beim Ziehen, mit kleiner Vorschau
+- [x] N20 Absturz beim Antippen des KI-Knopfs nach "Modell laden" (29.12. 04:28): Absicherungen eingebaut, am Gerät noch zu bestätigen
+- [x] N21 KI-Knopf und Überblick schlicht ins bestehende Aussehen einfügen (29.12. 04:28)
+- [x] N22 KI arbeitet mit Werkzeugen: erst planen, dann zählen/suchen/auswählen/lesen; kennt das Gespräch (29.12. 04:38)
+- [x] N23 Benachrichtigung, wenn die KI-Antwort da ist (29.12. 04:39). Einschränkung: Android rechnet nur, solange die App vorn ist
+- [x] N24 KI-Ablehnung darf die App nie beenden; Absturzbericht mit Build-Nummer (29.12. 14:05)
+- [x] N25 "Gelesen" in der Benachrichtigung schließt die Leiste nicht (29.12. 14:05), am Gerät zu bestätigen
+- [x] N26 Unerkannte "Amtsgericht"-Mail; Absenderprüfung allgemeiner mit Punkten für Name vor und nach dem @ (29.12. 04:35, 14:05)
+- [x] N27 Von Hand als Spam markierte Mails gesammelt exportieren (unter Spam), um die Filter zu verbessern (29.12. 19:03)
+- [x] N28 Schreiben: nach Auswahl eines Adress-Vorschlags steht der Cursor am Ende
+- [x] N29 Mail schreiben: Bedienung grundlegend neu (Kapseln, großes Textfeld, Leiste über der Tastatur); am Gerät zu bestätigen
+- [x] N30 "Vermutlich Spam" bleibt auch ohne Netz sichtbar (30.12. 00:10)
+- [x] N31 Frage: Warum lädt April früher als der Rest? Antwort: vermutlich laden die Konten in 500er-Schritten; ein ruhiges Konto reicht damit viel weiter zurück
+- [x] N32 Unscharfe Treffer anders darstellen und filterbar machen, gut in die Oberfläche eingefügt
+  - [x] Neu nach Kritik: eigener klappbarer Abschnitt "Ähnliche Treffer", sofort sichtbar (30.12. 00:47)
+- [x] N33 Debug-Ansicht für Suchergebnisse (warum wurde etwas gefunden)
+  - [x] Neu nach Kritik: eigenes Fenster mit Suchlauf und Begründungen (30.12. 00:48)
+- [x] N34 Kalender: ältere Termine sehen; hochscrollen bzw. Leiste nach rechts wischen und kurz halten, mit Animation; am Gerät zu bestätigen
+- [x] N35 KI: einzelne, getrennte Chats (bleiben verschlüsselt gespeichert); am Gerät zu bestätigen
+- [x] N36 KI: bei unklarem Absender nachfragen ("Jürgen": welche Adresse?); bei Firmen wie Amazon alle Adressen zusammen, ohne Nachfrage
+- [x] N37 Absturz beim Aufklappen der Header (Build 151)
+- [x] N38 Fehler "BAD Could not parse command" bei der Suche mit Umlauten (Gmail)
+- [x] N39 KI antwortet mit Paketen auf andere Fragen; findet genannte Adressen nicht; liest die Mail nicht
+
+N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen.
+
+- [x] N40 Generelle Lösungen statt Muster nach Beispielen: Spam, KI-Chat und überall sonst (30.12. 00:44)
+  - [x] Behörden-Wortliste entfernt
+  - [x] Ähnlichkeitserkennung wieder ausgebaut: markierte normale Newsletter als Spam (30.12. 05:12)
+  - [x] Spam neu bewertet: wem man selbst geschrieben hat, den treffen weiche Hinweise nicht mehr (30.12. 22:30); am Gerät zu beobachten
+  - [x] KI: Pakete-Sonderwerkzeug und Wortlisten entfernt; eine Suche für jede Frage
+  - [x] Rest geprüft: Erkennung und Kategorien sind allgemeine Regeln; Suchmaschinen- und .com.de-Regel sind jetzt weiche Hinweise
+- [x] N41 KI als Schleife: Frage verstehen, suchen, Mail für Mail prüfen, neu suchen, antworten; bei mehreren Personen nachfragen (30.12. 05:22); am Gerät zu bestätigen
+- [x] N42 KI sucht parallel, mit mehreren Namen nach Wichtigkeit (30.12. 05:44)
+- [x] N43 KI sucht gezielt nach dem Absender (30.12. 05:46)
+- [ ] N44 KI (30.12. 05:56): schneller; nicht gleichzeitig Absender und Inhalt suchen; Zählen und Fragen nicht verwechseln (gebaut, am Gerät zu bestätigen)
+- [x] N45 KI: das Modell bestimmt den Absender (30.12. 12:06); Link aus der Mail anzeigen; am Gerät zu bestätigen
+- [x] N46 KI-Chat als eigenes Fenster im Stil üblicher KI-Apps (30.12. 13:11); am Gerät zu bestätigen
+- [ ] N47 KI-Antworten später noch einmal gemeinsam durchgehen (noch holprig)
+- [x] N48 DHL stand als "Blockiert" da: "Ist Spam" blockiert nicht mehr still; "Kein Spam"/"Vertrauen" heben Blockaden auf; "Freigeben" in Liste und Mail (30.12. 16:54); am Gerät zu bestätigen
+- [x] N49 Mail-Ansicht: Empfänger sichtbar, aufklappbar mit Von/An/Cc/Postfach (30.12. 16:54)
+- [x] N50 Kalender: Lupe sauber eingebaut, Monat ist die Überschrift (30.12. 16:54)
+- [x] N51 Vertraute Absender: saubere https-Links öffnen ohne Rückfrage (30.12. 16:54)
+- [x] N52 Langer Anhangname: Endung bleibt sichtbar (30.12. 16:54)
+- [x] N53 KI: Werkzeug "Adresse heraussuchen"; Aktion "Mail vorschreiben" mit Rückfragen, gemerkten Antworten und Empfänger-Auswahl (30.12. 21:51); am Gerät zu bestätigen
+- [x] N54 Vorschreiben: eigene Vorlagen speichern und löschen, gemerkte Angaben löschen (30.12. 23:00); am Gerät zu bestätigen

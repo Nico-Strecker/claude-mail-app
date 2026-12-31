@@ -1,6 +1,17 @@
 package de.nico.mail.folders.ui
 
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.saveable.rememberSaveable
+import de.nico.mail.core.designsystem.Line
 import androidx.compose.material.icons.outlined.Star
 import de.nico.mail.core.designsystem.White
 import androidx.compose.ui.graphics.Color
@@ -83,6 +94,15 @@ private fun icon(field: Field) = when (field) {
     Field.AGE -> Icons.Outlined.Schedule
 }
 
+private fun icon(action: RuleAction) = when (action) {
+    RuleAction.READ -> Icons.Outlined.DoneAll
+    RuleAction.ARCHIVE -> Icons.Outlined.Archive
+    RuleAction.TRASH -> Icons.Outlined.Delete
+    RuleAction.SPAM -> Icons.Outlined.Report
+    RuleAction.RELEVANT -> Icons.Outlined.Star
+    RuleAction.SILENT -> Icons.Outlined.NotificationsOff
+}
+
 private fun describe(c: Condition) = when (c.field) {
     Field.ATTACHMENT -> "Hat einen Anhang"
     Field.AGE -> "Älter als ${c.value} Tage"
@@ -95,15 +115,86 @@ private fun Card(content: @Composable () -> Unit) = Column(
     verticalArrangement = Arrangement.spacedBy(8.dp),
 ) { content() }
 
-/** Großes Namensfeld mit Symbol. */
+/** Vorschlag aus der ersten Bedingung: aus „info@muster.de“ wird „Muster“. */
+private fun suggestion(c: Condition?, taken: List<String>): String {
+    val base = when (c?.field) {
+        Field.FROM -> c.value.substringAfter('@').let { if ('.' in it) it.split('.').dropLast(1).last() else it }
+        Field.SUBJECT -> c.value
+        Field.ATTACHMENT -> "Mit Anhang"
+        Field.AGE -> "Älter als ${c.value} Tage"
+        null -> ""
+    }.take(30).replaceFirstChar { it.uppercase() }
+    if (base.isEmpty()) return ""
+    return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { name -> taken.none { it.equals(name, true) } }
+}
+
+/**
+ * Anlegen in drei Schritten: welche Mails, was passiert, wie heißt es. Beim Bearbeiten sind alle Schritte
+ * frei anwählbar und Speichern geht jederzeit.
+ */
 @Composable
-private fun NameCard(symbol: ImageVector, label: String, name: String, change: (String) -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(PillFill)
-        .border(1.dp, PillBorder, RoundedCornerShape(20.dp)).padding(14.dp),
-    verticalAlignment = Alignment.CenterVertically,
+private fun Steps(
+    title: String, editing: Boolean, close: () -> Unit, ready: Boolean, valid: Boolean, save: () -> Unit,
+    content: @Composable (Int) -> Unit,
 ) {
-    Box(Modifier.size(46.dp).clip(CircleShape).background(GreenDark), contentAlignment = Alignment.Center) { Icon(symbol, null, tint = Green) }
-    Input(label, name, Modifier.padding(start = 12.dp), onChange = change)
+    var step by rememberSaveable { mutableStateOf(0) }
+    val names = listOf("Welche Mails", "Was passiert", "Name")
+    fun back() = if (step > 0) step-- else close()
+    BackHandler(step > 0) { step-- }
+    Column(Modifier.fillMaxSize()) {
+        Header(title, ::back)
+        Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            names.forEachIndexed { i, label ->
+                val line by animateColorAsState(if (i <= step) Green else Line, label = "schritt")
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(enabled = editing || i < step || ready) { step = i }.padding(vertical = 6.dp)) {
+                    Box(Modifier.fillMaxWidth().height(4.dp).background(line, CircleShape))
+                    Text(label, Modifier.padding(top = 6.dp), color = if (i == step) White else Grey, fontSize = 12.sp, maxLines = 1)
+                }
+            }
+        }
+        AnimatedContent(
+            step, Modifier.weight(1f),
+            transitionSpec = {
+                val forward = targetState > initialState
+                (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn()) togetherWith
+                    (slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut())
+            },
+            label = "seite",
+        ) { at ->
+            Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 14.dp).padding(bottom = 24.dp)) { content(at) }
+        }
+        Row(Modifier.padding(14.dp).imePadding(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Beim Bearbeiten muss man nicht bis ans Ende
+            if (editing && step < 2) TextButton(save, Modifier.height(52.dp), enabled = valid) { Text("Speichern") }
+            Button(
+                { if (step < 2) step++ else save() }, Modifier.weight(1f).height(52.dp),
+                enabled = if (step < 2) ready else valid, shape = CircleShape,
+            ) { Text(if (step < 2) "Weiter" else "Speichern", fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** Zeigt, was gerade passen würde: die Zahl und die neuesten Beispiele. */
+@Composable
+private fun Preview(hits: List<Mail>) = Card {
+    Text(
+        when (hits.size) { 0 -> "Passt gerade auf keine Mail"; 1 -> "Passt gerade auf 1 Mail"; else -> "Passt gerade auf ${hits.size} Mails" },
+        fontWeight = FontWeight.Bold, color = if (hits.isEmpty()) Grey else Green,
+    )
+    hits.take(4).forEach { m ->
+        Column {
+            Text(m.from, fontSize = 13.sp, color = White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(m.subject, fontSize = 12.sp, color = Grey, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Letzter Schritt: alles in einem Satz, darunter der Name (schon vorgeschlagen). */
+@Composable
+private fun NameStep(summary: String, name: String, duplicate: Boolean, change: (String) -> Unit) {
+    Card { Text(summary, color = White, fontSize = 15.sp, lineHeight = 22.sp) }
+    Input("Name", name, Modifier.padding(top = 8.dp), onChange = change)
+    if (duplicate) Text("Diesen Namen gibt es schon.", Modifier.padding(top = 4.dp), color = Red)
 }
 
 /** Bedingungen einer Gruppe samt Eingabe für die nächste. */
@@ -150,7 +241,7 @@ private fun Conditions(conditions: List<Condition>, joiner: String, senders: Lis
             if (field == Field.ATTACHMENT) add("") else if (value.isNotBlank()) add(value.trim())
         }) { Icon(if (editing == null) Icons.Outlined.Add else Icons.Outlined.Check, if (editing == null) "Bedingung hinzufügen" else "Änderung fertig", tint = Green) }
     }
-    // Vorschläge aus den eigenen Mails: "datev" findet benachrichtigungen@datev.de
+    // Vorschläge aus den eigenen Mails: "muster" findet benachrichtigungen@muster.example
     if (field == Field.FROM && value.length >= 2) {
         senders.asSequence().filter { it.contains(value.trim(), true) }.take(5).forEach { address ->
             Text(
@@ -189,47 +280,58 @@ private fun SaveButton(label: String, enabled: Boolean, save: () -> Unit) =
 @Composable
 fun FolderEditScreen(model: AppModel, original: String?) {
     val existing = model.folders.firstOrNull { it.name == original }
-    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var typed by rememberSaveable { mutableStateOf(existing?.name) }
     var conditions by remember { mutableStateOf(existing?.conditions ?: emptyList()) }
     var all by remember { mutableStateOf(existing?.all ?: false) }
     var hide by remember { mutableStateOf(existing?.hide ?: false) }
     var ticker by remember { mutableStateOf(existing?.ticker ?: TickerMode.BOTH) }
+    // Ohne eigene Eingabe gilt der Vorschlag
+    val name = typed ?: suggestion(conditions.firstOrNull(), model.folders.map { it.name })
     val duplicate = model.folders.any { it.name.equals(name.trim(), true) && it.name != original }
     val draft = Folder(name.trim(), conditions, hide, ticker, existing?.manual ?: emptySet(), all)
     val senders = rememberSenders(model)
+    // Ein leerer Ordner zum Einsortieren von Hand ist erlaubt
+    val valid = name.isNotBlank() && !duplicate
 
-    Column(Modifier.fillMaxSize()) {
-        Header(if (existing == null) "Neuer Ordner" else "Ordner bearbeiten", { model.back() })
-        Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 14.dp)) {
-            NameCard(Icons.Outlined.FolderIcon, "Name (z. B. Rechnungen)", name) { name = it }
-            if (duplicate) Text("Diesen Namen gibt es schon.", color = Red)
-            Card {
-                Text("Welche Mails gehören hinein?", fontWeight = FontWeight.Bold)
-                Segmented(listOf("Eine reicht (ODER)", "Alle nötig (UND)"), if (all) 1 else 0) { all = it == 1 }
-                Conditions(conditions, if (all) "UND" else "ODER", senders) { conditions = it }
-                // Live-Vorschau, was die Regel jetzt treffen würde
-                if (conditions.isNotEmpty()) Text("Passt gerade auf ${model.visibleMails.count(draft::matches)} Mails", color = Grey, fontSize = 13.sp)
+    Steps(
+        if (existing == null) "Neuer Ordner" else "Ordner bearbeiten", existing != null, { model.back() }, ready = true, valid = valid,
+        save = {
+            model.saveFolders(model.folders.filterNot { it.name == original } + draft)
+            model.back()
+        },
+    ) { step ->
+        when (step) {
+            0 -> {
+                Card {
+                    Text("Welche Mails gehören hinein?", fontWeight = FontWeight.Bold)
+                    Segmented(listOf("Eine reicht (ODER)", "Alle nötig (UND)"), if (all) 1 else 0) { all = it == 1 }
+                    Conditions(conditions, if (all) "UND" else "ODER", senders) { conditions = it }
+                    if (conditions.isEmpty()) Text("Ohne Bedingung sortierst du Mails von Hand ein.", color = Grey, fontSize = 13.sp)
+                }
+                if (conditions.isNotEmpty()) Preview(remember(conditions, all, model.visibleMails) { model.visibleMails.filter(draft::matches) })
             }
-            Switched("Aus Haupt-Posteingang ausblenden", "Mails erscheinen nur in diesem Ordner", hide) { hide = it }
-            Card {
-                Text("Im Ticker zeigen", fontWeight = FontWeight.Bold)
-                TickerMode.entries.forEach { mode ->
-                    Text(
-                        mode.label,
-                        Modifier.fillMaxWidth().clip(CircleShape).background(if (ticker == mode) GreenDark else Panel)
-                            .clickable { ticker = mode }.padding(horizontal = 16.dp, vertical = 10.dp),
-                        color = if (ticker == mode) Green else Grey,
-                    )
+            1 -> {
+                Switched("Aus Haupt-Posteingang ausblenden", "Mails erscheinen nur in diesem Ordner", hide) { hide = it }
+                Card {
+                    Text("Im Ticker zeigen", fontWeight = FontWeight.Bold)
+                    TickerMode.entries.forEach { mode ->
+                        Text(
+                            mode.label,
+                            Modifier.fillMaxWidth().clip(CircleShape).background(if (ticker == mode) GreenDark else Panel)
+                                .clickable { ticker = mode }.padding(horizontal = 16.dp, vertical = 10.dp),
+                            color = if (ticker == mode) Green else Grey,
+                        )
+                    }
                 }
             }
-            SaveButton("Ordner speichern", name.isNotBlank() && !duplicate) {
-                model.saveFolders(model.folders.filterNot { it.name == original } + draft)
-                model.back()
+            else -> {
+                val which = conditions.joinToString(if (all) " und " else " oder ", transform = ::describe).ifEmpty { "Von Hand einsortierte Mails" }
+                NameStep(which + if (hide) "\n→ nur in diesem Ordner" else "\n→ auch im Posteingang", name, duplicate) { typed = it }
+                if (existing != null) TextButton({
+                    model.saveFolders(model.folders - existing)
+                    model.home()
+                }) { Text("Ordner löschen (Mails bleiben erhalten)", color = Red) }
             }
-            if (existing != null) TextButton({
-                model.saveFolders(model.folders - existing)
-                model.home()
-            }) { Text("Ordner löschen (Mails bleiben erhalten)", color = Red) }
         }
     }
 }
@@ -261,70 +363,69 @@ fun RulesScreen(model: AppModel) {
 fun RuleEditScreen(model: AppModel, original: String?) {
     val rules = model.settings.rules
     val existing = rules.firstOrNull { it.name == original }
-    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var typed by rememberSaveable { mutableStateOf(existing?.name) }
     var groups by remember { mutableStateOf(existing?.groups ?: listOf(emptyList())) }
     var old by remember { mutableStateOf(existing != null && existing.since == 0L) }
     var action by remember { mutableStateOf(existing?.action ?: RuleAction.READ) }
-    val duplicate = rules.any { it.name.equals(name.trim(), true) && it.name != original }
     val filled = groups.filter { it.isNotEmpty() }
+    val name = typed ?: suggestion(filled.firstOrNull()?.firstOrNull(), rules.map { it.name })
+    val duplicate = rules.any { it.name.equals(name.trim(), true) && it.name != original }
     val senders = rememberSenders(model)
 
-    Column(Modifier.fillMaxSize()) {
-        Header(if (existing == null) "Neue Regel" else "Regel bearbeiten", { model.back() })
-        Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 14.dp)) {
-            NameCard(Icons.Outlined.DoneAll, "Name (z. B. Werbung still)", name) { name = it }
-            if (duplicate) Text("Diesen Namen gibt es schon.", color = Red)
-            groups.forEachIndexed { i, group ->
-                Text(if (i == 0) "WENN" else "ODER WENN", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
+    Steps(
+        if (existing == null) "Neue Regel" else "Regel bearbeiten", existing != null, { model.back() },
+        ready = filled.isNotEmpty(), valid = name.isNotBlank() && !duplicate && filled.isNotEmpty(),
+        save = {
+            val since = if (old) 0L else existing?.since?.takeIf { it > 0 } ?: System.currentTimeMillis()
+            model.saveRules(rules.filterNot { it.name == original } + Rule(name.trim(), filled, since, action))
+            model.back()
+        },
+    ) { step ->
+        when (step) {
+            0 -> {
+                groups.forEachIndexed { i, group ->
+                    Text(if (i == 0) "WENN" else "ODER WENN", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp, top = 6.dp))
+                    Card {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Alle diese treffen zu (UND)", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            if (groups.size > 1) IconButton({ groups = groups.filterIndexed { j, _ -> j != i } }) { Icon(Icons.Outlined.Close, "Gruppe entfernen") }
+                        }
+                        // Schlüssel: nach dem Entfernen einer Gruppe darf die Eingabe nicht mitwandern
+                        androidx.compose.runtime.key(groups.size, i) {
+                            Conditions(group, "UND", senders) { changed -> groups = groups.mapIndexed { j, g -> if (j == i) changed else g } }
+                        }
+                    }
+                }
+                if (groups.last().isNotEmpty()) TextButton({ groups = groups + listOf(emptyList()) }) { Text("+ ODER-Gruppe") }
+                if (filled.isNotEmpty()) Preview(remember(filled, model.visibleMails) { model.visibleMails.filter(Rule("", filled)::matches) })
+            }
+            1 -> {
                 Card {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Alle diese treffen zu (UND)", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                        if (groups.size > 1) IconButton({ groups = groups.filterIndexed { j, _ -> j != i } }) { Icon(Icons.Outlined.Close, "Gruppe entfernen") }
-                    }
-                    // Schlüssel: nach dem Entfernen einer Gruppe darf die Eingabe nicht mitwandern
-                    androidx.compose.runtime.key(groups.size, i) {
-                        Conditions(group, "UND", senders) { changed -> groups = groups.mapIndexed { j, g -> if (j == i) changed else g } }
-                    }
-                }
-            }
-            if (groups.last().isNotEmpty()) TextButton({ groups = groups + listOf(emptyList()) }) { Text("+ ODER-Gruppe") }
-            Text("DANN", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp, top = 6.dp))
-            Card {
-                RuleAction.entries.forEach { option ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(CircleShape).background(if (option == action) GreenDark else Color.Transparent)
-                            .clickable { action = option }.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            when (option) {
-                                RuleAction.READ -> Icons.Outlined.DoneAll
-                                RuleAction.ARCHIVE -> Icons.Outlined.Archive
-                                RuleAction.TRASH -> Icons.Outlined.Delete
-                                RuleAction.SPAM -> Icons.Outlined.Report
-                                RuleAction.RELEVANT -> Icons.Outlined.Star
-                                RuleAction.SILENT -> Icons.Outlined.NotificationsOff
-                            },
-                            null, tint = if (option == action) Green else Grey,
-                        )
-                        Text(option.label, Modifier.padding(start = 12.dp), fontWeight = FontWeight.Bold, color = if (option == action) Green else White)
+                    RuleAction.entries.forEach { option ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(CircleShape).background(if (option == action) GreenDark else Color.Transparent)
+                                .clickable { action = option }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(icon(option), null, tint = if (option == action) Green else Grey)
+                            Text(option.label, Modifier.padding(start = 12.dp), fontWeight = FontWeight.Bold, color = if (option == action) Green else White)
+                        }
                     }
                 }
+                if (action.marks) Switched("Auch vorhandene ungelesene", "Sonst nur Mails, die ab jetzt ankommen", old) { old = it }
+                if (old && action.move != null) Text(
+                    "Achtung: verschiebt beim Speichern auch alle vorhandenen ungelesenen Mails, die passen.",
+                    color = Red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp),
+                )
             }
-            if (action.marks) Switched("Auch vorhandene ungelesene", "Sonst nur Mails, die ab jetzt ankommen", old) { old = it }
-            if (old && action.move != null) Text(
-                "Achtung: verschiebt beim Speichern auch alle vorhandenen ungelesenen Mails, die passen.",
-                color = Red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp),
-            )
-            SaveButton("Regel speichern", name.isNotBlank() && !duplicate && filled.isNotEmpty()) {
-                val since = if (old) 0L else existing?.since?.takeIf { it > 0 } ?: System.currentTimeMillis()
-                model.saveRules(rules.filterNot { it.name == original } + Rule(name.trim(), filled, since, action))
-                model.back()
+            else -> {
+                val which = filled.joinToString("\noder wenn ") { g -> g.joinToString(" und ", transform = ::describe) }
+                NameStep("Wenn $which\n→ ${action.label}", name, duplicate) { typed = it }
+                if (existing != null) TextButton({
+                    model.saveRules(rules - existing)
+                    model.back()
+                }) { Text("Regel löschen", color = Red) }
             }
-            if (existing != null) TextButton({
-                model.saveRules(rules - existing)
-                model.back()
-            }) { Text("Regel löschen", color = Red) }
         }
     }
 }

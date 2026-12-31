@@ -6,7 +6,7 @@ Status: Angenommen
 Die bisherige Mail-App nervt. Die eigene App soll fertig und poliert wirken, kein Prototyp.
 
 ## Entscheidung
-- Dunkler Modus: Schwarz als Grund, gedecktes DATEV-Grün (#94B872), nicht knallig.
+- Dunkler Modus: Schwarz als Grund, gedecktes Hellgrün (#94B872), nicht knallig.
 - Karten mit sichtbaren, abgerundeten Rändern; auch Umschalter und Leisten haben denselben Rand.
 - Keine harten Kanten: Verläufe unter dem Kopf in Grün, beim Wischen läuft die Farbe weich aus.
 - Bündige, gleiche Abstände; Abstand zwischen Mails eng.

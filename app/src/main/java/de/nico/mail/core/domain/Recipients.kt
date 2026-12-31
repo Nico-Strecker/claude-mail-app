@@ -34,6 +34,20 @@ object Recipients {
         return (known + others).distinct().filter { it.contains(part, true) && it !in taken }.take(limit)
     }
 
+    /** Fertige Empfänger und das noch Getippte; ohne [editing] ist auch das letzte Stück fertig. */
+    fun parts(field: String, editing: Boolean): Pair<List<String>, String> {
+        val cut = maxOf(field.lastIndexOf(','), field.lastIndexOf(';'))
+        val done = (if (editing) field.take(cut + 1) else field).split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        return done to (if (editing) field.substring(cut + 1).trimStart() else "")
+    }
+
+    /** Neuer Feldinhalt: Komma, Semikolon oder Leerzeichen hinter einer Adresse schließen sie ab. */
+    fun type(done: List<String>, input: String): String {
+        val head = done.joinToString("") { "$it, " }
+        val closed = input.length > 1 && input.last() in ",; " && '@' in input
+        return head + if (closed) "${input.dropLast(1).trim()}, " else input
+    }
+
     fun complete(field: String, pick: String): String {
         val cut = maxOf(field.lastIndexOf(','), field.lastIndexOf(';'))
         return (if (cut < 0) "" else field.substring(0, cut + 1) + " ") + pick + ", "

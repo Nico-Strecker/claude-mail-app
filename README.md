@@ -14,6 +14,9 @@ In PowerShell (Java nötig), außerhalb des Repos:
 Dann unter GitHub > Settings > Secrets and variables > Actions anlegen:
 `SIGNING_KEYSTORE` (Zwischenablage) und `SIGNING_PASSWORD` (dein Keystore-Passwort). Die Datei sicher aufheben.
 
+Mit hinterlegtem Schlüssel veröffentlicht jeder Build auf `main` die APK als Release; der Knopf
+„Nach Update suchen“ in den Einstellungen lädt und installiert sie.
+
 ## Sync (optional)
 In den Einstellungen eine Sync-Datei anlegen und dabei Google Drive wählen; auf dem zweiten Gerät dieselbe Datei
 übernehmen. Kein Cloud-Projekt nötig. Die Datei enthält Ordner, Regeln und Einstellungen, nie Passwörter.

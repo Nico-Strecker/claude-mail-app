@@ -3,6 +3,7 @@ package de.nico.mail.core.network
 import de.nico.mail.core.domain.decodeEntities
 import com.sun.mail.imap.IMAPFolder
 import com.sun.mail.imap.IMAPStore
+import com.sun.mail.imap.protocol.IMAPProtocol
 import java.io.ByteArrayOutputStream
 import java.util.Date
 import java.util.Properties
@@ -61,6 +62,19 @@ object MailClient {
         putAll(testProps)
     }
 
+    /**
+     * Die Bibliothek schaltet bei Gmail von selbst "UTF8=ACCEPT" ein und schickt Suchworte mit Umlauten dann in einer
+     * Form, die Gmail mit "BAD Could not parse command" ablehnt. Ohne die Erweiterung sendet sie "CHARSET UTF-8".
+     */
+    private fun newStore(session: Session): IMAPStore = object : IMAPStore(session, javax.mail.URLName("imaps", null, -1, null, null, null), "imaps", true) {
+        override fun newIMAPProtocol(host: String?, port: Int): IMAPProtocol =
+            object : IMAPProtocol(name, host, port, this.session.properties, isSSL, this.logger) {
+                override fun enable(cap: String) {
+                    if (!cap.equals("UTF8=ACCEPT", true)) super.enable(cap)
+                }
+            }
+    }
+
     /** Eigene Verbindungen für Laden, Suchen und Öffnen, damit nichts aufeinander wartet. */
     private enum class Lane { SYNC, USER, SEARCH }
 
@@ -68,15 +82,20 @@ object MailClient {
         var store: IMAPStore? = null
     }
 
-    private val pool = java.util.concurrent.ConcurrentHashMap<Pair<Account, Lane>, Connection>()
+    private val pool = java.util.concurrent.ConcurrentHashMap<Triple<Account, Lane, Int>, Connection>()
+
+    /** Gesucht wird über mehrere Verbindungen gleichzeitig. */
+    private const val SEARCH_LANES = 3
+    private val turn = java.util.concurrent.atomic.AtomicInteger()
 
     /** Verbindung wiederverwenden statt für jede Aktion neu anzumelden. */
     private fun <T> withStore(a: Account, lane: Lane = Lane.USER, block: (IMAPStore) -> T): T {
-        val connection = pool.getOrPut(a to lane) { Connection() }
+        val slot = if (lane == Lane.SEARCH) Math.floorMod(turn.getAndIncrement(), SEARCH_LANES) else 0
+        val connection = pool.getOrPut(Triple(a, lane, slot)) { Connection() }
         synchronized(connection) {
             // isConnected prüft mit NOOP, ob der Server die Verbindung noch hält
             val store = connection.store?.takeIf { it.isConnected }
-                ?: (Session.getInstance(imapProps()).getStore("imaps") as IMAPStore).also {
+                ?: newStore(Session.getInstance(imapProps())).also {
                     it.connect(a.imapHost, a.imapPort, a.email, a.password)
                     connection.store = it
                 }
@@ -97,7 +116,7 @@ object MailClient {
     fun watch(a: Account, open: (AutoCloseable) -> Unit, changed: () -> Unit) {
         // Server beenden IDLE nach rund 29 Minuten; danach gilt die Verbindung als tot und wird neu aufgebaut
         val props = imapProps().apply { put("mail.imaps.timeout", (28 * 60_000).toString()) }
-        val store = Session.getInstance(props).getStore("imaps") as IMAPStore
+        val store = newStore(Session.getInstance(props))
         open(AutoCloseable { store.close() })
         store.use {
             it.connect(a.imapHost, a.imapPort, a.email, a.password)
@@ -316,6 +335,7 @@ object MailClient {
         if (q.unread) terms += FlagTerm(Flags(Flags.Flag.SEEN), false)
         // Einen Tag Luft: der Server vergleicht nur das Datum, genau gefiltert wird am Gerät
         if (q.since > 0) terms += ReceivedDateTerm(ComparisonTerm.GE, Date(q.since - 86_400_000L))
+        if (q.until > 0) terms += ReceivedDateTerm(ComparisonTerm.LT, Date(q.until))
         return if (terms.size > 1) AndTerm(terms.toTypedArray()) else terms.firstOrNull()
     }
 
@@ -379,6 +399,20 @@ object MailClient {
 
     private fun fileName(p: Part) = p.fileName?.let { runCatching { MimeUtility.decodeText(it) }.getOrDefault(it) }
 
+    /** Sucht eine gemerkte Mail wieder (ihre Nummer ändert sich beim Verschieben) und liefert sie im Original. */
+    fun original(a: Account, address: String, date: Long, subject: String): ByteArray? {
+        for (box in listOf(Mailbox.SPAM, Mailbox.INBOX, Mailbox.ARCHIVE, Mailbox.TRASH)) {
+            val found = reading(a, box) { folder ->
+                folder.search(FromStringTerm(address)).takeLast(50).firstOrNull { m ->
+                    val mail = toMail(a, box, folder, m, "")
+                    mail.date == date && mail.subject == subject
+                }?.let { m -> if (m.size > 5_000_000) null else ByteArrayOutputStream().also { m.writeTo(it) }.toByteArray() }
+            }
+            if (found != null) return found
+        }
+        return null
+    }
+
     /** Die Mail im Originalformat (.eml, RFC 822) samt Anhängen. */
     fun raw(a: Account, box: Mailbox, uid: Long): ByteArray = withBox(a, box) { _, folder ->
         val m = folder.getMessageByUID(uid) ?: error("Mail nicht mehr vorhanden")
@@ -387,6 +421,21 @@ object MailClient {
 
     fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true, background: Boolean = false): Body = withBox(a, box, lane = background) { _, folder ->
         val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
+        read(m).also { if (markRead) folder.setFlags(arrayOf<Message>(m), Flags(Flags.Flag.SEEN), true) }
+    }
+
+    /** Viele Texte auf einmal fürs Offline-Lesen: Ordner und Aufbau der Mails werden nur einmal abgefragt. */
+    fun bodies(a: Account, box: Mailbox, uids: List<Long>, each: (Long, Body) -> Unit) = withBox(a, box, lane = true) { _, folder ->
+        val found = messages(folder, uids)
+        folder.fetch(found, FetchProfile().apply { add(FetchProfile.Item.CONTENT_INFO); add(UIDFolder.FetchProfileItem.UID) })
+        for (m in found) {
+            // Eine kaputte Mail soll die übrigen nicht aufhalten
+            val body = try { read(m as MimeMessage) } catch (e: javax.mail.MessagingException) { if (!folder.isOpen) throw e else continue } catch (e: java.io.IOException) { if (!folder.isOpen) throw e else continue }
+            each(folder.getUID(m), body)
+        }
+    }
+
+    private fun read(m: MimeMessage): Body {
         val parts = mutableListOf<Part>().also { leaves(m, it) }
         var text = ""
         var html: String? = null
@@ -408,12 +457,12 @@ object MailClient {
             }
         }
         inline.forEach { (cid, data) -> html = html?.replace("cid:$cid", data) }
-        if (markRead) folder.setFlags(arrayOf<Message>(m), Flags(Flags.Flag.SEEN), true)
-        Body(
+        return Body(
             text, html, files,
             m.getHeader("List-Unsubscribe", " "),
             m.getHeader("List-Unsubscribe-Post", " ")?.contains("One-Click", true) == true,
             m.getRecipients(Message.RecipientType.TO)?.joinToString { (it as InternetAddress).address } ?: "",
+            m.getRecipients(Message.RecipientType.CC)?.joinToString { (it as InternetAddress).address } ?: "",
         )
     }
 

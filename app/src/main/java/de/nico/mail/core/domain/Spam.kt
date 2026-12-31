@@ -78,20 +78,89 @@ object Spam {
         return shown.size <= 30 && image.findAll(html).count() <= 2 && linkedImage.containsMatchIn(html)
     }
 
+    private val cloudPage = Regex(
+        "(?i)href\\s*=\\s*[\"']https?://(?:(?:[a-z0-9.-]+\\.)?s3[a-z0-9.-]*\\.amazonaws\\.com|storage\\.googleapis\\.com|storage\\.cloud\\.google\\.com|" +
+            "[a-z0-9-]+\\.(?:blob|z\\d+\\.web)\\.core\\.windows\\.net|[a-z0-9-]+\\.r2\\.dev)/[^\"'?#]*\\.html?(?![a-z0-9])",
+    )
+
+    /** Ein Link führt auf eine Webseite, die einfach als Datei in einem Cloud-Speicher liegt. */
+    fun linksToCloudPage(html: String) = cloudPage.containsMatchIn(html.take(300_000))
+
+    private val styled = Regex("(?i)<(?:div|span|td|table|p|font)\\b[^>]*?\\sstyle\\s*=\\s*\"([^\"]*)\"[^>]*>")
+    private val textColor = Regex("(?i)(?:^|;)\\s*color\\s*:\\s*(#[0-9a-f]{3,6}|white|black)")
+    private val backColor = Regex("(?i)(?:^|;)\\s*background(?:-color)?\\s*:\\s*(#[0-9a-f]{3,6}|white|black)")
+
+    private fun color(value: String) = when (val c = value.lowercase()) {
+        "white", "#fff" -> "#ffffff"
+        "black", "#000" -> "#000000"
+        else -> c
+    }
+
+    /** Viel Text in derselben Farbe wie der Hintergrund: für Menschen unsichtbar, gedacht für den Spamfilter. */
+    fun invisibleText(html: String): Boolean {
+        val head = html.take(300_000)
+        return styled.findAll(head).any { found ->
+            val style = found.groupValues[1]
+            val front = textColor.find(style)?.groupValues?.get(1) ?: return@any false
+            val back = backColor.find(style)?.groupValues?.get(1) ?: return@any false
+            if (color(front) != color(back)) return@any false
+            val after = head.substring(found.range.last + 1).take(3000).replace(hidden, " ").replace(tag, " ")
+            word.findAll(after).count() >= 40
+        }
+    }
+
+    private val pressure = Regex("(?i)letzte (erinnerung|mahnung|aufforderung|warnung)|sofort handeln|dringend|(konto|account).{0,30}(gesperrt|eingeschr[aä]nkt|verifizier|best[aä]tig)|verifizierung|final (notice|warning)|urgent|suspended")
+
+    private val robot = Regex("(?i)^(no-?reply|do-?not-?reply|bounce|reply|notification|news|info|service|mailer)")
+
+    /** Punkte für den Teil vor dem @, getrennt von der Domain: höchstens 2, allein reicht das nie. */
+    fun oddName(address: String): Int {
+        val name = address.substringBefore('@').lowercase()
+        if (name.length < 8 || robot.containsMatchIn(name)) return 0
+        val digits = name.count { it.isDigit() }
+        return when {
+            digits >= 8 && digits * 10 >= name.length * 6 -> 2
+            looksRandom(name.filter { it != '.' && it != '_' }) && digits >= 3 -> 1
+            else -> 0
+        }
+    }
+
+    /** Name und Adresse haben nichts miteinander zu tun. */
+    fun unrelated(name: String, address: String): Boolean {
+        val words = Regex("\\p{L}{3,}").findAll(name.lowercase()).map { it.value }.toList()
+        return words.isNotEmpty() && '@' !in name && words.none { it in address.lowercase() }
+    }
+
+    private val entity = Regex("&#(x[0-9a-fA-F]{2}|\\d{2,3});")
+
+    /** Gewöhnliche Buchstaben als Zahlencodes geschrieben: damit Filter die Wörter nicht lesen. */
+    fun disguisedLetters(html: String) = entity.findAll(html.take(300_000)).count { found ->
+        val value = found.groupValues[1]
+        val code = if (value.startsWith("x")) value.drop(1).toInt(16) else value.toInt()
+        code in 65..90 || code in 97..122
+    } >= 15
+
     /** Die Punkte-Prüfungen einzeln, damit man nachsehen kann, was angeschlagen hat. [html] erst nach dem Laden. */
     fun signals(m: Mail, html: String? = null, text: String? = null): List<Step> {
         val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
         return listOf(
             Step("Name oder Betreff tarnen sich mit fremden Buchstaben (z. B. kyrillisch statt lateinisch)", lookalike(m.from) || lookalike(m.subject), 4),
             Step("Dein Anbieter hält die Mail für Spam", m.serverSpam, 3),
-            Step("Der Server durfte nicht für diese Domain senden (SPF)", m.spfFail, 2),
-            Step("Ungewöhnliche Domain-Endung .${labels.last()}", labels.last() in cheapEndings, 2),
-            Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2),
+            Step("Der Server durfte nicht für diese Domain senden (SPF)", m.spfFail, 2, soft = true),
+            Step("Ungewöhnliche Domain-Endung .${labels.last()}", labels.last() in cheapEndings, 2, soft = true),
+            Step("Die Domain ahmt mit .com.de eine .com-Adresse nach", labels.size >= 3 && labels.takeLast(2) == listOf("com", "de"), 2, soft = true),
+            Step("Der Betreff macht Druck (z. B. letzte Erinnerung, Konto bestätigen)", pressure.containsMatchIn(m.subject), 1, soft = true),
+            Step("Ein Link führt auf eine Seite, die nur als Datei in einem Cloud-Speicher liegt", html != null && linksToCloudPage(html), 3),
+            Step("Langer unsichtbarer Text (Schrift in Hintergrundfarbe)", html != null && invisibleText(html), 2),
+            Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2, soft = true),
             Step("Absender nicht nachweisbar (kein SPF, kein DMARC, keine gültige Signatur)", m.unverified, 2),
             Step("Die digitale Signatur (DKIM) ist kaputt", m.brokenSignature, 1),
             (html?.let { redirect(it, m.fromAddress) } ?: 0).let {
                 Step("Ein Link versteckt sein Ziel hinter der Weiterleitung einer Suchmaschine", it > 0, it)
             },
+            Step("Der Name passt in keinem Teil zu dieser Zahlenadresse", oddName(m.fromAddress) > 0 && unrelated(m.from, m.fromAddress), 1, soft = true),
+            oddName(m.fromAddress).let { Step("Der Teil vor dem @ sieht maschinell erzeugt aus", it > 0, it, soft = true) },
+            Step("Normale Buchstaben sind als Zahlencodes versteckt", html != null && disguisedLetters(html), 3),
             Step("Nur ein verlinktes Bild, dazu ein unsichtbarer Fülltext ohne Bezug", html != null && text != null && decoy(text, html), 3),
             Step("Ein Link oder Zählpixel zeigt auf eine nackte IP-Adresse", html != null && linksToBareIp(html), 2),
         )
@@ -99,16 +168,19 @@ object Spam {
 
     const val LIMIT = 3
 
-    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, listed: (String) -> Boolean): Verdict {
+    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, written: Boolean = false, listed: (String) -> Boolean): Verdict {
         val forged = "Der Absender ist vermutlich gefälscht (DMARC-Prüfung fehlgeschlagen)"
         if (m.dmarcFail) return Verdict(Risk.DANGER, listOf(forged))
         if (trusted) return Verdict(Risk.NONE)
         if (candidates(m.fromAddress).any(listed)) return Verdict(Risk.DANGER, listOf("Die Absender-Domain steht auf einer Phishing-Liste"))
 
-        val hits = signals(m, html, text).filter { it.hit }
+        // Wem man selbst geschrieben hat und wessen Server-Prüfungen sauber sind, den verdächtigt kein weicher Hinweis
+        val known = written && !m.unverified && !m.brokenSignature && !m.spfFail
+        val hits = signals(m, html, text).filter { it.hit && !(known && it.soft) }
         var score = hits.sumOf { it.points }
         val reasons = hits.map { it.title }.toMutableList()
-        if (m.from.equals(m.fromAddress, true) && score > 0) {
+        // Der fehlende Name zählt nicht, wenn nur die Adresse selbst auffällt
+        if (!known && m.from.equals(m.fromAddress, true) && score > oddName(m.fromAddress)) {
             score += 1
             reasons += "Kein Absendername"
         }
@@ -116,4 +188,5 @@ object Spam {
     }
 }
 
-data class Step(val title: String, val hit: Boolean, val points: Int = 0)
+/** [soft]: nur ein Verdacht aus Äußerlichkeiten, der bei bekannten, echten Absendern nicht zählt. */
+data class Step(val title: String, val hit: Boolean, val points: Int = 0, val soft: Boolean = false)

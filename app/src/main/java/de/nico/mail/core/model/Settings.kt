@@ -23,6 +23,8 @@ enum class AccountLook(val label: String) {
     PICTURE("Nur mein Bild"), LOGO("Nur Logo des Anbieters")
 }
 
+enum class NotifyMode(val label: String) { NOW("Sofort"), BUNDLE("Gesammelt"), OFF("Aus") }
+
 data class Settings(
     val days: Int = 7,
     val swipeRight: SwipeAction = SwipeAction.READ,
@@ -53,6 +55,8 @@ data class Settings(
     val push: Boolean = false,
     /** Auch „Sonstige“ melden, gesammelt alle zehn Minuten. */
     val notifyOther: Boolean = true,
+    /** Je Kategorie (leer = Relevant), was bei neuen Mails passiert; ohne Eintrag gilt der Vorschlag. */
+    val notifyBy: Map<String, NotifyMode> = emptyMap(),
     /** Kategorie -> nach so vielen Tagen gilt Ungelesenes als gelesen. */
     val autoRead: Map<String, Int> = emptyMap(),
     /** Adressen oder Domains, die davon ausgenommen sind. */
@@ -73,3 +77,6 @@ data class Settings(
     /** Ausgeblendete Hinweis-Boxen ("art:mail"). */
     val hiddenInfos: Set<String> = emptySet(),
 )
+
+fun Settings.notifyMode(category: String): NotifyMode =
+    notifyBy[category] ?: if (category.isEmpty()) NotifyMode.NOW else if (notifyOther) NotifyMode.BUNDLE else NotifyMode.OFF

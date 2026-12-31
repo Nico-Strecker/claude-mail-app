@@ -1,5 +1,6 @@
 package de.nico.mail.core.data
 
+import de.nico.mail.ai.domain.Agent
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
