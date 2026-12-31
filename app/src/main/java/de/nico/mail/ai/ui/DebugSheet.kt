@@ -1,5 +1,6 @@
 package de.nico.mail.ai.ui
 
+import de.nico.mail.ai.domain.Chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.gestures.awaitEachGesture

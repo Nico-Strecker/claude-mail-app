@@ -1,5 +1,6 @@
 package de.nico.mail.compose.ui
 
+import de.nico.mail.core.model.Mail
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

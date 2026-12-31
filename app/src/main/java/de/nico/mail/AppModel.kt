@@ -1,5 +1,6 @@
 package de.nico.mail
 
+import de.nico.mail.search.ui.SearchController
 import de.nico.mail.inbox.data.MoveQueue
 import de.nico.mail.settings.data.SyncService
 import de.nico.mail.compose.data.DraftKeeper
@@ -126,8 +127,6 @@ class Undo(val label: String, val mails: List<Mail>, val job: Job, val revert: (
 /** Etwas ist schiefgelaufen; steht unter ⋮ › Meldungen. */
 data class Problem(val text: String, val time: Long)
 
-private const val RESULT_STEP = 1000
-
 private const val BOX_PAGE = 25
 
 class AppModel(app: Application) : AndroidViewModel(app) {
@@ -140,7 +139,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var settings by mutableStateOf(store.settings()); private set
     var mails by mutableStateOf(listOf<Mail>()); private set
     var boxMails by mutableStateOf(listOf<Mail>()); private set
-    var results by mutableStateOf(listOf<Mail>()); private set
     private var bodies by mutableStateOf(mapOf<String, Body>())
     private val fileSync = SyncService(app, store)
     var syncEnabled by mutableStateOf(fileSync.enabled); private set
@@ -790,141 +788,35 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // Suche: Treffer laufen seitenweise in Sortierrichtung ein, damit unten angehängt wird statt dazwischen
 
-    private val searcher = SearchService(
-        onPage = { page -> fromServer += page.map(::identity); addResults(page) },
-        nothingShown = { results.isEmpty() },
-        visible = { it.key !in gone && it.fromAddress.lowercase() !in settings.blocked },
-        problem = ::note,
-        trace = ::trace,
-    )
-
-    /** Ablauf der letzten Suche mit Zeit seit dem Start, für die Debug-Ansicht. */
-    var searchSteps by mutableStateOf(listOf<Pair<Long, String>>()); private set
-    private var searchStarted = 0L
-    private fun trace(text: String) {
-        searchSteps = (searchSteps + (System.currentTimeMillis() - searchStarted to text)).takeLast(200)
-    }
-    /** Steigt, wenn sich ändert, was das Gerät über die Treffer weiß. */
-    var indexVersion by mutableIntStateOf(0); private set
-
-    /** Was der Anbieter selbst gefunden hat; er durchsucht den ganzen Text und gilt als genau. */
-    private val fromServer = mutableSetOf<Triple<String, Long, String>>()
-    private fun identity(m: Mail) = Triple(m.account, m.date, m.subject)
-
-    private fun matches(mail: Mail): List<MailIndex.Match> {
-        val query = lastQuery?.first ?: return emptyList()
-        return indexed[mail.key]?.let { MailIndex.explain(query, it) }.orEmpty()
-    }
-
-    /** Nur wegen eines ähnlichen Worts gefunden? */
-    fun fuzzy(mail: Mail) = identity(mail) !in fromServer && matches(mail).any { it.fuzzy }
-
-    /** Kurze Begründung eines Treffers für die Debug-Ansicht. */
-    fun why(mail: Mail): String {
-        val source = if (identity(mail) in fromServer) "Anbieter" else "nur Handy"
-        val words = matches(mail).joinToString(" · ") {
-            when {
-                it.found == null -> "„${it.typed}“: nicht in Absender, Betreff, Vorschau"
-                it.fuzzy -> "„${it.typed}“ ≈ „${it.found}“ (${it.field})"
-                else -> "„${it.typed}“ in „${it.found}“ (${it.field})"
-            }
-        }
-        return "$source · ${words.ifEmpty { "nur Filter, kein Suchwort" }}"
-    }
-
-    private var searchJob: Job? = null
-    private var lastQuery: Pair<SearchQuery, Boolean>? = null
-    var searching by mutableStateOf(false); private set
-    /** So viele Treffer werden angezeigt, bis man "Mehr" wählt. */
-    var shown by mutableIntStateOf(RESULT_STEP)
     var sort by mutableStateOf(SortMode.NEWEST)
 
-    /** Worte der Mails auf dem Gerät; bleibt für die nächste Suche im Speicher. */
-    private val indexed = java.util.concurrent.ConcurrentHashMap<String, IndexedMail>()
-    private var index: MailIndex? = null
-
-    private fun buildIndex(mails: List<Mail>, bodies: Boolean = true): MailIndex {
-        indexed.keys.retainAll(mails.mapTo(HashSet()) { it.key })
-        return MailIndex(mails.map { m ->
-            val known = indexed[m.key]
-            // Kam inzwischen der Offline-Text dazu, die Mail neu aufnehmen
-            if (known != null && (known.full || !bodies || !store.hasBody(m))) known else {
-                val body = if (bodies) store.savedBody(m) else null
-                val text = body?.let { it.text.ifBlank { IndexedMail.plain(it.html.orEmpty()) } }
-                IndexedMail.of(m, text).also { indexed[m.key] = it }
-            }
-        })
-    }
-
-    fun search(query: SearchQuery) {
-        val oldestFirst = sort == SortMode.OLDEST
-        // Zurück aus einer Mail: Ergebnisse behalten
-        val key = query to oldestFirst
-        if (key == lastQuery) return
-        lastQuery = key
-        searchJob?.cancel()
-        searcher.clear()
-        fromServer.clear()
-        searchStarted = System.currentTimeMillis()
-        searchSteps = emptyList()
-        trace("Start: " + listOf("Suchwort" to query.text, "Von" to query.from, "Betreff" to query.subject, "Text" to query.body)
-            .filter { it.second.isNotBlank() }.joinToString { "${it.first} „${it.second}“" }.ifEmpty { "nur Filter" })
-        // Ohne Eingabe erscheint alles: erst das Geladene, dann Archiv und Gesendet vom Server
-        // Schon Gefundenes behalten, soweit es noch passt
-        val known = index?.search(query).orEmpty()
-        results = (visibleMails + results).filter { (query.matchesLocally(it) || it.key in known && query.accepts(it)) && it.key !in gone }
-            .distinctBy { Triple(it.account, it.date, it.subject) }.sortedByDescending { it.date }
-        shown = RESULT_STEP
-        searching = true
-        searchJob = viewModelScope.launch {
-            // Zuerst das Gerät: auch Offline-Texte, mit verziehenen Tippfehlern
-            if (!query.isEmpty) {
-                val mails = visibleMails
-                // Erst Absender, Betreff, Vorschau: das ist sofort da. Danach die offline gespeicherten Texte.
-                for (bodies in listOf(false, true)) {
-                    val fresh = withContext(Dispatchers.Default) { buildIndex(mails, bodies) }
-                    index = fresh
-                    val hits = fresh.search(query).orEmpty()
-                    addResults(mails.filter { it.key in hits && query.accepts(it) && it.key !in gone })
-                    indexVersion++
-                    trace("Gerät (${if (bodies) "mit Mailtexten" else "Kopfzeilen"}): ${hits.size} von ${mails.size} Mails")
-                }
-            }
-            // Erst suchen, wenn kurz nicht mehr getippt wird
-            if (!query.isEmpty) delay(350)
-            try {
-                searcher.start(targets(), query, oldestFirst)
-                trace("Fertig: ${results.size} Mails")
-            } finally {
-                if (lastQuery == key) searching = false
-            }
-        }
-    }
-
-    private fun addResults(page: List<Mail>) {
-        // Gmail führt dieselbe Mail in mehreren Ordnern
-        if (page.isNotEmpty()) results = (results + page).distinctBy { Triple(it.account, it.date, it.subject) }.sortedByDescending { it.date }
-    }
-
-    val hasMoreResults get() = searching || searcher.hasMore
-
-    fun searchMore() {
-        val key = lastQuery ?: return
-        if (searching || !searcher.hasMore) return
-        searching = true
-        searchJob = viewModelScope.launch {
-            try {
-                searcher.more(key.first, key.second)
-            } finally {
-                if (lastQuery == key) searching = false
-            }
-        }
-    }
+    // Suche: eigener Zustand in [SearchController], hier nur durchgereicht
+    private val finder = SearchController(
+        viewModelScope, store,
+        visible = { visibleMails },
+        hidden = { it.key in gone || it.fromAddress.lowercase() in settings.blocked },
+        moved = { it.key in gone },
+        targets = { targets() },
+        oldestFirst = { sort == SortMode.OLDEST },
+        problem = ::note,
+    )
+    val results get() = finder.results
+    val searchSteps get() = finder.steps
+    val indexVersion get() = finder.indexVersion
+    val searching get() = finder.searching
+    var shown: Int
+        get() = finder.shown
+        set(value) { finder.shown = value }
+    val hasMoreResults get() = finder.hasMore
+    fun fuzzy(mail: Mail) = finder.fuzzy(mail)
+    fun why(mail: Mail) = finder.why(mail)
+    fun search(query: SearchQuery) = finder.search(query)
+    fun searchMore() = finder.more()
 
     private fun update(keys: Set<String>, change: (Mail) -> Mail) {
         mails = mails.map { if (it.key in keys) change(it) else it }
         boxMails = boxMails.map { if (it.key in keys) change(it) else it }
-        results = results.map { if (it.key in keys) change(it) else it }
+        finder.change { list -> list.map { if (it.key in keys) change(it) else it } }
     }
 
     private fun grouped(list: List<Mail>) = list.groupBy { it.account to it.box }
@@ -955,7 +847,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         queue.add(moving.map { PendingMove(it.account, it.box, it.uid, to) })
         mails = mails.filterNot { it.key in keys }
         boxMails = boxMails.filterNot { it.key in keys }
-        results = results.filterNot { it.key in keys }
+        finder.change { list -> list.filterNot { it.key in keys } }
         selected = emptySet()
         saveCache()
         fun revert() {
@@ -963,7 +855,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             queue.cancel(keys)
             mails = (mails + before.first.filter { it.key in keys }).sortedByDescending { it.date }
             boxMails = (boxMails + before.second.filter { it.key in keys }).sortedByDescending { it.date }
-            results = (results + before.third.filter { it.key in keys }).sortedByDescending { it.date }
+            finder.change { list -> (list + before.third.filter { it.key in keys }).sortedByDescending { it.date } }
             saveCache()
         }
         val hurry = CompletableDeferred<Unit>()
