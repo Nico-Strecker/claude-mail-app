@@ -261,7 +261,6 @@ fun MailRow(
             Box {
                 Avatar(
                     mail.from, mail.fromAddress, model.settings.logos && verdict.risk == Risk.NONE, 42, contact = verdict.risk == Risk.NONE,
-                    risk = verdict.risk, trusted = model.trustedSender(mail),
                 )
                 // Auswahl: Logo bleibt, bekommt Ring und kleines Zeichen
                 androidx.compose.animation.AnimatedVisibility(selected, Modifier.matchParentSize(), scaleIn() + fadeIn(), scaleOut() + fadeOut()) {
@@ -276,7 +275,8 @@ fun MailRow(
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val weight = if (mail.unread) FontWeight.Bold else FontWeight.Normal
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(mail.from, Modifier.weight(1f), fontWeight = weight, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Shield(verdict.risk, Modifier.padding(end = 4.dp).size(16.dp), trusted = model.trustedSender(mail))
+                    Text(senderName(mail.from, mail.fromAddress), Modifier.weight(1f), fontWeight = weight, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (mail.unread && model.settings.unreadDot) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(Green))
                     val meta = if (model.sort == SortMode.LARGEST && mail.size > 0) "${formatSize(mail.size)} · $time" else time
                     Text(meta, Modifier.padding(start = 6.dp), color = if (mail.unread) Green else Grey, fontSize = 12.sp, maxLines = 1)

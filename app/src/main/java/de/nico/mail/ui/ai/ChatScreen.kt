@@ -276,7 +276,7 @@ private fun Source(model: AppModel, m: Mail) = Row(
     Modifier.fillMaxWidth().padding(top = 8.dp).panel(16).clickable { model.open(m) }.padding(10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Avatar(m.from, m.fromAddress, model.settings.logos, 30, risk = model.verdict(m).risk, trusted = model.trustedSender(m))
+    Avatar(m.from, m.fromAddress, model.settings.logos, 30)
     Column(Modifier.weight(1f).padding(start = 10.dp)) {
         Text(m.from, color = Grey, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(m.subject, color = White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
