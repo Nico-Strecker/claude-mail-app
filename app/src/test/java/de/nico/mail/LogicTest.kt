@@ -906,4 +906,14 @@ class LogicTest {
         assertEquals("Erika", de.nico.mail.email.domain.Addresses.named(listOf(de.nico.mail.email.domain.Contact("Erika Muster", "erika@example.org")), wish))
         assertTrue(d.plain(d.kind(wish), wish, emptyMap(), emptyList()).body.contains("dass ich dich ganz doll lieb habe."))
     }
+
+    @Test fun writeIntent() {
+        val d = de.nico.mail.ai.domain.Draft
+        assertTrue(d.maybe("Sag Erika dass ich später komme"))
+        assertFalse(d.maybe("Was hat Erika gesagt?"))
+        assertTrue(d.sends("SENDEN"))
+        assertFalse(d.sends("SUCHEN"))
+        val open = d.kind("Absage").questions
+        assertEquals(mapOf("anlass" to "Training am Montag"), d.extract("anlass: Training am Montag\nname: Kim", "Absage fürs Training am Montag", open))
+    }
 }
