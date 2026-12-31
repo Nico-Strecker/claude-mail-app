@@ -1,6 +1,5 @@
 package de.nico.mail.ai.domain
 
-import de.nico.mail.core.model.Mail
 /** Ein Schritt für die Debug-Ansicht: was getan wurde und wie lange nach der Frage. */
 data class Trace(val kind: String, val text: String, val ms: Long)
 

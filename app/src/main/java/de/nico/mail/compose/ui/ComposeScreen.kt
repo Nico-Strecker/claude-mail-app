@@ -7,6 +7,15 @@ import de.nico.mail.core.designsystem.Panel
 import de.nico.mail.core.designsystem.Line
 import de.nico.mail.core.designsystem.Black
 import de.nico.mail.core.domain.Links
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.ScrollState
 import androidx.compose.material.icons.outlined.Delete
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
@@ -410,17 +419,7 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
                     HorizontalDivider(color = Line)
                 }
             }
-            BasicTextField(
-                text, { text = it }, Modifier.fillMaxWidth().weight(1f).onFocusChanged { writing = it.isFocused },
-                textStyle = TextStyle(color = White, fontSize = 16.sp, lineHeight = 23.sp), cursorBrush = SolidColor(Green),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                decorationBox = { inner ->
-                    Area(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        if (text.text.isEmpty()) Text("Nachricht", color = Grey, fontSize = 16.sp)
-                        inner()
-                    }
-                },
-            )
+            Body(text, { text = it }, Modifier.fillMaxWidth().weight(1f)) { writing = it }
             if (files.isNotEmpty()) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -501,4 +500,52 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
             dismissButton = { TextButton({ add(uri, false); image = null }) { Text("Als Anhang") } },
         )
     }
+}
+
+/** Der Nachrichtentext. Die Zeile mit dem Cursor bleibt sichtbar, auch wenn die Tastatur den Platz verkleinert. */
+@Composable
+private fun Body(value: TextFieldValue, change: (TextFieldValue) -> Unit, modifier: Modifier, focus: (Boolean) -> Unit) =
+    BoxWithConstraints(modifier) {
+        val scroll = rememberScrollState()
+        var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+        var focused by remember { mutableStateOf(false) }
+        val height = constraints.maxHeight
+        val inset = with(LocalDensity.current) { 12.dp.roundToPx() }
+        LaunchedEffect(height, value.selection, layout, focused) {
+            val drawn = layout ?: return@LaunchedEffect
+            if (!focused) return@LaunchedEffect
+            val cursor = drawn.getCursorRect(value.selection.end.coerceIn(0, drawn.layoutInput.text.length))
+            // Kurz warten: der neue Scrollbereich steht erst nach dem Zeichnen fest
+            withFrameNanos {}
+            val top = cursor.top.toInt()
+            val bottom = cursor.bottom.toInt() + 2 * inset
+            if (bottom > scroll.value + height) scroll.animateScrollTo(bottom - height)
+            else if (top < scroll.value) scroll.animateScrollTo(top)
+        }
+        BasicTextField(
+            value, change,
+            Modifier.fillMaxWidth().scrollbar(scroll).verticalScroll(scroll).heightIn(min = maxHeight)
+                .onFocusChanged { focused = it.isFocused; focus(it.isFocused) },
+            textStyle = TextStyle(color = White, fontSize = 16.sp, lineHeight = 23.sp), cursorBrush = SolidColor(Green),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            onTextLayout = { layout = it },
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    if (value.text.isEmpty()) Text("Nachricht", color = Grey, fontSize = 16.sp)
+                    inner()
+                }
+            },
+        )
+    }
+
+/** Schmaler Balken am Rand, nur wenn oben oder unten noch Text liegt. */
+private fun Modifier.scrollbar(scroll: ScrollState) = drawWithContent {
+    drawContent()
+    val hidden = scroll.maxValue
+    if (hidden <= 0 || hidden == Int.MAX_VALUE) return@drawWithContent
+    val bar = (size.height * size.height / (size.height + hidden)).coerceAtLeast(32.dp.toPx())
+    val top = (size.height - bar) * scroll.value / hidden
+    drawRoundRect(
+        Green.copy(alpha = 0.55f), Offset(size.width - 6.dp.toPx(), top), Size(3.dp.toPx(), bar), CornerRadius(2.dp.toPx()),
+    )
 }
