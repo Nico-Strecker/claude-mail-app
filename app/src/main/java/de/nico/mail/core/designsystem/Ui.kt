@@ -107,10 +107,10 @@ fun Modifier.panel(radius: Int = 14, color: Color = Panel): Modifier {
 }
 
 @Composable
-fun Header(title: String, back: () -> Unit, actions: @Composable () -> Unit = {}) =
+fun Header(title: String, back: () -> Unit, tap: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) =
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück") }
-        Text(title, Modifier.weight(1f).padding(start = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(title, Modifier.weight(1f).then(if (tap == null) Modifier else Modifier.clickable(onClick = tap)).padding(start = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         actions()
     }
 

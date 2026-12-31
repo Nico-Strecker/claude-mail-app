@@ -894,9 +894,19 @@ class LogicTest {
 
     @Test fun ownTemplates() {
         val d = de.nico.mail.ai.domain.Draft
-        val first = d.Own("Stammtisch", "Tisch reservieren", listOf("Wie viele kommen?"))
+        val first = de.nico.mail.ai.domain.Draft.Own("Stammtisch", "Tisch reservieren", listOf("Wie viele kommen?"))
         val list = d.keep(d.keep(emptyList(), first), first.copy(name = "stammtisch", wish = "neu"))
         assertEquals(listOf("neu"), list.map { it.wish })
         assertEquals("frage0", list.first().asked().first().key)
+    }
+
+    @Test fun casualDraft() {
+        val d = de.nico.mail.ai.domain.Draft
+        val wish = "Schreib erika ne mail das ich sie ganz doll lieb habe"
+        assertTrue(d.wanted(wish))
+        assertTrue(d.casual(wish))
+        assertEquals("ich dich ganz doll lieb habe", d.message(wish))
+        assertEquals("Erika", de.nico.mail.core.domain.Addresses.named(listOf(de.nico.mail.core.domain.Contact("Erika Muster", "erika@example.org")), wish))
+        assertTrue(d.plain(d.kind(wish), wish, emptyMap(), emptyList()).body.contains("dass ich dich ganz doll lieb habe."))
     }
 }

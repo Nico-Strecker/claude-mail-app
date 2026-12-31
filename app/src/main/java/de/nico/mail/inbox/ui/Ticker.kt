@@ -1,5 +1,9 @@
 package de.nico.mail.inbox.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
@@ -168,6 +172,8 @@ fun TickerStrip(model: AppModel, counts: List<Count>, events: List<Event>, open:
                 when {
                     expanded -> Text("${counts.sumOf { it.new }} neu · ${counts.sumOf { it.unread }} ungelesen", color = Grey)
                     shown != null -> {
+                        // Termine sind auf den ersten Blick von Ordnern zu unterscheiden
+                        if (shown.event != null) Icon(Icons.Outlined.CalendarMonth, "Termin", Modifier.padding(end = 8.dp).size(18.dp), tint = Green)
                         Text(shown.label + "  ", fontWeight = FontWeight.Bold, maxLines = 1)
                         Box(Modifier.weight(1f, fill = false).horizontalScroll(position, enabled = false)) {
                             Text(shown.text, color = Green, maxLines = 1, softWrap = false)

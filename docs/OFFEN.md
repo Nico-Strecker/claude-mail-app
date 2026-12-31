@@ -285,3 +285,9 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N52 Langer Anhangname: Endung bleibt sichtbar (30.12. 16:54)
 - [x] N53 KI: Werkzeug "Adresse heraussuchen"; Aktion "Mail vorschreiben" mit Rückfragen, gemerkten Antworten und Empfänger-Auswahl (30.12. 21:51); am Gerät zu bestätigen
 - [x] N54 Vorschreiben: eigene Vorlagen speichern und löschen, gemerkte Angaben löschen (30.12. 23:00); am Gerät zu bestätigen
+- [x] N55 Update lieferte alten Stand (Build 186 statt 189): neueste Version wird nicht mehr von älteren Läufen überholt (31.12. 02:50)
+- [x] N56 Kalender: Monat nicht abgeschnitten, Weiterziehen repariert, "Heute" blendet weich ein (31.12. 02:50); am Gerät zu bestätigen
+- [x] N57 Ticker: Termine mit Kalender-Symbol (31.12. 02:50)
+- [x] N58 Spam: Export erst nach fünfmal Tippen auf "Spam"; "Kein Spam" in der Auswahl; Vertrauen holt Mails zurück; man bleibt in der Mail (31.12. 02:50)
+- [x] N59 Vorschreiben: private Mails in Du-Form, Name ohne "an" erkannt (31.12. 02:50)
+- [ ] N60 "Mail schreiben" ist noch hässlich und umständlich: nach dem Update neu bewerten (31.12. 02:50)

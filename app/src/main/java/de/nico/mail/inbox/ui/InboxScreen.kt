@@ -3,6 +3,7 @@ package de.nico.mail.inbox.ui
 import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.designsystem.HeaderTop
 import de.nico.mail.ai.data.OnDeviceAi
+import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
@@ -184,7 +185,14 @@ fun SelectionBar(model: AppModel, list: List<Mail>, more: Boolean = false, load:
                     SelectionAction.READ -> ActionButton(Icons.Outlined.MarkEmailRead, action.label) { model.markRead(chosen, true); model.selected = emptySet() }
                     SelectionAction.FOLDER -> ActionButton(Icons.Outlined.FolderIcon, action.label) { model.assigning = chosen }
                     SelectionAction.ARCHIVE -> ActionButton(Icons.Outlined.Archive, action.label) { model.move(chosen, Mailbox.ARCHIVE) }
-                    SelectionAction.DELETE -> ActionButton(Icons.Outlined.Delete, action.label, tint = Red) {
+                    SelectionAction.DELETE -> if (chosen.all { it.box == Mailbox.SPAM }) {
+                        ActionButton(Icons.Outlined.MoveToInbox, "Kein Spam", tint = Green) {
+                            val senders = chosen.map { it.fromAddress.lowercase() }.toSet()
+                            model.saveSettings(model.settings.copy(blocked = model.settings.blocked - senders, suspects = model.settings.suspects - senders))
+                            model.move(chosen, Mailbox.INBOX)
+                        }
+                        ActionButton(Icons.Outlined.Delete, action.label, tint = Red) { model.move(chosen, Mailbox.TRASH) }
+                    } else ActionButton(Icons.Outlined.Delete, action.label, tint = Red) {
                         val oneSender = chosen.distinctBy { it.fromAddress.lowercase() }.size == 1
                         val allSpam = chosen.all { it.box == Mailbox.SPAM || model.verdict(it).risk != Risk.NONE }
                         if (chosen.size > ASK_ABOVE && !oneSender && !allSpam) confirm = true
@@ -546,10 +554,12 @@ fun FolderScreen(model: AppModel, name: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BoxScreen(model: AppModel, box: Mailbox) {
+    // Der Export ist ein Werkzeug zum Verbessern der Filter: erst fünfmal auf "Spam" tippen
+    var taps by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         if (model.selected.isNotEmpty()) SelectionBar(model, model.boxMails)
-        else Header(box.label, { model.back() })
-        if (box == Mailbox.SPAM && model.selected.isEmpty()) SpamExport(model)
+        else Header(box.label, { model.back() }, tap = { taps++ })
+        if (box == Mailbox.SPAM && model.selected.isEmpty() && taps >= 5) SpamExport(model)
         PullBar(model.busy, { model.loadBox(box) }) {
             val sort = model.sort
             val mails = model.boxMails

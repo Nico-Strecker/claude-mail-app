@@ -4,6 +4,8 @@ import de.nico.mail.App
 import de.nico.mail.ai.domain.Exchange
 import de.nico.mail.core.designsystem.HeaderTop
 import de.nico.mail.core.designsystem.HeaderEnd
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -275,18 +277,20 @@ fun CalendarScreen(model: AppModel) {
     val armed by remember { derivedStateOf { pull >= need } }
     val hold = remember { Animatable(0f) }
     val latest by rememberUpdatedState(anchor)
-    LaunchedEffect(armed) {
-        if (!armed) {
-            hold.snapTo(0f)
-            return@LaunchedEffect
-        }
-        hold.animateTo(1f, tween(650, easing = LinearEasing))
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    fun earlier() {
         pull = 0f
         picked = null
         stripDriven = false
         returnTo = latest
         from = latest.minusDays(31).toEpochDay()
+    }
+    // Kurz halten reicht; wer früher loslässt, löst ebenfalls aus
+    LaunchedEffect(armed) {
+        hold.snapTo(0f)
+        if (!armed) return@LaunchedEffect
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        hold.animateTo(1f, tween(600, easing = LinearEasing))
+        earlier()
     }
     val older = remember {
         fun connection(along: (Offset) -> Float) = object : NestedScrollConnection {
@@ -297,11 +301,12 @@ fun CalendarScreen(model: AppModel) {
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && along(available) > 0f) pull += along(available) * 0.6f
+                if (source == NestedScrollSource.UserInput && along(available) > 0f) pull = (pull + along(available) * 0.6f).coerceAtMost(need * 1.6f)
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pull >= need) earlier()
                 pull = 0f
                 return Velocity.Zero
             }
@@ -337,23 +342,35 @@ fun CalendarScreen(model: AppModel) {
                         }.padding(horizontal = 6.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Der Monatsname blendet weich um, statt zu springen
+                        // Monat und Jahr untereinander, so passt auch "September" neben Heute und Lupe
                         AnimatedContent(
-                            shownDay.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY)),
+                            YearMonth.from(shownDay),
                             Modifier.weight(1f, fill = false),
                             transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) },
                             label = "monat",
-                        ) { Text(it, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        ) { month ->
+                            Column {
+                                Text(month.format(DateTimeFormatter.ofPattern("LLLL", Locale.GERMANY)), fontSize = 22.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(month.year.toString(), color = Grey, fontSize = 12.sp, lineHeight = 14.sp)
+                            }
+                        }
                         val turned by animateFloatAsState(if (choosing) 180f else 0f, label = "auf")
                         Icon(Icons.Outlined.ExpandMore, null, Modifier.padding(start = 2.dp).size(22.dp).rotate(turned), tint = Green)
                     }
                 }
-                if (shownDay != today) Text(
-                    "Heute",
-                    Modifier.padding(end = 8.dp).clip(CircleShape).background(GreenDark).clickable { jump(today) }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                )
+                // Blendet weich ein, statt plötzlich dazustehen
+                androidx.compose.animation.AnimatedVisibility(
+                    shownDay != today,
+                    enter = fadeIn(tween(420)) + scaleIn(tween(420, easing = FastOutSlowInEasing), initialScale = 0.8f),
+                    exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 0.8f),
+                ) {
+                    Text(
+                        "Heute",
+                        Modifier.padding(end = 8.dp).clip(CircleShape).border(1.dp, Green.copy(alpha = 0.35f), CircleShape)
+                            .clickable { jump(today) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        color = Green, fontSize = 13.sp,
+                    )
+                }
                 if (allowed) Box(
                     Modifier.size(42.dp).clip(CircleShape).background(if (query != null) GreenDark else Panel)
                         .clickable { choosing = false; query = if (query == null) "" else null },
@@ -392,21 +409,22 @@ fun CalendarScreen(model: AppModel) {
                         }
                     }
                 }
-                // Zeigt, wie weit gezogen und wie lange gehalten ist
+                if (!choosing || !cramped) Box(Modifier.weight(1f).fillMaxWidth()) {
+                // Die Anzeige liegt über der Liste, damit beim Ziehen nichts springt
                 if (pull > 0f) Row(
-                    Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).graphicsLayer {
+                    Modifier.align(Alignment.TopCenter).padding(top = 6.dp).graphicsLayer {
                         val grown = (pull / need).coerceIn(0f, 1f)
                         alpha = grown
-                        scaleX = 0.7f + 0.3f * grown
-                        scaleY = 0.7f + 0.3f * grown
+                        scaleX = 0.8f + 0.2f * grown
+                        scaleY = 0.8f + 0.2f * grown
                     }.clip(CircleShape).background(GreenDark).border(1.dp, Green.copy(alpha = 0.5f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator({ hold.value }, Modifier.size(18.dp), color = Green, strokeWidth = 2.5.dp, trackColor = Line)
-                    Text(if (armed) "Halten für ältere Termine" else "Weiterziehen", Modifier.padding(start = 10.dp), color = Green, fontSize = 13.sp)
+                    CircularProgressIndicator({ if (armed) hold.value else (pull / need).coerceIn(0f, 1f) }, Modifier.size(18.dp), color = Green, strokeWidth = 2.5.dp, trackColor = Line)
+                    Text(if (armed) "Loslassen für ältere Termine" else "Weiterziehen", Modifier.padding(start = 10.dp), color = Green, fontSize = 13.sp)
                 }
-                if (!choosing || !cramped) LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp).nestedScroll(scroll).nestedScroll(older.first),
+                LazyColumn(
+                    Modifier.fillMaxSize().padding(top = 6.dp).graphicsLayer { translationY = pull * 0.7f }.nestedScroll(scroll).nestedScroll(older.first),
                     state = list,
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 150.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -421,6 +439,7 @@ fun CalendarScreen(model: AppModel) {
                         }
                     }
                     if (events?.isEmpty() == true) item { Text("Keine Termine im Jahr danach.", Modifier.padding(12.dp), color = Grey) }
+                }
                 }
             }
         }

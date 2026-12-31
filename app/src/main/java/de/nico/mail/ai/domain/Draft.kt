@@ -83,6 +83,15 @@ object Draft {
         Regex("\\b(?:an|bei)\\s+(?:(?:den|die|das|der|dem|meinen|meine|meinem|meiner)\\s+)?([\\p{Lu}][\\p{L}\\d&.-]+(?:\\s+[\\p{Lu}][\\p{L}&.-]+)?)")
             .find(text)?.groupValues?.get(1)?.trimEnd('.').orEmpty()
 
+    /** Private Mails: locker formulieren statt Behördendeutsch. */
+    fun casual(text: String) = Regex("\\b(lieb|liebe|vermiss\\w*|kuss|küsse|schatz|mama|papa|oma|opa|du|dir|dich)\\b|\\bne (mail|nachricht)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
+
+    /** "… dass ich sie ganz doll lieb habe" wird zu dem, was in der Mail stehen soll: "ich dich ganz doll lieb habe". */
+    fun message(text: String): String {
+        val said = Regex("\\b(?:dass|das)\\s+((?:ich|wir)\\b.*)", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1) ?: return ""
+        return said.replace(Regex("\\b(sie|ihn|ihr|ihm)\\b")) { if (it.value == "sie" || it.value == "ihn") "dich" else "dir" }.trim().trimEnd('.', '!')
+    }
+
     fun questionsPrompt(text: String) =
         "Jemand möchte eine E-Mail schreiben. Wunsch: \"${text.take(300)}\"\n" +
             "Welche Angaben fehlen noch, um die E-Mail zu schreiben? Stelle höchstens drei kurze Fragen, eine je Zeile. " +
@@ -94,7 +103,8 @@ object Draft {
         .distinct().take(3).mapIndexed { i, q -> Question("frage$i", q) }
 
     fun writePrompt(kind: Kind, text: String, facts: List<Pair<String, String>>) =
-        "Schreibe eine kurze, höfliche E-Mail auf Deutsch in der Sie-Form.\nWunsch: \"${text.take(300)}\"\nArt: ${kind.name}\n" +
+        "Schreibe eine kurze E-Mail auf Deutsch. " +
+            (if (casual(text)) "Herzlich und locker, in der Du-Form." else "Höflich, in der Sie-Form.") + "\nWunsch: \"${text.take(300)}\"\nArt: ${kind.name}\n" +
             facts.joinToString("") { (q, a) -> "$q ${a.take(200)}\n" } +
             "Nutze nur diese Angaben und erfinde nichts dazu. Keine Platzhalter. Erste Zeile: Betreff: und der Betreff. Danach die E-Mail."
 
@@ -127,6 +137,11 @@ object Draft {
                 line("\nKunden- oder Vertragsnummer: ", "nummer") + "\n\nBitte bestätigen Sie mir die Kündigung und das Vertragsende."
             else -> (listOf(text.trim()) + questions.filter { it.key.startsWith("frage") && a(it.key).isNotEmpty() }.map { "${it.label} ${a(it.key)}" })
                 .filter { it.isNotEmpty() }.joinToString("\n")
+        }
+        val said = message(text)
+        if (kind.name == "Freie Mail" && casual(text)) {
+            val line = if (said.isEmpty()) body else "ich wollte dir nur sagen, dass $said."
+            return Written("Hallo", "Hallo,\n\n$line\n\nLiebe Grüße" + line("\n", "name"))
         }
         val greeting = "Viele Grüße" + line("\n", "name") + line("\nTelefon: ", "telefon")
         val subject = kind.subject.ifEmpty { "Anfrage" } + line(" am ", "datum").takeIf { kind.name == "Reservierung" }.orEmpty()
