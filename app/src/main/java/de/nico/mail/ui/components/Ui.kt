@@ -360,7 +360,7 @@ fun Avatar(
         else -> null
     }
     if (mark != null) Box(
-        Modifier.align(Alignment.TopStart).offset((-size * 0.12f).dp, (-size * 0.1f).dp).size((size * 0.46f).dp)
+        Modifier.align(Alignment.BottomCenter).offset(y = (size * 0.16f).dp).size((size * 0.46f).dp)
             .clip(CircleShape).background(Black).border(1.dp, mark.second.copy(alpha = 0.8f), CircleShape),
         contentAlignment = Alignment.Center,
     ) { Icon(mark.first, mark.third, Modifier.size((size * 0.3f).dp), tint = mark.second) }
