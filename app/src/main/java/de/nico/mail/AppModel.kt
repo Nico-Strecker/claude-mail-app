@@ -1,5 +1,7 @@
 package de.nico.mail
 
+import de.nico.mail.inbox.data.MoveQueue
+import de.nico.mail.settings.data.SyncService
 import de.nico.mail.compose.data.DraftKeeper
 import de.nico.mail.insights.data.spamArchive
 import de.nico.mail.settings.ui.UpdateController
@@ -9,7 +11,6 @@ import de.nico.mail.core.network.MailAction
 import de.nico.mail.core.network.MailRef
 import de.nico.mail.core.domain.AutoRead
 import de.nico.mail.core.storage.PendingDraft
-import kotlinx.coroutines.sync.withLock
 import de.nico.mail.ai.domain.Draft
 import de.nico.mail.core.domain.Contact
 import de.nico.mail.ai.domain.Agent
@@ -32,7 +33,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -142,9 +142,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var boxMails by mutableStateOf(listOf<Mail>()); private set
     var results by mutableStateOf(listOf<Mail>()); private set
     private var bodies by mutableStateOf(mapOf<String, Body>())
-    var syncEnabled by mutableStateOf(store.syncFile != null); private set
+    private val fileSync = SyncService(app, store)
+    var syncEnabled by mutableStateOf(fileSync.enabled); private set
     private var syncJob: Job? = null
-    private val syncLock = kotlinx.coroutines.sync.Mutex()
     var problems by mutableStateOf(listOf<Problem>()); private set
     var unseen by mutableStateOf(false)
     /** Kurzer Hinweis am unteren Rand, nur nach eigenen Aktionen; blockiert nichts. */
@@ -247,9 +247,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Verschobene Mails: ein gleichzeitig laufendes Laden darf sie nicht zurückbringen. */
     private val gone = store.pending.map { it.key }.toMutableSet()
     /** Noch in der Rückgängig-Zeit; darf nicht vorzeitig zum Server. */
-    private val held = mutableSetOf<String>()
+    private val queue = MoveQueue(store)
     private val waiting = mutableListOf<CompletableDeferred<Unit>>()
-    private val sending = Mutex()
     /** Lokal geänderter Gelesen-Status, solange der Server ihn noch nicht bestätigt hat. */
     private val readState = mutableMapOf<String, Boolean>()
 
@@ -951,9 +950,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         io(spinner = false) { net { moving.forEach(store::forgetBody) } }
         val before = Triple(mails, boxMails, results)
         gone += keys
-        held += keys
+        queue.hold(keys)
         // Sofort festhalten: beendet Android die App, wird es beim nächsten Start nachgeholt
-        store.pending = store.pending + moving.map { PendingMove(it.account, it.box, it.uid, to) }
+        queue.add(moving.map { PendingMove(it.account, it.box, it.uid, to) })
         mails = mails.filterNot { it.key in keys }
         boxMails = boxMails.filterNot { it.key in keys }
         results = results.filterNot { it.key in keys }
@@ -961,8 +960,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         saveCache()
         fun revert() {
             gone -= keys
-            held -= keys
-            store.pending = store.pending.filterNot { it.key in keys }
+            queue.cancel(keys)
             mails = (mails + before.first.filter { it.key in keys }).sortedByDescending { it.date }
             boxMails = (boxMails + before.second.filter { it.key in keys }).sortedByDescending { it.date }
             results = (results + before.third.filter { it.key in keys }).sortedByDescending { it.date }
@@ -974,7 +972,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             withTimeoutOrNull(2500) { hurry.await() }
             waiting -= hurry
-            held -= keys
+            queue.release(keys)
             if (undo?.job === job) undo = null
             flushPending()
             if (to == Mailbox.INBOX) refresh()
@@ -993,38 +991,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun flushPending() = sending.withLock {
-        val due = store.pending.filterNot { it.key in held }
-        due.groupBy { Triple(it.account, it.box, it.to) }.forEach { (group, moves) ->
-            val (email, box, to) = group
-            val keys = moves.map { it.key }.toSet()
-            fun forget() {
-                store.pending = store.pending.filterNot { it.key in keys }
-            }
-            val a = accounts.firstOrNull { it.email == email }
-            if (a == null) {
-                forget()
-                return@forEach
-            }
-            try {
-                net { MailClient.move(a, box, moves.map { it.uid }, to) }
-                forget()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val tries = moves.minOf { it.tries } + 1
-                // Ohne Netz bleibt es vorgemerkt; lehnt der Server dauerhaft ab, kommt die Mail zurück
-                if (e is javax.mail.MessagingException && tries < 5) {
-                    store.pending = store.pending.map { if (it.key in keys) it.copy(tries = tries) else it }
-                    note("$email: Verschieben wird nachgeholt. ${friendly(e.message)}")
-                } else {
-                    forget()
-                    gone -= keys
-                    fail("$email: Verschieben nach ${to.label} ging nicht. ${friendly(e.message)}")
-                }
-            }
-        }
-    }
+    private suspend fun flushPending() = queue.flush(
+        { email -> accounts.firstOrNull { it.email == email } },
+        later = { email, error -> note("$email: Verschieben wird nachgeholt. ${friendly(error)}") },
+        gaveUp = { email, to, keys, error ->
+            gone -= keys
+            fail("$email: Verschieben nach ${to.label} ging nicht. ${friendly(error)}")
+        },
+    )
 
     fun undoMove() {
         undo?.let {
@@ -1360,49 +1334,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Datei für den Abgleich wählen: neu angelegt ([adopt] = false) oder eine vorhandene übernehmen. */
     fun setSyncFile(file: android.net.Uri, adopt: Boolean) {
-        runCatching { FileSync.keep(getApplication(), file) }
-            .onFailure { return fail("Auf diese Datei gibt es keinen dauerhaften Zugriff") }
-        store.syncFile = file.toString()
-        store.syncAdopt = adopt
+        if (!fileSync.choose(file, adopt)) return fail("Auf diese Datei gibt es keinen dauerhaften Zugriff")
         syncEnabled = true
         sync()
     }
 
     fun stopSync() {
         syncJob?.cancel()
-        store.syncFile = null
+        fileSync.stop()
         syncEnabled = false
     }
 
     fun sync(quiet: Boolean = false) {
-        val file = store.syncFile?.let(android.net.Uri::parse) ?: return
+        if (!fileSync.enabled) return
         syncJob?.cancel()
         syncJob = io(spinner = !quiet) {
             // Beim Tippen (z. B. Signatur) nicht nach jedem Zeichen schreiben
             if (quiet) delay(1500)
-            syncLock.withLock {
-                val local = JSONObject().put("changed", store.configChanged)
-                    .put("folders", Config.json(folders)).put("settings", Config.json(settings))
-                val adopt = store.syncAdopt
-                val remote = net {
-                    val (step, remote) = FileSync.decide(FileSync.read(getApplication(), file), store.configChanged, adopt)
-                    if (step == FileSync.Step.WRITE) FileSync.write(getApplication(), file, local)
-                    remote
-                }
-                if (remote != null) apply(remote)
-                if (adopt) store.syncAdopt = false
+            fileSync.run({ folders to settings }) { remote ->
+                saveSettings(remote.settings)
+                saveFolders(remote.folders)
+                store.configChanged = remote.changed
             }
             if (!quiet) notice = "Synchronisiert"
         }
-    }
-
-    private fun apply(remote: JSONObject) {
-        // Erst alles lesen, dann übernehmen: eine kaputte Datei ändert nichts
-        val newFolders = Config.folders(remote.getJSONArray("folders"))
-        val newSettings = Config.settings(remote.getJSONObject("settings"))
-        saveSettings(newSettings)
-        saveFolders(newFolders)
-        store.configChanged = remote.getLong("changed")
     }
 
     companion object {
