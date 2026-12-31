@@ -10,6 +10,7 @@ import de.nico.mail.ai.domain.Agent
 import de.nico.mail.ai.domain.Chat
 import de.nico.mail.ai.domain.Exchange
 import de.nico.mail.ai.domain.Prompts
+import de.nico.mail.ai.domain.Recorder
 import de.nico.mail.ai.infrastructure.OnDeviceAi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -72,10 +73,12 @@ class Assistant(
     var onWrite: (String) -> Unit = {}
 
     /** Eine einzelne Anfrage an das Modell; null, wenn keines da ist oder es nicht antwortet. */
-    suspend fun ask(prompt: String): String? {
+    suspend fun ask(prompt: String): String? = ask(prompt, ::model)
+
+    private suspend fun ask(prompt: String, call: suspend (String) -> String): String? {
         if (state != OnDeviceAi.State.READY) return null
         return try {
-            model(prompt).ifBlank { null }
+            call(prompt).ifBlank { null }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -179,26 +182,37 @@ class Assistant(
         }
         val id = current
         chats = chats.map { if (it.id == id) it.copy(exchanges = it.exchanges + Exchange(question)) else it }
+        val log = Recorder()
+        log.add("Frage", question)
         tool(question)?.let {
-            put(id, at, Exchange(question, it))
+            log.add(if (Addresses.asked(question) != null) "Werkzeug: Adresse suchen" else "Werkzeug: Mail vorschreiben", "Ohne KI erkannt\n$it")
+            put(id, at, Exchange(question, it, trace = log.entries))
             save(chats)
             return
         }
         asking = scope.launch {
-            if (Draft.maybe(question) && ask(Draft.intentPrompt(question))?.let(Draft::sends) == true) {
-                put(id, at, Exchange(question, "Ich habe die Mail für dich vorbereitet. Prüfe sie vor dem Senden."))
+            val recorded = log.model(::model)
+            if (Draft.maybe(question) && ask(Draft.intentPrompt(question), recorded)?.let(Draft::sends) == true) {
+                log.add("Werkzeug: Mail vorschreiben", "Die KI hat den Schreibwunsch erkannt")
+                put(id, at, Exchange(question, "Ich habe die Mail für dich vorbereitet. Prüfe sie vor dem Senden.", trace = log.entries))
                 save(chats)
                 onWrite(question)
                 return@launch
             }
             val answer = try {
-                Agent.run(question, history, context, ::model) { step -> put(id, at, Exchange(question, step = step)) }
+                log.add("Daten", "${context.mails.size} Mails sind für die KI sichtbar (nur unverdächtige)")
+                Agent.run(question, history, log.data(context), recorded) { step ->
+                    log.add("Schritt", step)
+                    put(id, at, Exchange(question, step = step, trace = log.entries))
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                log.add("Fehler", "${e.javaClass.simpleName} ${e.message.orEmpty()}")
                 Agent.Answer("Das hat nicht geklappt. (${e.message.orEmpty().take(100)})", "")
             }
-            put(id, at, Exchange(question, answer.text, "", answer.used, answer.sources))
+            log.add("Fertig", answer.used.ifBlank { "Antwort angezeigt" })
+            put(id, at, Exchange(question, answer.text, "", answer.used, answer.sources, log.entries))
             save(chats)
             onAnswer(question)
         }

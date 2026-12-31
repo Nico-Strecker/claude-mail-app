@@ -292,3 +292,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N59 Vorschreiben: private Mails in Du-Form, Name ohne "an" erkannt (31.12. 02:50)
 - [ ] N60 "Mail schreiben" ist noch hässlich und umständlich: nach dem Update neu bewerten (31.12. 02:50)
 - [x] N61 KI erkennt den Schreibwunsch, füllt Empfänger, Betreff und Text aus und bietet Vorschläge an (31.12. 03:12); am Gerät zu bestätigen
+- [x] N62 KI-Chat: Debug-Ansicht (Nachricht 3 Sekunden halten → „Debug“) zeigt Werkzeuge, Anfragen an die KI und Antworten (31.12. 03:48); am Gerät zu bestätigen

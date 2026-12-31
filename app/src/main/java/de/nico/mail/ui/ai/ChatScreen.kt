@@ -112,7 +112,7 @@ fun ChatScreen(model: AppModel) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            itemsIndexed(chat) { _, exchange -> Turn(model, exchange) }
+            itemsIndexed(chat) { _, exchange -> Debuggable(model, exchange) { Turn(model, exchange) } }
             // Anker zum Ans-Ende-Rollen
             item { Spacer(Modifier.height(1.dp)) }
         }

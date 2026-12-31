@@ -18,6 +18,7 @@ import javax.crypto.spec.GCMParameterSpec
 import de.nico.mail.email.domain.Account
 import de.nico.mail.ai.domain.Chat
 import de.nico.mail.ai.domain.Exchange
+import de.nico.mail.ai.domain.Trace
 import de.nico.mail.email.domain.Mail
 import de.nico.mail.email.domain.Mailbox
 import de.nico.mail.email.domain.PendingMove
@@ -275,6 +276,7 @@ class Store(private val context: Context) {
                     Exchange(
                         x.getString("q"), x.getString("a"), used = x.getString("u"),
                         sources = x.getJSONArray("s").objects().map { mail(it) },
+                        trace = x.optJSONArray("t")?.objects()?.map { Trace(it.getString("k"), it.getString("v"), it.getLong("ms")) }.orEmpty(),
                     )
                 })
             }
@@ -283,11 +285,19 @@ class Store(private val context: Context) {
             val a = JSONArray()
             list.forEach { c ->
                 val x = JSONArray()
-                c.exchanges.takeLast(30).filter { it.answer.isNotEmpty() }.forEach { e ->
+                val kept = c.exchanges.takeLast(30).filter { it.answer.isNotEmpty() }
+                kept.forEachIndexed { i, e ->
                     val sources = JSONArray()
                     // Für die Liste reichen die Kopfdaten
                     e.sources.take(3).forEach { sources.put(entry(it.copy(preview = "")).put("box", it.box.name)) }
-                    x.put(JSONObject().put("q", e.question).put("a", e.answer).put("u", e.used).put("s", sources))
+                    val entry = JSONObject().put("q", e.question).put("a", e.answer).put("u", e.used).put("s", sources)
+                    // Debug-Schritte nur für die letzten Antworten, sonst wird der Speicher zu groß
+                    if (i >= kept.size - 3) {
+                        val trace = JSONArray()
+                        e.trace.forEach { trace.put(JSONObject().put("k", it.kind).put("v", it.text.take(1500)).put("ms", it.ms)) }
+                        entry.put("t", trace)
+                    }
+                    x.put(entry)
                 }
                 if (x.length() > 0) a.put(JSONObject().put("id", c.id).put("x", x))
             }
