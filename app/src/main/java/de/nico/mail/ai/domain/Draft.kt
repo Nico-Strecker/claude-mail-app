@@ -1,5 +1,6 @@
 package de.nico.mail.ai.domain
 
+import de.nico.mail.core.model.Mail
 /** Gemerkte Aufträge zum Vorschreiben und andere Fassungen eines Texts. Geschrieben wird immer von der KI. */
 object Draft {
     data class Written(val subject: String, val body: String)

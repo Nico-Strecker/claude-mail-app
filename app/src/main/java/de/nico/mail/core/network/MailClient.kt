@@ -1,5 +1,6 @@
 package de.nico.mail.core.network
 
+import de.nico.mail.ai.domain.Draft
 import de.nico.mail.core.domain.decodeEntities
 import com.sun.mail.imap.IMAPFolder
 import com.sun.mail.imap.IMAPStore

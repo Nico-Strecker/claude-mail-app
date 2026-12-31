@@ -1,5 +1,8 @@
 package de.nico.mail
 
+import de.nico.mail.compose.data.DraftKeeper
+import de.nico.mail.insights.data.spamArchive
+import de.nico.mail.settings.ui.UpdateController
 import de.nico.mail.core.domain.Recipients
 import de.nico.mail.core.network.MailActionReceiver
 import de.nico.mail.core.network.MailAction
@@ -712,7 +715,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun openPrepared(p: de.nico.mail.ai.domain.Prepared, reply: Boolean) {
         // Schon einmal gesichert: nach dem Senden muss der Entwurf wieder weg
-        if (p.edited != null) uploaded += p.id
+        if (p.edited != null) drafts.known(p.id)
         go(
             Screen.Compose(
                 if (p.to.isEmpty()) "" else "${p.to.trim().trimEnd(',')}, ",
@@ -777,49 +780,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Text einer offline gespeicherten Mail, sonst leer; für Fragen an die KI. */
     fun savedText(mail: Mail): String = (bodies[mail.key] ?: store.savedBody(mail))?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html.orEmpty()) } }.orEmpty().take(4000)
 
-    /** Stand des Update-Knopfs. */
-    data class Update(val text: String, val release: Release? = null, val percent: Int? = null, val busy: Boolean = false)
-
-    var update by mutableStateOf(Update("Tippen, um nachzusehen")); private set
-
-    fun checkUpdate() {
-        if (update.busy) return
-        update = Update("Sehe nach …", busy = true)
-        viewModelScope.launch {
-            update = try {
-                val release = net { Updater.latest() }
-                val context = getApplication<Application>()
-                val mine = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
-                when {
-                    release == null -> Update("Noch nichts veröffentlicht")
-                    release.build <= mine -> Update("Du hast die neueste Version")
-                    else -> Update("Build ${release.build} ist da · ${formatSize(release.size)} · tippen zum Installieren", release)
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Update("Ging nicht: ${friendly(e.message)}")
-            }
-        }
-    }
-
-    fun installUpdate() {
-        val release = update.release ?: return
-        if (update.busy) return
-        update = update.copy(text = "Lade …", percent = 0, busy = true)
-        viewModelScope.launch {
-            try {
-                val context = getApplication<Application>()
-                val file = net { Updater.download(context, release) { p -> update = update.copy(text = "Lade … $p %", percent = p) } }
-                update = Update("Geladen · tippen zum erneuten Installieren", release)
-                Updater.install(context, file)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                update = Update("Ging nicht: ${friendly(e.message)} · tippen für neuen Versuch", release)
-            }
-        }
-    }
+    private val updates = UpdateController(viewModelScope, app)
+    val update get() = updates.state
+    fun checkUpdate() = updates.check()
+    fun installUpdate() = updates.install()
 
     fun headers(mail: Mail, use: (String) -> Unit) = io(spinner = false) {
         use(net { MailClient.headers(acc(mail.account), mail.box, mail.uid) })
@@ -1193,9 +1157,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return Recipients.suggest(recipients, senders, field, System.currentTimeMillis())
     }
 
-    /** Ein Entwurf nach dem anderen, damit beim Ersetzen keine Doppel entstehen. */
-    private val drafting = kotlinx.coroutines.sync.Mutex()
-    private val uploaded = mutableSetOf<String>()
+    private val drafts = DraftKeeper(store)
 
     fun send(from: String, out: Outgoing, draft: String = "", replaces: Long = 0, sent: () -> Unit = {}) = io {
         net { MailClient.send(acc(from), out) }
@@ -1207,23 +1169,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         dropDraft(from, draft, replaces)
     }
 
-    /** Entwurf sichern, ohne zu fragen. Bis der Server ihn hat, liegt der Text zusätzlich auf dem Handy. */
+    /** Entwurf sichern, ohne zu fragen. */
     fun keepDraft(from: String, out: Outgoing, id: String, replaces: Long = 0) {
-        store.pendingDrafts = store.pendingDrafts + (id to PendingDraft(from, out.to, out.cc, out.bcc, out.subject, out.text, replaces))
+        drafts.remember(from, out, id, replaces)
         io(spinner = false) {
-            drafting.withLock {
-                // Inzwischen gesendet oder verworfen
-                if (id !in store.pendingDrafts) return@withLock
-                try {
-                    net { MailClient.saveDraft(acc(from), out, id, replaces) }
-                    uploaded += id
-                    store.pendingDrafts = store.pendingDrafts - id
-                    notice = "In Entwürfe gespeichert"
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    fail("Entwurf noch nicht hochgeladen. Der Text bleibt auf dem Handy" + if (out.files.isEmpty()) "." else ", ohne Anhänge.")
-                }
+            try {
+                if (drafts.upload(acc(from), out, id, replaces)) notice = "In Entwürfe gespeichert"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail("Entwurf noch nicht hochgeladen. Der Text bleibt auf dem Handy" + if (out.files.isEmpty()) "." else ", ohne Anhänge.")
             }
         }
     }
@@ -1231,15 +1186,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Nach dem Senden oder Verwerfen: den selbst gesicherten Entwurf wieder entfernen. */
     fun dropDraft(from: String, id: String, replaces: Long = 0) {
         if (id.isEmpty()) return
-        store.pendingDrafts = store.pendingDrafts - id
-        io(spinner = false, quiet = true) {
-            drafting.withLock { if (id in uploaded || replaces > 0) net { MailClient.dropDraft(acc(from), id, replaces) } }
-        }
+        drafts.forget(id)
+        io(spinner = false, quiet = true) { drafts.drop(acc(from), id, replaces) }
     }
 
     init {
         // Was beim letzten Mal nicht hochkam
-        store.pendingDrafts.forEach { (id, d) ->
+        drafts.leftovers().forEach { (id, d) ->
             if (accounts.any { it.email == d.from }) keepDraft(d.from, Outgoing(d.to, d.cc, d.bcc, d.subject, d.text, emptyList()), id, d.replaces)
         }
     }
@@ -1346,33 +1299,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun exportSpam() = io(quiet = false) {
-        val marks = spamMarks
-        var missing = 0
-        val zip = net {
-            val bytes = java.io.ByteArrayOutputStream()
-            java.util.zip.ZipOutputStream(bytes).use { out ->
-                val report = StringBuilder()
-                marks.forEachIndexed { i, mark ->
-                    val raw = runCatching { MailClient.original(acc(mark.account), mark.address, mark.date, mark.subject) }.getOrNull()
-                    if (raw == null) missing++
-                    else {
-                        out.putNextEntry(java.util.zip.ZipEntry("${i + 1}.eml"))
-                        out.write(raw)
-                        out.closeEntry()
-                    }
-                    report.append("${i + 1}. ${mark.kind}\nVon: ${mark.address}\nBetreff: ${mark.subject}\n")
-                    report.append("Prüfung sah: ${mark.seen.joinToString("; ").ifEmpty { "nichts" }}\n")
-                    if (raw == null) report.append("(Original nicht mehr gefunden)\n")
-                    report.append('\n')
-                }
-                out.putNextEntry(java.util.zip.ZipEntry("bericht.txt"))
-                out.write(report.toString().toByteArray())
-                out.closeEntry()
-            }
-            bytes.toByteArray()
-        }
-        net { saveToDownloads(getApplication(), "spam-beispiele.zip", "application/zip", zip) }
-        notice = if (missing == 0) "spam-beispiele.zip liegt in Downloads" else "In Downloads gespeichert, $missing ohne Original"
+        val export = net { spamArchive(spamMarks) { mark -> MailClient.original(acc(mark.account), mark.address, mark.date, mark.subject) } }
+        net { saveToDownloads(getApplication(), "spam-beispiele.zip", "application/zip", export.zip) }
+        notice = if (export.missing == 0) "spam-beispiele.zip liegt in Downloads" else "In Downloads gespeichert, ${export.missing} ohne Original"
     }
 
     fun unblock(address: String) {
