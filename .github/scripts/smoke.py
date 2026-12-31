@@ -237,7 +237,7 @@ def tap_desc(start, wait=2):
 import datetime
 today = datetime.datetime.fromtimestamp(now_ms / 1000)
 full = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
-tap_desc(f"{full[today.month - 1]} {today.year}")
+tap_desc(full[today.month - 1])  # Monat und Jahr sind zwei Texte
 shot("datumswahl")
 tap_desc("Weiterblättern")
 shot("datumswahl_weiter")
