@@ -303,3 +303,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N70 KI-Chat: Hinweis beim Warten, dass man den Chat verlassen kann und benachrichtigt wird (31.12. 13:47)
 - [x] N71 KI-Chat: bei der Rückfrage zum Empfänger ein eigenes Feld mit Vorschlägen oder neuer Adresse (31.12. 13:48); am Gerät zu bestätigen
 - [x] N72 Schild unten mittig (6 Uhr) am Absenderbild (31.12. 13:58)
+- [x] N73 Schild wieder vor dem Absendernamen, grün bei vertrauten; vorangestellte Zeichen im Namen werden entfernt (31.12. 17:41)

@@ -1,6 +1,8 @@
 package de.nico.mail.core.designsystem
 
 import de.nico.mail.core.domain.Links
+import androidx.compose.material.icons.outlined.VerifiedUser
+import de.nico.mail.core.designsystem.Green
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -36,16 +38,23 @@ private fun Answer(label: String, color: Color, onClick: () -> Unit) = Text(
     color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold,
 )
 
-/** Rotes Schild: gefährlich. Gelbes Schild: vermutlich Spam. */
+/** Vor dem Absendernamen. Rot: gefährlich. Gelb: vermutlich Spam. Grün: vertraut. */
 @Composable
-fun Shield(risk: Risk, modifier: Modifier = Modifier) {
-    if (risk == Risk.NONE) return
-    val danger = risk == Risk.DANGER
-    Icon(
-        if (danger) Icons.Outlined.GppBad else Icons.Outlined.GppMaybe,
-        if (danger) "Gefährlich" else "Vermutlich Spam", modifier, tint = if (danger) Red else Yellow,
-    )
+fun Shield(risk: Risk, modifier: Modifier = Modifier, trusted: Boolean = false) {
+    val (icon, color, label) = when {
+        risk == Risk.DANGER -> Triple(Icons.Outlined.GppBad, Red, "Gefährlich")
+        risk == Risk.SUSPECT -> Triple(Icons.Outlined.GppMaybe, Yellow, "Vermutlich Spam")
+        trusted -> Triple(Icons.Outlined.VerifiedUser, Green, "Vertrauter Absender")
+        else -> return
+    }
+    Icon(icon, label, modifier, tint = color)
 }
+
+/** Ohne vorangestellte Zeichen wie Häkchen oder Schilde: die darf nur die App selbst setzen. */
+fun senderName(name: String, address: String) = name.dropWhile {
+    it.isWhitespace() || it.isSurrogate() || Character.getType(it) == Character.OTHER_SYMBOL.toInt() ||
+        Character.getType(it) == Character.NON_SPACING_MARK.toInt() || it == '\u200d'
+}.ifEmpty { address }
 
 @Composable
 fun VerdictBanner(verdict: Verdict, trust: () -> Unit, spam: () -> Unit) {

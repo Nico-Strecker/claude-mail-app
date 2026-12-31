@@ -3,6 +3,8 @@ package de.nico.mail.thread.ui
 import de.nico.mail.core.designsystem.tint
 import de.nico.mail.core.designsystem.GreenDark
 import de.nico.mail.core.domain.EventTime
+import de.nico.mail.core.designsystem.senderName
+import de.nico.mail.core.designsystem.Shield
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -289,14 +291,17 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück") }
             if (collapsed) {
-                Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, 34, contact = !spam && verdict.risk == Risk.NONE, risk = verdict.risk, trusted = model.trustedSender(mail))
+                Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, 34, contact = !spam && verdict.risk == Risk.NONE)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(
                         mail.subject,
                         if (model.settings.marquee) Modifier.basicMarquee(iterations = Int.MAX_VALUE, velocity = 28.dp) else Modifier,
                         fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Text(mail.from, color = Grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Shield(verdict.risk, Modifier.padding(end = 3.dp).size(13.dp), trusted = model.trustedSender(mail))
+                        Text(senderName(mail.from, mail.fromAddress), color = Grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             } else Text(mail.box.label, Modifier.weight(1f).padding(start = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Box {
@@ -362,10 +367,12 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { sender = true }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(
                             mail.from, mail.fromAddress, model.settings.logos && !spam, contact = !spam && verdict.risk == Risk.NONE,
-                            risk = verdict.risk, trusted = model.trustedSender(mail),
                         )
                         Column(Modifier.padding(start = 10.dp, end = 6.dp)) {
-                            if (!nameIsAddress) Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Shield(verdict.risk, Modifier.padding(end = 4.dp).size(16.dp), trusted = model.trustedSender(mail))
+                                if (!nameIsAddress) Text(senderName(mail.from, mail.fromAddress), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
                             Text(mail.fromAddress, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(DateFormat.format("dd.MM.yyyy HH:mm", mail.date).toString(), color = Grey, fontSize = 12.sp)
                             Row(

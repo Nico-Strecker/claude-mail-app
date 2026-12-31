@@ -343,27 +343,7 @@ private val avatarColors = listOf(
 )
 
 @Composable
-fun Avatar(
-    name: String, address: String, logos: Boolean, size: Int = 40, contact: Boolean = true,
-    risk: Risk = Risk.NONE, trusted: Boolean = false,
-) = Box(Modifier.size(size.dp)) {
-    Picture(name, address, logos, size, contact)
-    // Das Zeichen malt die App über den Rand hinaus; ein Absenderbild kann es so nicht nachmachen
-    val mark = when {
-        risk == Risk.DANGER -> Triple(Icons.Rounded.GppBad, Red, "Gefährlich")
-        risk == Risk.SUSPECT -> Triple(Icons.Rounded.GppMaybe, Yellow, "Vermutlich Spam")
-        trusted -> Triple(Icons.Rounded.VerifiedUser, Green, "Vertrauter Absender")
-        else -> null
-    }
-    if (mark != null) Box(
-        Modifier.align(Alignment.BottomCenter).offset(y = (size * 0.16f).dp).size((size * 0.46f).dp)
-            .clip(CircleShape).background(Black).border(1.dp, mark.second.copy(alpha = 0.8f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) { Icon(mark.first, mark.third, Modifier.size((size * 0.3f).dp), tint = mark.second) }
-}
-
-@Composable
-private fun Picture(name: String, address: String, logos: Boolean, size: Int, contact: Boolean) {
+fun Avatar(name: String, address: String, logos: Boolean, size: Int = 40, contact: Boolean = true) {
     val context = LocalContext.current
     val domains = remember(address, logos) { if (logos) LogoSources.domains(address) else emptyList() }
     val version = imageVersion
