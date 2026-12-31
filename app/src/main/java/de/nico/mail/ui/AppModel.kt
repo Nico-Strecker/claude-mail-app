@@ -87,6 +87,9 @@ sealed interface Screen {
         val wish: String? = null,
         val who: String = "",
         val cc: String = "",
+        /** Kennung der im Chat vorbereiteten Mail; [full]: der Text ist schon fertig, ohne neue Signatur. */
+        val draft: String = "",
+        val full: Boolean = false,
         /** UID des Entwurfs, der weitergeschrieben wird und beim Sichern ersetzt wird. */
         val replaces: Long = 0,
     ) : Screen
@@ -695,12 +698,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         ai.check()
         ai.contacts = { contacts() }
         ai.ownName = { answers["name"].orEmpty() }
-        // Nur wer noch im Chat ist, landet im Schreibfenster; sonst steht die Mail im Chat
-        ai.onWrite = {
-            if (inForeground() && stack.last().screen == Screen.Chat) {
-                go(Screen.Compose(if (it.to.isEmpty()) "" else "${it.to}, ", it.subject, it.body, wish = it.wish, who = it.who))
-            }
-        }
         ai.awaitForeground = { while (!inForeground()) kotlinx.coroutines.delay(1000) }
         ai.onAnswer = { question ->
             val watching = inForeground() && stack.last().screen == Screen.Chat
@@ -713,6 +710,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun inForeground() = android.app.ActivityManager.RunningAppProcessInfo()
         .also(android.app.ActivityManager::getMyMemoryState).importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+
+    fun openPrepared(p: de.nico.mail.ai.domain.Prepared, reply: Boolean) {
+        // Schon einmal gesichert: nach dem Senden muss der Entwurf wieder weg
+        if (p.edited != null) uploaded += p.id
+        go(
+            Screen.Compose(
+                if (p.to.isEmpty()) "" else "${p.to.trim().trimEnd(',')}, ",
+                if (reply && p.edited == null) p.replySubject else p.subject,
+                p.edited ?: (p.body + if (reply) p.quote else ""),
+                p.account, wish = p.wish, cc = p.cc, draft = p.id, full = p.edited != null,
+            ),
+        )
+    }
 
     /** Was die KI nachschlagen darf: nur unverdächtige Mails, nur lesend. */
     fun agentData() = de.nico.mail.ai.domain.Agent.Data(

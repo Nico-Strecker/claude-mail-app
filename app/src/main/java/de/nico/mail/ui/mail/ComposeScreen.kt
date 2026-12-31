@@ -251,14 +251,14 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
         val footer = model.settings.footer.trim()
         val signature = if (footer.isEmpty()) "" else "\n\n-- \n$footer"
         val index = start.text.indexOf("\n\n\n---")
-        val initial = if (index >= 0) start.text.substring(0, index) + signature + start.text.substring(index)
+        val initial = if (start.full) start.text else if (index >= 0) start.text.substring(0, index) + signature + start.text.substring(index)
         else start.text.ifEmpty { signature }
         mutableStateOf(TextFieldValue(initial))
     }
     var files by remember { mutableStateOf(listOf<OutFile>()) }
     var menu by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Uri?>(null) }
-    val draftId = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    val draftId = rememberSaveable { start.draft.ifEmpty { java.util.UUID.randomUUID().toString() } }
     val initial = rememberSaveable { text.text }
     // Gesendet oder verworfen: dann nichts mehr sichern
     var done by remember { mutableStateOf(false) }
@@ -297,7 +297,9 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
     val changed = to != start.to || files.isNotEmpty() || subject != start.subject || text.text != initial
     /** Lohnt sich ein Entwurf? Eine von der KI geschriebene Mail immer. */
     fun keep() {
-        if (!done && (changed || start.wish != null && text.text.isNotBlank())) model.keepDraft(from, outgoing(), draftId, start.replaces)
+        if (done || !(changed || start.wish != null && text.text.isNotBlank())) return
+        model.keepDraft(from, outgoing(), draftId, start.replaces)
+        model.assistant.update(start.draft) { it.copy(to = to.trim().trimEnd(','), cc = cc, bcc = bcc, subject = subject, edited = text.text) }
     }
     // Wer die Mail verlässt, ob mit Zurück, zu einer anderen Seite oder aus der App, findet sie in Entwürfe
     val save by rememberUpdatedState(::keep)
@@ -320,7 +322,7 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
     LaunchedEffect(Unit) {
         if (start.wish == null || drafted) return@LaunchedEffect
         drafted = true
-        generated = start.text
+        generated = if (start.full) "" else start.text.substringBefore("\n\n\n---")
         if (start.who.isNotEmpty()) others = Addresses.find(model.contacts(), start.who, 3)
         if (to.isBlank()) whom = start.who
     }
@@ -343,7 +345,7 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
             val ready = (to + cc + bcc).contains('@') && !model.busy
             Row(
                 Modifier.padding(end = 10.dp).clip(CircleShape).background(if (ready) Green else Panel)
-                    .clickable(enabled = ready) { model.send(from, outgoing(), draftId, start.replaces) { done = true } }.padding(horizontal = 16.dp, vertical = 9.dp),
+                    .clickable(enabled = ready) { model.send(from, outgoing(), draftId, start.replaces) { done = true; model.assistant.update(start.draft) { it.copy(sent = true) } } }.padding(horizontal = 16.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.padding(end = 6.dp).size(18.dp), tint = if (ready) Black else Grey)

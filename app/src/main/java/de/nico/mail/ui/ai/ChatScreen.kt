@@ -112,7 +112,7 @@ fun ChatScreen(model: AppModel) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            itemsIndexed(chat) { _, exchange -> Debuggable(model, exchange) { Turn(model, exchange) } }
+            itemsIndexed(chat) { i, exchange -> Debuggable(model, exchange) { Turn(model, exchange, if (i == chat.lastIndex) ({ text -> ask(text) }) else null) } }
             // Anker zum Ans-Ende-Rollen
             item { Spacer(Modifier.height(1.dp)) }
         }
@@ -159,7 +159,7 @@ private fun Welcome(modifier: Modifier, ready: Boolean, ask: (String) -> Unit) =
 
 /** Eine Frage rechts als Blase, die Antwort links als freier Text. */
 @Composable
-private fun Turn(model: AppModel, exchange: Exchange) = Column(Modifier.fillMaxWidth()) {
+private fun Turn(model: AppModel, exchange: Exchange, choose: ((String) -> Unit)?) = Column(Modifier.fillMaxWidth()) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Text(
             exchange.question,
@@ -171,7 +171,7 @@ private fun Turn(model: AppModel, exchange: Exchange) = Column(Modifier.fillMaxW
         Sparkle(28)
         Column(Modifier.weight(1f).padding(start = 10.dp).animateContentSize()) {
             if (exchange.answer.isEmpty()) Thinking(exchange.step)
-            else Answer(model, exchange)
+            else Answer(model, exchange, choose)
         }
     }
 }
@@ -191,10 +191,23 @@ private fun Thinking(step: String) {
 }
 
 @Composable
-private fun Answer(model: AppModel, exchange: Exchange) {
+private fun Answer(model: AppModel, exchange: Exchange, choose: ((String) -> Unit)?) {
     val context = LocalContext.current
     SelectionContainer { Text(exchange.answer, Modifier.padding(top = 3.dp), color = White, fontSize = 15.sp, lineHeight = 23.sp) }
     exchange.sources.take(3).forEach { Source(model, it) }
+    // Antworten zum Antippen nur bei der neuesten Nachricht
+    if (choose != null) exchange.choices.forEach { choice -> Action(choice, false) { choose(choice) } }
+    exchange.draft?.takeIf { exchange.choices.isEmpty() }?.let { draft ->
+        when {
+            draft.sent -> Text("Gesendet", Modifier.padding(top = 10.dp), color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            draft.edited != null -> Action("Weiter bearbeiten", true) { model.openPrepared(draft, false) }
+            draft.quote.isEmpty() -> Action("Ansehen und bearbeiten", true) { model.openPrepared(draft, false) }
+            else -> {
+                Action("Als Antwort öffnen", true) { model.openPrepared(draft, true) }
+                Action("Als neue Mail öffnen", false) { model.openPrepared(draft, false) }
+            }
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton({
             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Antwort", exchange.answer))
@@ -203,6 +216,14 @@ private fun Answer(model: AppModel, exchange: Exchange) {
         Text(exchange.used, Modifier.weight(1f).padding(start = 4.dp), color = Grey, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
+
+@Composable
+private fun Action(label: String, strong: Boolean, click: () -> Unit) = Text(
+    label,
+    Modifier.padding(top = 8.dp).clip(CircleShape).background(if (strong) Green else Black).border(1.dp, Green.copy(alpha = 0.6f), CircleShape)
+        .clickable(onClick = click).padding(horizontal = 18.dp, vertical = 10.dp),
+    color = if (strong) Black else Green, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+)
 
 /** Eine gelesene Mail zum Nachsehen. */
 @Composable
