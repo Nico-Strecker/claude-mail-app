@@ -1,5 +1,6 @@
 package de.nico.mail.ai.ui
 
+import de.nico.mail.core.model.Mail
 import de.nico.mail.ai.domain.Draft
 import de.nico.mail.core.domain.Addresses
 import de.nico.mail.core.domain.Contact
@@ -94,7 +95,7 @@ class Assistant(
         }
         if (!Draft.wanted(question)) return null
         onWrite(question)
-        return "Ich habe das Vorschreiben geöffnet. Beantworte dort die Rückfragen und wähle den Empfänger."
+        return "Ich habe die Mail für dich vorbereitet. Prüfe sie vor dem Senden."
     }
 
     private var job: Job? = null
@@ -185,6 +186,12 @@ class Assistant(
             return
         }
         asking = scope.launch {
+            if (Draft.maybe(question) && ask(Draft.intentPrompt(question))?.let(Draft::sends) == true) {
+                put(id, at, Exchange(question, "Ich habe die Mail für dich vorbereitet. Prüfe sie vor dem Senden."))
+                save(chats)
+                onWrite(question)
+                return@launch
+            }
             val answer = try {
                 Agent.run(question, history, context, ::model) { step -> put(id, at, Exchange(question, step = step)) }
             } catch (e: kotlinx.coroutines.CancellationException) {

@@ -92,6 +92,41 @@ object Draft {
         return said.replace(Regex("\\b(sie|ihn|ihr|ihm)\\b")) { if (it.value == "sie" || it.value == "ihn") "dich" else "dir" }.trim().trimEnd('.', '!')
     }
 
+    private val told = Regex("\\b(sag|sage|schreib|meld|melde|antworte|gratuliere?|lade|richte|informier|informiere|teil|teile|frag|frage|bitte)\\b", RegexOption.IGNORE_CASE)
+    private val asking = Regex("^\\s*(wer|was|wann|wo|wie|welche\\w*|warum|hat|habe|gibt|zeig|such|find)\\b", RegexOption.IGNORE_CASE)
+
+    /** Könnte ein Auftrag sein, etwas zu verschicken ("sag Erika, dass …"); ob wirklich, entscheidet das Modell. */
+    fun maybe(text: String) = told.containsMatchIn(text) && !asking.containsMatchIn(text)
+
+    fun intentPrompt(text: String) =
+        "Ein Mail-Programm bekommt diesen Satz: \"${text.take(300)}\"\n" +
+            "Soll eine neue Nachricht an jemanden geschickt werden, dann antworte SENDEN. " +
+            "Soll in vorhandenen E-Mails etwas nachgeschaut werden, dann antworte SUCHEN. Nur dieses eine Wort."
+
+    fun sends(reply: String) = reply.uppercase().let { "SENDEN" in it && "SUCHEN" !in it }
+
+    /** Ohne diese Angaben lohnt sich eine Vorlage nicht; alles andere darf fehlen. */
+    fun missing(kind: Kind, answers: Map<String, String>) =
+        kind.questions.filter { it.key !in setOf("name", "telefon", "extra", "nummer") && answers[it.key].isNullOrBlank() && !(it.key == "datum" && kind.name != "Reservierung") }
+
+    fun extractPrompt(text: String, open: List<Question>) =
+        "Wunsch: \"${text.take(300)}\"\nWas davon steht schon im Wunsch? Antworte je Zeile mit Schlüssel: Wert. Lass weg, was nicht im Wunsch steht.\n" +
+            open.joinToString("\n") { "${it.key}: ${it.label}" }
+
+    /** Nur Werte, deren Wörter wirklich im Wunsch stehen; erfundene fallen weg. */
+    fun extract(reply: String, text: String, open: List<Question>): Map<String, String> = reply.lines().mapNotNull { line ->
+        val key = line.substringBefore(':').trim().trimStart('-', '*', ' ').lowercase()
+        val value = line.substringAfter(':', "").trim().trim('"', '.')
+        val words = value.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }
+        if (open.none { it.key == key } || words.isEmpty() || !words.all { text.contains(it, true) }) null else key to value
+    }.toMap()
+
+    val styles = listOf("Andere Version", "Kürzer", "Herzlicher", "Förmlicher")
+
+    fun rewritePrompt(style: String, subject: String, body: String) =
+        "Formuliere diese E-Mail neu. Vorgabe: $style. Erfinde nichts dazu, keine Platzhalter. " +
+            "Erste Zeile: Betreff: und der Betreff. Danach die E-Mail.\nBetreff: ${subject.take(200)}\n${body.take(2000)}"
+
     fun questionsPrompt(text: String) =
         "Jemand möchte eine E-Mail schreiben. Wunsch: \"${text.take(300)}\"\n" +
             "Welche Angaben fehlen noch, um die E-Mail zu schreiben? Stelle höchstens drei kurze Fragen, eine je Zeile. " +
@@ -115,7 +150,7 @@ object Draft {
         if (at < 0) return null
         val subject = lines[at].substringAfter(':').trim()
         val body = lines.drop(at + 1).joinToString("\n").trim()
-        if (subject.isEmpty() || body.length < 40 || Regex("\\[[^\\]]*\\]|\\{[^}]*\\}|<[^>]*>|XXX").containsMatchIn(body)) return null
+        if (subject.isEmpty() || body.length < 20 || Regex("\\[[^\\]]*\\]|\\{[^}]*\\}|<[^>]*>|XXX").containsMatchIn(body)) return null
         if (facts.any { it.isNotBlank() && it.length <= 25 && !body.contains(it.trim(), true) }) return null
         return Written(subject, body)
     }

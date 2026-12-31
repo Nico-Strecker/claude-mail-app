@@ -291,3 +291,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N58 Spam: Export erst nach fünfmal Tippen auf "Spam"; "Kein Spam" in der Auswahl; Vertrauen holt Mails zurück; man bleibt in der Mail (31.12. 02:50)
 - [x] N59 Vorschreiben: private Mails in Du-Form, Name ohne "an" erkannt (31.12. 02:50)
 - [ ] N60 "Mail schreiben" ist noch hässlich und umständlich: nach dem Update neu bewerten (31.12. 02:50)
+- [x] N61 KI erkennt den Schreibwunsch, füllt Empfänger, Betreff und Text aus und bietet Vorschläge an (31.12. 03:12); am Gerät zu bestätigen
