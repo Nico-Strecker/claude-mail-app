@@ -1,4 +1,5 @@
 """Startet die Release-APK im Emulator, klickt sich durch und prüft auf Abstürze."""
+# Lauf für den Umbau
 import base64, io, re, subprocess, sys, time
 
 
