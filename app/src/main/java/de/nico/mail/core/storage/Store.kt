@@ -24,6 +24,7 @@ import de.nico.mail.core.model.Settings
 import de.nico.mail.ai.domain.Chat
 import de.nico.mail.ai.domain.Exchange
 import de.nico.mail.core.storage.Vault
+import de.nico.mail.ai.domain.Prepared
 import de.nico.mail.ai.domain.Trace
 
 private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
@@ -296,6 +297,13 @@ class Store(private val context: Context) {
                     Exchange(
                         x.getString("q"), x.getString("a"), used = x.getString("u"),
                         sources = x.getJSONArray("s").objects().map { mail(it) },
+                        draft = x.optJSONObject("d")?.let { d ->
+                            Prepared(
+                                d.getString("id"), d.getString("w"), d.getString("to"), d.getString("s"), d.getString("b"), d.getString("acc"),
+                                d.getString("qu"), d.getString("rs"), d.optString("e").takeIf { d.has("e") }, d.getString("cc"), d.getString("bcc"), d.getBoolean("sent"),
+                            )
+                        },
+                        choices = x.optJSONArray("c")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(),
                         trace = x.optJSONArray("t")?.objects()?.map { Trace(it.getString("k"), it.getString("v"), it.getLong("ms")) }.orEmpty(),
                     )
                 })
@@ -311,6 +319,11 @@ class Store(private val context: Context) {
                     // Für die Liste reichen die Kopfdaten
                     e.sources.take(3).forEach { sources.put(entry(it.copy(preview = "")).put("box", it.box.name)) }
                     val entry = JSONObject().put("q", e.question).put("a", e.answer).put("u", e.used).put("s", sources)
+                    e.draft?.let { d ->
+                        entry.put("d", JSONObject().put("id", d.id).put("w", d.wish).put("to", d.to).put("s", d.subject).put("b", d.body).put("acc", d.account)
+                            .put("qu", d.quote).put("rs", d.replySubject).put("e", d.edited).put("cc", d.cc).put("bcc", d.bcc).put("sent", d.sent))
+                    }
+                    if (e.choices.isNotEmpty()) entry.put("c", JSONArray(e.choices))
                     // Debug-Schritte nur für die letzten Antworten, sonst wird der Speicher zu groß
                     if (i >= kept.size - 3) {
                         val trace = JSONArray()

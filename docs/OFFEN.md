@@ -296,3 +296,6 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N63 Die KI entscheidet selbst, ruft das Werkzeug auf (Mail, Adresse, Suche) und schreibt den Mailtext selbst; keine Wortmuster und Lückentexte mehr im Chat (31.12. 04:15); am Gerät zu bestätigen
 - [x] N64 Vertraute Absender: grünes Schild unten rechts am Absenderbild; Spam-Schilder sitzen ebenfalls dort, überlappend und von der App gemalt (31.12. 12:37); am Gerät zu bestätigen
 - [x] N65 Mail verlassen (Zurück, andere Seite, App wechseln) sichert sie in „Entwürfe“ (31.12. 12:37); am Gerät zu bestätigen
+- [x] N66 KI-Chat: offene Fragen (auch Empfänger) werden im Chat geklärt, dann „E-Mail ist bereit“ mit Knopf zum Ansehen und Weiterbearbeiten (31.12. 13:18); am Gerät zu bestätigen
+- [x] N67 KI findet eine erhaltene Mail, prüft eine Bedingung und bereitet die Antwort vor, als Antwort oder neue Mail (31.12. 13:18); am Gerät zu bestätigen
+- [x] N68 Schild oben links am Absenderbild (31.12. 13:20)

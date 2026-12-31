@@ -12,6 +12,7 @@ object Tools {
         data object Mail : Call
         data class Address(val name: String) : Call
         data object Search : Call
+        data object Reply : Call
     }
 
     /** Was das Schreiben ergeben hat: eine fertige Mail oder eine Rückfrage. */
@@ -25,9 +26,12 @@ object Tools {
         "Du bist der Assistent in einem Mail-Programm und kannst Werkzeuge aufrufen. Wähle für den Satz genau ein " +
             "Werkzeug und antworte nur mit dem Aufruf.\n" +
             "MAIL = jemandem etwas schreiben oder schicken\n" +
+            "ANTWORT = auf eine E-Mail antworten, die jemand geschickt hat, auch nur unter einer Bedingung\n" +
             "ADRESSE: Name = die E-Mail-Adresse einer Person nachschlagen\n" +
             "SUCHE = etwas in vorhandenen E-Mails nachsehen oder zählen\n" +
             "Satz: sag Erika, dass ich später komme\nAufruf: MAIL\n" +
+            "Satz: wenn der Termin vom Zahnarzt nachmittags ist, sag zu\nAufruf: ANTWORT\n" +
+            "Satz: antworte Paul, dass ich komme\nAufruf: ANTWORT\n" +
             "Satz: ich brauche eine Absage für den Termin am Montag\nAufruf: MAIL\n" +
             "Satz: unter welcher Mail erreiche ich Paul\nAufruf: ADRESSE: Paul\n" +
             "Satz: hat Paul mir geschrieben\nAufruf: SUCHE\n" +
@@ -42,6 +46,7 @@ object Tools {
         return when {
             upper.startsWith("ADRESSE") -> line.substringAfter(':', "").trim().trim('.', '"')
                 .let { if (it.length < 2 || it == "-") Call.Search else Call.Address(it) }
+            upper.startsWith("ANTWORT") -> Call.Reply
             upper.startsWith("MAIL") || upper.startsWith("E-MAIL") -> Call.Mail
             else -> Call.Search
         }
