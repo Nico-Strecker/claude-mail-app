@@ -305,3 +305,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N72 Schild unten mittig (6 Uhr) am Absenderbild (31.12. 13:58)
 - [x] N73 Schild wieder vor dem Absendernamen, grün bei vertrauten; vorangestellte Zeichen im Namen werden entfernt (31.12. 17:41)
 - [x] N74 Mail schreiben: Cursorzeile bleibt beim Öffnen der Tastatur sichtbar; Scrollbalken zeigt weiteren Text (31.12. 23:20); am Gerät zu bestätigen
+- [x] N75 Schreiben: nach Tippen in den Text scrollt es zu langsam nach (springt jetzt mit der Tastatur mit; bitte am Gerät prüfen)
