@@ -104,7 +104,7 @@ fun AssistantScreen(model: AppModel) {
                     Column(Modifier.fillMaxWidth().panel(18)) {
                         digest.top.forEach { m ->
                             Row(Modifier.fillMaxWidth().clickable { model.open(m) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Avatar(m.from, m.fromAddress, model.settings.logos, 36)
+                                Avatar(m.from, m.fromAddress, model.settings.logos, 36, risk = model.verdict(m).risk, trusted = model.trustedSender(m))
                                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                     Text(m.from, fontSize = 13.sp, color = Grey, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(m.subject, fontSize = 14.sp, fontWeight = if (m.unread) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)

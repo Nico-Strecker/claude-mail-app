@@ -856,21 +856,6 @@ class LogicTest {
         assertEquals("Anna ", r.type(emptyList(), "Anna "))
     }
 
-    @Test fun mailDrafts() {
-        val d = de.nico.mail.ai.domain.Draft
-        val wish = "Schreib eine Mail an Trattoria Sole, Tisch für 4 Personen am Freitag um 19 Uhr"
-        assertTrue(d.wanted(wish))
-        assertFalse(d.wanted("Wer hat mir eine Mail geschrieben?"))
-        assertFalse(d.wanted("Was stand in der Kündigung von gestern?"))
-        assertEquals("Reservierung", d.kind(wish).name)
-        assertEquals("Trattoria Sole", d.recipient(wish))
-        assertEquals(mapOf("zeit" to "19 Uhr", "personen" to "4", "datum" to "Freitag"), d.known(wish))
-        val mail = d.plain(d.kind(wish), wish, d.known(wish) + ("name" to "Alex Beispiel"), d.kind(wish).questions)
-        assertTrue(mail.body.contains("4 Personen") && mail.body.contains("19 Uhr") && mail.body.contains("Alex Beispiel"))
-        assertEquals(null, d.read("Betreff: Tisch\n\nGuten Tag, ich komme am [Datum] zu Ihnen. Viele Grüße", emptyList()))
-        assertEquals(2, d.questions("1. Wann soll es sein?\n- Wie viele Gäste kommen?\nWie heißt du?").size)
-    }
-
     @Test fun addressLookup() {
         val a = de.nico.mail.email.domain.Addresses
         assertEquals("Erika Muster", a.asked("Was ist die E-Mail Adresse von Erika Muster?"))
@@ -891,29 +876,11 @@ class LogicTest {
 
     @Test fun ownTemplates() {
         val d = de.nico.mail.ai.domain.Draft
-        val first = de.nico.mail.ai.domain.Draft.Own("Stammtisch", "Tisch reservieren", listOf("Wie viele kommen?"))
+        val first = de.nico.mail.ai.domain.Draft.Own("Stammtisch", "Tisch reservieren")
         val list = d.keep(d.keep(emptyList(), first), first.copy(name = "stammtisch", wish = "neu"))
         assertEquals(listOf("neu"), list.map { it.wish })
-        assertEquals("frage0", list.first().asked().first().key)
-    }
-
-    @Test fun casualDraft() {
-        val d = de.nico.mail.ai.domain.Draft
-        val wish = "Schreib erika ne mail das ich sie ganz doll lieb habe"
-        assertTrue(d.wanted(wish))
-        assertTrue(d.casual(wish))
-        assertEquals("ich dich ganz doll lieb habe", d.message(wish))
-        assertEquals("Erika", de.nico.mail.email.domain.Addresses.named(listOf(de.nico.mail.email.domain.Contact("Erika Muster", "erika@example.org")), wish))
-        assertTrue(d.plain(d.kind(wish), wish, emptyMap(), emptyList()).body.contains("dass ich dich ganz doll lieb habe."))
-    }
-
-    @Test fun writeIntent() {
-        val d = de.nico.mail.ai.domain.Draft
-        assertTrue(d.maybe("Sag Erika dass ich später komme"))
-        assertFalse(d.maybe("Was hat Erika gesagt?"))
-        assertTrue(d.sends("SENDEN"))
-        assertFalse(d.sends("SUCHEN"))
-        val open = d.kind("Absage").questions
-        assertEquals(mapOf("anlass" to "Training am Montag"), d.extract("anlass: Training am Montag\nname: Kim", "Absage fürs Training am Montag", open))
+        assertEquals(null, d.read("Betreff: Tisch\n\nGuten Tag, ich komme am [Datum] zu Ihnen. Viele Grüße"))
+        val known = listOf(de.nico.mail.email.domain.Contact("Erika Muster", "erika@example.org"))
+        assertEquals("Erika", de.nico.mail.email.domain.Addresses.named(known, "schreib erika ne mail"))
     }
 }

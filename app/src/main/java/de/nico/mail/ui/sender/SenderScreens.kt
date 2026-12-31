@@ -64,7 +64,7 @@ fun CleanupScreen(model: AppModel) {
                         Modifier.fillMaxWidth().clickable { model.go(Screen.Sender(newest.fromAddress)) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(newest.from, newest.fromAddress, model.settings.logos)
+                        Avatar(newest.from, newest.fromAddress, model.settings.logos, risk = model.verdict(newest).risk, trusted = model.trustedSender(newest))
                         Column(Modifier.padding(start = 10.dp)) {
                             Text(newest.from, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text("${list.size} Mails · ${list.count { !it.unread }} gelesen", color = Grey, fontSize = 13.sp)

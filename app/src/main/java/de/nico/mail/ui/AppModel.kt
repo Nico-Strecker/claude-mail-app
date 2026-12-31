@@ -1,5 +1,7 @@
 package de.nico.mail.ui
 
+import de.nico.mail.settings.infrastructure.PendingDraft
+import kotlinx.coroutines.sync.withLock
 import de.nico.mail.ai.domain.Draft
 import de.nico.mail.email.domain.Contact
 import de.nico.mail.ai.domain.Agent
@@ -81,8 +83,12 @@ sealed interface Screen {
     data class Read(val mail: Mail) : Screen
     data class Compose(
         val to: String = "", val subject: String = "", val text: String = "", val from: String = "",
-        /** Wunsch an die KI: öffnet gleich das Vorschreiben. */
+        /** Auftrag an die KI, wenn sie die Mail geschrieben hat; [who] ist der genannte Empfänger. */
         val wish: String? = null,
+        val who: String = "",
+        val cc: String = "",
+        /** UID des Entwurfs, der weitergeschrieben wird und beim Sichern ersetzt wird. */
+        val replaces: Long = 0,
     ) : Screen
     data class FolderView(val name: String) : Screen
     data class BoxView(val box: Mailbox) : Screen
@@ -171,6 +177,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var assigning by mutableStateOf<List<Mail>>(emptyList())
 
     private var blocklist by mutableIntStateOf(0)
+
+    /** Grünes Schild nur, wenn auch der Server die Herkunft nicht anzweifelt: Absender lassen sich fälschen. */
+    fun trustedSender(mail: Mail) = mail.fromAddress.lowercase() in settings.trusted && mail.box != Mailbox.SPAM &&
+        !mail.dmarcFail && !mail.spfFail && !mail.unverified && !mail.brokenSignature
 
     fun verdict(mail: Mail): Verdict {
         blocklist // neu bewerten, sobald die Liste geladen ist
@@ -684,7 +694,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val assistant = de.nico.mail.ui.ai.Assistant(viewModelScope, store.chats) { store.chats = it }.also { ai ->
         ai.check()
         ai.contacts = { contacts() }
-        ai.onWrite = { go(Screen.Compose(wish = it)) }
+        ai.ownName = { answers["name"].orEmpty() }
+        // Nur wer noch im Chat ist, landet im Schreibfenster; sonst steht die Mail im Chat
+        ai.onWrite = {
+            if (inForeground() && stack.last().screen == Screen.Chat) {
+                go(Screen.Compose(if (it.to.isEmpty()) "" else "${it.to}, ", it.subject, it.body, wish = it.wish, who = it.who))
+            }
+        }
         ai.awaitForeground = { while (!inForeground()) kotlinx.coroutines.delay(1000) }
         ai.onAnswer = { question ->
             val watching = inForeground() && stack.last().screen == Screen.Chat
@@ -1168,18 +1184,55 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return Recipients.suggest(recipients, senders, field, System.currentTimeMillis())
     }
 
-    fun send(from: String, out: Outgoing) = io {
+    /** Ein Entwurf nach dem anderen, damit beim Ersetzen keine Doppel entstehen. */
+    private val drafting = kotlinx.coroutines.sync.Mutex()
+    private val uploaded = mutableSetOf<String>()
+
+    fun send(from: String, out: Outgoing, draft: String = "", replaces: Long = 0, sent: () -> Unit = {}) = io {
         net { MailClient.send(acc(from), out) }
+        sent()
         recipients = Recipients.add(recipients, "${out.to},${out.cc},${out.bcc}", System.currentTimeMillis())
         store.saveRecipients(recipients)
         notice = "Gesendet"
         back()
+        dropDraft(from, draft, replaces)
     }
 
-    fun saveDraft(from: String, out: Outgoing) = io {
-        net { MailClient.saveDraft(acc(from), out) }
-        notice = "Entwurf gespeichert"
-        back()
+    /** Entwurf sichern, ohne zu fragen. Bis der Server ihn hat, liegt der Text zusätzlich auf dem Handy. */
+    fun keepDraft(from: String, out: Outgoing, id: String, replaces: Long = 0) {
+        store.pendingDrafts = store.pendingDrafts + (id to PendingDraft(from, out.to, out.cc, out.bcc, out.subject, out.text, replaces))
+        io(spinner = false) {
+            drafting.withLock {
+                // Inzwischen gesendet oder verworfen
+                if (id !in store.pendingDrafts) return@withLock
+                try {
+                    net { MailClient.saveDraft(acc(from), out, id, replaces) }
+                    uploaded += id
+                    store.pendingDrafts = store.pendingDrafts - id
+                    notice = "In Entwürfe gespeichert"
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    fail("Entwurf noch nicht hochgeladen. Der Text bleibt auf dem Handy" + if (out.files.isEmpty()) "." else ", ohne Anhänge.")
+                }
+            }
+        }
+    }
+
+    /** Nach dem Senden oder Verwerfen: den selbst gesicherten Entwurf wieder entfernen. */
+    fun dropDraft(from: String, id: String, replaces: Long = 0) {
+        if (id.isEmpty()) return
+        store.pendingDrafts = store.pendingDrafts - id
+        io(spinner = false, quiet = true) {
+            drafting.withLock { if (id in uploaded || replaces > 0) net { MailClient.dropDraft(acc(from), id, replaces) } }
+        }
+    }
+
+    init {
+        // Was beim letzten Mal nicht hochkam
+        store.pendingDrafts.forEach { (id, d) ->
+            if (accounts.any { it.email == d.from }) keepDraft(d.from, Outgoing(d.to, d.cc, d.bcc, d.subject, d.text, emptyList()), id, d.replaces)
+        }
     }
 
     fun unsubscribe(mail: Mail, header: String, oneClick: Boolean, openUrl: (String) -> Unit) = io {

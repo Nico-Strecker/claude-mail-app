@@ -289,7 +289,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück") }
             if (collapsed) {
-                Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, 34, contact = !spam && verdict.risk == Risk.NONE)
+                Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, 34, contact = !spam && verdict.risk == Risk.NONE, risk = verdict.risk, trusted = model.trustedSender(mail))
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(
                         mail.subject,
@@ -360,7 +360,10 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 )
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { sender = true }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(mail.from, mail.fromAddress, model.settings.logos && !spam, contact = !spam && verdict.risk == Risk.NONE)
+                        Avatar(
+                            mail.from, mail.fromAddress, model.settings.logos && !spam, contact = !spam && verdict.risk == Risk.NONE,
+                            risk = verdict.risk, trusted = model.trustedSender(mail),
+                        )
                         Column(Modifier.padding(start = 10.dp, end = 6.dp)) {
                             if (!nameIsAddress) Text(mail.from, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(mail.fromAddress, color = Grey, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -461,7 +464,13 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 Row(
                     Modifier.height(48.dp).clip(CircleShape)
                         .background(Brush.horizontalGradient(listOf(Green, lerp(Green, Color(0xFF6FB0B0), 0.45f))))
-                        .clickable { if (draft) model.go(Screen.Compose(mail.fromAddress, mail.subject, plain, mail.account)) else reply(false) }
+                        .clickable { if (draft) model.go(
+                            // Anhänge lassen sich nicht übernehmen: dann bleibt der alte Entwurf erhalten
+                            Screen.Compose(
+                                body?.to.orEmpty(), mail.subject, plain, mail.account, cc = body?.cc.orEmpty(),
+                                replaces = if (body != null && body.attachments.isEmpty()) mail.uid else 0,
+                            ),
+                        ) else reply(false) }
                         .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

@@ -28,6 +28,9 @@ import de.nico.mail.settings.domain.Settings
 
 private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
+/** Ein Entwurf, der noch hochgeladen werden muss. */
+data class PendingDraft(val from: String, val to: String, val cc: String, val bcc: String, val subject: String, val text: String, val replaces: Long)
+
 class Store(private val context: Context) {
     private val prefs = context.getSharedPreferences("mail", Context.MODE_PRIVATE)
 
@@ -266,6 +269,23 @@ class Store(private val context: Context) {
             val a = JSONArray()
             list.forEach { a.put(JSONObject().put("n", it.name).put("w", it.wish).put("q", JSONArray(it.questions))) }
             prefs.edit().putString("templates", Vault.encrypt(a.toString())).apply()
+        }
+
+    /** Entwürfe, die noch nicht beim Server sind; verschlüsselt. */
+    var pendingDrafts: Map<String, PendingDraft>
+        get() = runCatching {
+            val o = JSONObject(Vault.decrypt(prefs.getString("drafts", null) ?: return emptyMap()))
+            o.keys().asSequence().associateWith { id ->
+                val d = o.getJSONObject(id)
+                PendingDraft(d.getString("from"), d.getString("to"), d.getString("cc"), d.getString("bcc"), d.getString("subject"), d.getString("text"), d.getLong("uid"))
+            }
+        }.getOrDefault(emptyMap())
+        set(map) {
+            val o = JSONObject()
+            map.forEach { (id, d) ->
+                o.put(id, JSONObject().put("from", d.from).put("to", d.to).put("cc", d.cc).put("bcc", d.bcc).put("subject", d.subject).put("text", d.text).put("uid", d.replaces))
+            }
+            prefs.edit().putString("drafts", Vault.encrypt(o.toString())).apply()
         }
 
     /** Die Gespräche mit der KI, verschlüsselt: in den Antworten stehen Auszüge aus Mails. */

@@ -1,6 +1,5 @@
 package de.nico.mail.ui.ai
 
-import de.nico.mail.ai.domain.Draft
 import de.nico.mail.email.domain.Addresses
 import de.nico.mail.email.domain.Contact
 import androidx.compose.runtime.getValue
@@ -11,6 +10,7 @@ import de.nico.mail.ai.domain.Chat
 import de.nico.mail.ai.domain.Exchange
 import de.nico.mail.ai.domain.Prompts
 import de.nico.mail.ai.domain.Recorder
+import de.nico.mail.ai.domain.Tools
 import de.nico.mail.ai.infrastructure.OnDeviceAi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -70,7 +70,13 @@ class Assistant(
     var awaitForeground: suspend () -> Unit = {}
 
     var contacts: () -> List<Contact> = { emptyList() }
-    var onWrite: (String) -> Unit = {}
+    var onWrite: (Writing) -> Unit = {}
+
+    /** Die eigenen gemerkten Angaben, etwa der Name für die Unterschrift. */
+    var ownName: () -> String = { "" }
+
+    /** Eine von der KI geschriebene Mail, fertig für das Schreibfenster. */
+    data class Writing(val wish: String, val who: String, val to: String, val subject: String, val body: String)
 
     /** Eine einzelne Anfrage an das Modell; null, wenn keines da ist oder es nicht antwortet. */
     suspend fun ask(prompt: String): String? = ask(prompt, ::model)
@@ -86,18 +92,6 @@ class Assistant(
         } catch (e: Throwable) {
             null
         }
-    }
-
-    /** Was ohne Modell und ohne Suche geht: eine Adresse nachschlagen oder das Vorschreiben öffnen. */
-    private fun tool(question: String): String? {
-        Addresses.asked(question)?.let { who ->
-            val hits = Addresses.find(contacts(), who)
-            if (hits.isEmpty()) return "Zu „$who“ habe ich keine Adresse in den geladenen Mails."
-            return "Gefunden:\n" + hits.joinToString("\n") { (if (it.name.isEmpty()) "" else "${it.name}: ") + it.address + if (it.automatic) " (automatisch)" else "" }
-        }
-        if (!Draft.wanted(question)) return null
-        onWrite(question)
-        return "Ich habe die Mail für dich vorbereitet. Prüfe sie vor dem Senden."
     }
 
     private var job: Job? = null
@@ -184,19 +178,49 @@ class Assistant(
         chats = chats.map { if (it.id == id) it.copy(exchanges = it.exchanges + Exchange(question)) else it }
         val log = Recorder()
         log.add("Frage", question)
-        tool(question)?.let {
-            log.add(if (Addresses.asked(question) != null) "Werkzeug: Adresse suchen" else "Werkzeug: Mail vorschreiben", "Ohne KI erkannt\n$it")
-            put(id, at, Exchange(question, it, trace = log.entries))
-            save(chats)
-            return
-        }
+        // Solange eine Rückfrage offen ist, gehört der bisherige Auftrag dazu
+        val asked = chats.first { it.id == id }.exchanges.dropLast(1).takeLastWhile { it.used == ASKING }
         asking = scope.launch {
             val recorded = log.model(::model)
-            if (Draft.maybe(question) && ask(Draft.intentPrompt(question), recorded)?.let(Draft::sends) == true) {
-                log.add("Werkzeug: Mail vorschreiben", "Die KI hat den Schreibwunsch erkannt")
-                put(id, at, Exchange(question, "Ich habe die Mail für dich vorbereitet. Prüfe sie vor dem Senden.", trace = log.entries))
+            val call = Tools.route(ask(Tools.routePrompt(question, asked.lastOrNull()?.answer.orEmpty()), recorded))
+            log.add("Werkzeugaufruf", when (call) {
+                Tools.Call.Mail -> "MAIL"
+                is Tools.Call.Address -> "ADRESSE: ${call.name}"
+                Tools.Call.Search -> "SUCHE"
+            })
+            fun finish(text: String, used: String) {
+                log.add("Fertig", used)
+                put(id, at, Exchange(question, text, used = used, trace = log.entries))
                 save(chats)
-                onWrite(question)
+                onAnswer(question)
+            }
+            if (call is Tools.Call.Address) {
+                val hits = Addresses.find(contacts(), call.name)
+                finish(
+                    if (hits.isEmpty()) "Zu „${call.name}“ habe ich keine Adresse in den geladenen Mails."
+                    else "Gefunden:\n" + hits.joinToString("\n") { (if (it.name.isEmpty()) "" else "${it.name}: ") + it.address + if (it.automatic) " (automatisch)" else "" },
+                    "Adresse nachgeschlagen",
+                )
+                return@launch
+            }
+            if (call == Tools.Call.Mail) {
+                put(id, at, Exchange(question, step = "Schreibe die Mail …", trace = log.entries))
+                val wish = (asked.map { "${it.question} (Rückfrage: ${it.answer})" } + question).joinToString(" ")
+                val prompt = Tools.mailPrompt(wish, ownName())
+                // Ein zweiter Versuch, falls die erste Antwort nicht brauchbar ist
+                val mail = Tools.written(ask(prompt, recorded))
+                    ?: Tools.written(ask("$prompt\nHalte dich genau an AN:, BETREFF: und TEXT: und lass keine Lücken.", recorded))
+                when (mail) {
+                    null -> finish("Die KI hat keinen brauchbaren Text geliefert. Beschreibe genauer, was in der Mail stehen soll.", "Mail nicht geschrieben")
+                    is Tools.Written.Question -> finish(mail.text, ASKING)
+                    is Tools.Written.Mail -> {
+                        val (who, matches) = Tools.recipients(mail.who, wish, contacts())
+                        // Genau ein Treffer wird eingetragen; sonst fragt das Schreibfenster nach
+                        val to = matches.singleOrNull()?.address.orEmpty()
+                        finish("An: ${to.ifEmpty { "noch offen" }}\nBetreff: ${mail.subject}\n\n${mail.body}", "Mail geschrieben, noch nicht gesendet")
+                        onWrite(Writing(wish, who, to, mail.subject, mail.body))
+                    }
+                }
                 return@launch
             }
             val answer = try {
@@ -231,6 +255,7 @@ class Assistant(
 
     companion object {
         private const val MAX_CHATS = 20
+        private const val ASKING = "Rückfrage zur Mail"
         /** Nur für die Bilder aus dem Debug-Build, wo es kein echtes Modell gibt. */
         var demoSummary: String? = null
     }

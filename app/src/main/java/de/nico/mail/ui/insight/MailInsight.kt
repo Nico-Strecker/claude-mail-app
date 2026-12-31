@@ -283,7 +283,7 @@ fun InsightMailScreen(model: AppModel, mail: Mail) {
             // Kurzfassung oben: wer, wo, wie sicher
             Column(Modifier.fillMaxWidth().panel(18).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(mail.from, mail.fromAddress, model.settings.logos && verdict.risk == Risk.NONE, 42)
+                    Avatar(mail.from, mail.fromAddress, model.settings.logos && verdict.risk == Risk.NONE, 42, risk = verdict.risk, trusted = model.trustedSender(mail))
                     Column(Modifier.padding(start = 10.dp)) {
                         Text(mail.subject, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text("${mail.from} · ${mail.fromAddress}", color = Grey, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
