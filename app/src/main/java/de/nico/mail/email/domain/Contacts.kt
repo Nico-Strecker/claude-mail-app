@@ -18,6 +18,12 @@ object Addresses {
             .filter { it.length > 1 && it.lowercase() !in filler }.joinToString(" ").ifEmpty { null }
     }
 
+    /** Ein im Wunsch genannter Bekannter, auch klein geschrieben und ohne "an": "schreib chiara …". */
+    fun named(contacts: List<Contact>, text: String): String {
+        val first = contacts.filterNot { it.automatic }.flatMap { it.name.split(' ') }.filter { it.length > 2 }.associateBy { it.lowercase() }
+        return text.split(Regex("[^\\p{L}]+")).firstNotNullOfOrNull { first[it.lowercase()] }.orEmpty()
+    }
+
     /** Alle Wörter müssen in Name oder Adresse stehen; Menschen vor automatischen Absendern. */
     fun find(contacts: List<Contact>, query: String, limit: Int = 6): List<Contact> {
         val words = query.lowercase().split(Regex("[\\s,]+")).filter { it.isNotEmpty() }

@@ -66,7 +66,6 @@ fun DraftSheet(model: AppModel, start: String, to: String, close: () -> Unit, us
     var answers by remember { mutableStateOf(stored + Draft.known(start)) }
     var extra by remember { mutableStateOf(listOf<Draft.Question>()) }
     var keep by remember { mutableStateOf(true) }
-    var search by remember { mutableStateOf(Draft.recipient(start)) }
     var chosen by remember { mutableStateOf(to) }
     var busy by remember { mutableStateOf("") }
     var own by remember { mutableStateOf(model.templates) }
@@ -74,6 +73,7 @@ fun DraftSheet(model: AppModel, start: String, to: String, close: () -> Unit, us
     var naming by remember { mutableStateOf<String?>(null) }
     var forgotten by remember { mutableStateOf(false) }
     val contacts = remember { model.contacts() }
+    var search by remember { mutableStateOf(Draft.recipient(start).ifEmpty { Addresses.named(contacts, start) }) }
     val hits = remember(search) { if (search.isBlank()) contacts.filterNot { it.automatic }.take(4) else Addresses.find(contacts, search, 5) }
     val questions = extra + kind.questions
 

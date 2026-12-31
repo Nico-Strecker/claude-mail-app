@@ -40,4 +40,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk mail.apk
-          gh release create "build-$GITHUB_RUN_NUMBER" mail.apk --title "Build $GITHUB_RUN_NUMBER" --notes "$(git log -1 --pretty=%s)" --target "$GITHUB_SHA" --latest
+          # Läufe können in falscher Reihenfolge fertig werden: nie eine ältere Version als neueste markieren
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" -q .tag_name 2>/dev/null | sed -n 's/^build-//p')
+          latest=true
+          if [ "${newest:-0}" -gt "$GITHUB_RUN_NUMBER" ] 2>/dev/null; then latest=false; fi
+          gh release create "build-$GITHUB_RUN_NUMBER" mail.apk --title "Build $GITHUB_RUN_NUMBER" --notes "$(git log -1 --pretty=%s)" --target "$GITHUB_SHA" --latest=$latest

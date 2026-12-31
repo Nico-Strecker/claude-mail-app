@@ -1,5 +1,6 @@
 package de.nico.mail.ui.mail
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.ExpandLess
 import de.nico.mail.security.domain.Links
@@ -222,6 +223,10 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     fun openUrl(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
+    // "Kein Spam" verschiebt erst beim Verlassen: so bleibt man in der Mail
+    var rescue by remember(mail.key) { mutableStateOf(false) }
+    DisposableEffect(mail.key) { onDispose { if (rescue) model.move(listOf(mail), Mailbox.INBOX) } }
+    val inSpam = mail.box == Mailbox.SPAM && !rescue
     fun leave(action: () -> Unit) {
         model.back()
         action()
@@ -329,14 +334,15 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         item(Action(Icons.Outlined.Delete, "Eigenes Logo entfernen") { model.setAccountImage(AccountImages.sender(address), null) })
                     }
                     HorizontalDivider(color = Line)
-                    if (mail.box == Mailbox.SPAM) item(Action(Icons.Outlined.Inbox, "Kein Spam", Green) {
-                        model.saveSettings(model.settings.copy(blocked = model.settings.blocked - address))
-                        leave { model.move(listOf(mail), Mailbox.INBOX) }
+                    if (inSpam) item(Action(Icons.Outlined.Inbox, "Kein Spam", Green) {
+                        model.saveSettings(model.settings.copy(blocked = model.settings.blocked - address, suspects = model.settings.suspects - address))
+                        rescue = true
+                        model.notice = "Kommt in den Posteingang"
                     }) else {
                         val marked = address in model.settings.suspects
                         item(Action(Icons.Outlined.GppMaybe, if (marked) "Markierung entfernen" else "Vermutlich Spam", Yellow) { model.suspect(address, !marked); if (marked) model.forgetSpam(listOf(mail)) else model.noteSpam(listOf(mail), "Vermutlich Spam") })
-                        item(Action(Icons.Outlined.GppBad, "Spam", Red) { leave { model.move(listOf(mail), Mailbox.SPAM) } })
-                        item(Action(Icons.Outlined.Block, "Blockieren", Red) { leave { model.block(mail) } })
+                        item(Action(Icons.Outlined.GppBad, "Spam", Red) { rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } })
+                        item(Action(Icons.Outlined.Block, "Blockieren", Red) { rescue = false; leave { model.block(mail) } })
                     }
                     HorizontalDivider(color = Line)
                     item(Action(Icons.Outlined.BugReport, "Debug") { model.go(Screen.InsightMail(mail)) })
@@ -392,10 +398,10 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         model.suspect(address, false)
                         model.trust(mail.fromAddress, true)
                         // Aus dem Spam-Ordner zurück in den Posteingang
-                        if (mail.box == Mailbox.SPAM) leave { model.move(listOf(mail), Mailbox.INBOX) }
+                        if (mail.box == Mailbox.SPAM) rescue = true
                     },
                     // Nur verschieben: Blockieren ist eine eigene, ausdrückliche Aktion im Menü
-                    spam = { leave { model.move(listOf(mail), Mailbox.SPAM) } },
+                    spam = { rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } },
                 )
                 if (address in model.settings.blocked) Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(start = 12.dp, end = 4.dp),
@@ -445,8 +451,8 @@ fun ReadScreen(model: AppModel, mail: Mail) {
 
         // Schwebende Leiste; Antworten liegt rechts beim Daumen
         Row(Modifier.fillMaxWidth().padding(12.dp).panel(28).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ leave { model.move(listOf(mail), Mailbox.ARCHIVE) } }) { Icon(Icons.Outlined.Archive, "Archivieren") }
-            IconButton({ leave { model.move(listOf(mail), Mailbox.TRASH) } }) { Icon(Icons.Outlined.Delete, "Löschen") }
+            IconButton({ rescue = false; leave { model.move(listOf(mail), Mailbox.ARCHIVE) } }) { Icon(Icons.Outlined.Archive, "Archivieren") }
+            IconButton({ rescue = false; leave { model.move(listOf(mail), Mailbox.TRASH) } }) { Icon(Icons.Outlined.Delete, "Löschen") }
             IconButton({ leave { model.markRead(listOf(mail), false) } }) { Icon(Icons.Outlined.MarkEmailUnread, "Ungelesen") }
             if (mail.box != Mailbox.DRAFTS && !spam) IconButton({ reply(true) }) { Icon(Icons.AutoMirrored.Outlined.Forward, "Weiterleiten") }
             Spacer(Modifier.weight(1f))

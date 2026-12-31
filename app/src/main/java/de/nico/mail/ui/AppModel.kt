@@ -1251,7 +1251,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun trust(address: String, trusted: Boolean) {
         val a = address.lowercase()
-        // Vertrauen hebt auch eine Blockade auf
+        // Vertrauen hebt auch eine Blockade auf und holt die geladenen Mails aus dem Spam-Ordner
+        if (trusted) move(boxMails.filter { it.box == Mailbox.SPAM && it.fromAddress.equals(a, true) }, Mailbox.INBOX)
         saveSettings(settings.copy(trusted = if (trusted) settings.trusted + a else settings.trusted - a,
             blocked = if (trusted) settings.blocked - a else settings.blocked,
             suspects = if (trusted) settings.suspects - a else settings.suspects))
