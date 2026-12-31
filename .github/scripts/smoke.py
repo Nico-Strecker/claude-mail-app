@@ -320,7 +320,23 @@ tap("Neue Mail", wait=2)
 shot("schreiben")
 tap("Nachricht", wait=2)
 shot("schreiben_fokus")
-back()
+# Viele Zeilen, Tastatur zu und wieder auf: die Zeile mit dem Cursor muss sichtbar bleiben
+for i in range(1, 26):
+    adb("shell", "input", "text", f"Zeile{i}")
+    adb("shell", "input", "keyevent", "66")
+adb("shell", "input", "text", "Ende")
+time.sleep(2)
+shot("schreiben_lang")
+back()  # Tastatur zu
+time.sleep(2)
+shot("schreiben_ohne_tastatur")
+for text, x, y in nodes():
+    if "Ende" in text:
+        adb("shell", "input", "tap", "540", "1700")
+        time.sleep(3)
+        break
+shot("schreiben_wieder")
+back()  # Tastatur zu, danach die Mail verlassen
 back()
 tap("Konten öffnen")
 shot("menue")
