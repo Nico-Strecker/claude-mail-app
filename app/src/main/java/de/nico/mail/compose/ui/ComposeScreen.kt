@@ -519,8 +519,10 @@ private fun Body(value: TextFieldValue, change: (TextFieldValue) -> Unit, modifi
             withFrameNanos {}
             val top = cursor.top.toInt()
             val bottom = cursor.bottom.toInt() + 2 * inset
-            if (bottom > scroll.value + height) scroll.animateScrollTo(bottom - height)
-            else if (top < scroll.value) scroll.animateScrollTo(top)
+            // Sofort springen: die Tastatur ändert die Höhe in jedem Bild, eine eigene Animation
+            // würde jedes Mal neu anlaufen und hinterherhinken
+            if (bottom > scroll.value + height) scroll.scrollTo(bottom - height)
+            else if (top < scroll.value) scroll.scrollTo(top)
         }
         BasicTextField(
             value, change,
