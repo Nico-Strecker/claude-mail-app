@@ -596,5 +596,32 @@ object MailClient {
         }
     }
 
-    fun saveDraft(a: Account, o: Outgoing) = append(a, Mailbox.DRAFTS, compose(a, o, strict = false), Flags.Flag.DRAFT)
+    private const val DRAFT_ID = "X-Nico-Draft"
+
+    /** Sichert den Entwurf und entfernt danach den älteren Stand mit derselben [id] und die Vorlage [replaces]. */
+    fun saveDraft(a: Account, o: Outgoing, id: String = "", replaces: Long = 0) = withBox(a, Mailbox.DRAFTS) { store, folder ->
+        val message = compose(a, o, strict = false)
+        if (id.isNotEmpty()) message.setHeader(DRAFT_ID, id)
+        message.setFlag(Flags.Flag.DRAFT, true)
+        folder.appendMessages(arrayOf<Message>(message))
+        // Wenn das Aufräumen scheitert, bleibt nur ein Doppel; der neue Stand ist sicher
+        runCatching { removeDrafts(store, folder, id, replaces, keepNewest = true) }
+        Unit
+    }
+
+    fun dropDraft(a: Account, id: String, replaces: Long = 0) = withBox(a, Mailbox.DRAFTS) { store, folder ->
+        removeDrafts(store, folder, id, replaces, keepNewest = false)
+    }
+
+    private fun removeDrafts(store: IMAPStore, folder: IMAPFolder, id: String, replaces: Long, keepNewest: Boolean) {
+        folder.messageCount // lässt den Server die eben angehängte Mail melden
+        var old: List<Message> = if (id.isEmpty()) emptyList()
+        else folder.search(javax.mail.search.HeaderTerm(DRAFT_ID, id)).sortedBy { folder.getUID(it) }
+        if (keepNewest) old = old.dropLast(1)
+        if (replaces > 0) old = old + listOfNotNull(folder.getMessageByUID(replaces))
+        if (old.isEmpty()) return
+        val list = old.toTypedArray()
+        folder.setFlags(list, Flags(Flags.Flag.DELETED), true)
+        if (store.hasCapability("UIDPLUS")) folder.expunge(list)
+    }
 }

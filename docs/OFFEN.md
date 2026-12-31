@@ -290,5 +290,9 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N57 Ticker: Termine mit Kalender-Symbol (31.12. 02:50)
 - [x] N58 Spam: Export erst nach fünfmal Tippen auf "Spam"; "Kein Spam" in der Auswahl; Vertrauen holt Mails zurück; man bleibt in der Mail (31.12. 02:50)
 - [x] N59 Vorschreiben: private Mails in Du-Form, Name ohne "an" erkannt (31.12. 02:50)
-- [ ] N60 "Mail schreiben" ist noch hässlich und umständlich: nach dem Update neu bewerten (31.12. 02:50)
+- [ ] N60 "Mail schreiben": Vorschreiben ist jetzt ein Feld, die KI schreibt (31.12. 12:37); nach dem Update neu bewerten
 - [x] N61 KI erkennt den Schreibwunsch, füllt Empfänger, Betreff und Text aus und bietet Vorschläge an (31.12. 03:12); am Gerät zu bestätigen
+- [x] N62 KI-Chat: Debug-Ansicht (Nachricht 3 Sekunden halten → „Debug“) zeigt Werkzeuge, Anfragen an die KI und Antworten (31.12. 03:48); am Gerät zu bestätigen
+- [x] N63 Die KI entscheidet selbst, ruft das Werkzeug auf (Mail, Adresse, Suche) und schreibt den Mailtext selbst; keine Wortmuster und Lückentexte mehr im Chat (31.12. 04:15); am Gerät zu bestätigen
+- [x] N64 Vertraute Absender: grünes Schild unten rechts am Absenderbild; Spam-Schilder sitzen ebenfalls dort, überlappend und von der App gemalt (31.12. 12:37); am Gerät zu bestätigen
+- [x] N65 Mail verlassen (Zurück, andere Seite, App wechseln) sichert sie in „Entwürfe“ (31.12. 12:37); am Gerät zu bestätigen

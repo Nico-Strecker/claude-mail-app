@@ -7,6 +7,11 @@ import de.nico.mail.core.designsystem.Panel
 import de.nico.mail.core.designsystem.Line
 import de.nico.mail.core.designsystem.Black
 import de.nico.mail.core.domain.Links
+import androidx.compose.material.icons.outlined.Delete
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -239,11 +244,11 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
         )
     }
     var to by rememberSaveable { mutableStateOf(start.to) }
-    var cc by rememberSaveable { mutableStateOf("") }
+    var cc by rememberSaveable { mutableStateOf(start.cc) }
     var bcc by rememberSaveable { mutableStateOf("") }
-    var more by rememberSaveable { mutableStateOf(false) }
+    var more by rememberSaveable { mutableStateOf(start.cc.isNotBlank()) }
     var subject by rememberSaveable { mutableStateOf(start.subject) }
-    var text by remember {
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         val footer = model.settings.footer.trim()
         val signature = if (footer.isEmpty()) "" else "\n\n-- \n$footer"
         val index = start.text.indexOf("\n\n\n---")
@@ -254,7 +259,10 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
     var files by remember { mutableStateOf(listOf<OutFile>()) }
     var menu by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Uri?>(null) }
-    var leave by remember { mutableStateOf(false) }
+    val draftId = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    val initial = rememberSaveable { text.text }
+    // Gesendet oder verworfen: dann nichts mehr sichern
+    var done by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
     var overflow by remember { mutableStateOf(false) }
     // Geöffnet ist das Fragefenster nur, wenn etwas fehlt oder man es selbst aufruft
@@ -287,7 +295,15 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
         // Bilder, deren Marke gelöscht wurde, gehen als Anhang mit
         files.map { if (it.inline && "[Bild: ${it.name}]" !in text.text) OutFile(it.name, it.type, it.bytes, false) else it },
     )
-    val changed = to != start.to || files.isNotEmpty() || subject != start.subject
+    val changed = to != start.to || files.isNotEmpty() || subject != start.subject || text.text != initial
+    /** Lohnt sich ein Entwurf? Eine von der KI geschriebene Mail immer. */
+    fun keep() {
+        if (!done && (changed || start.wish != null && text.text.isNotBlank())) model.keepDraft(from, outgoing(), draftId, start.replaces)
+    }
+    // Wer die Mail verlässt, ob mit Zurück, zu einer anderen Seite oder aus der App, findet sie in Entwürfe
+    val save by rememberUpdatedState(::keep)
+    DisposableEffect(Unit) { onDispose { save() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { save() }
 
     /** Neuen Text einsetzen: ersetzt den vorigen Vorschlag, Signatur und Zitat bleiben stehen. */
     fun insert(title: String, body: String) {
@@ -300,52 +316,35 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
         generated = body
     }
 
-    // Kommt ein Wunsch mit, sind Empfänger, Betreff und Text gleich ausgefüllt
+    // Von der KI geschrieben: andere Empfänger anbieten, und nachfragen, wenn keiner sicher ist
     val request = start.wish.orEmpty()
     LaunchedEffect(Unit) {
         if (start.wish == null || drafted) return@LaunchedEffect
         drafted = true
-        val contacts = model.contacts()
-        val who = Draft.recipient(request).ifEmpty { Addresses.named(contacts, request) }
-        val matches = if (who.isEmpty()) emptyList() else Addresses.find(contacts, who, 3)
-        others = matches
-        // Genau ein Treffer wird eingetragen; keiner oder mehrere: nachfragen
-        if (to.isBlank() && matches.size == 1) to = "${matches[0].address}, "
-        val kind = Draft.kind(request)
-        var answers = model.answers + Draft.known(request)
-        assisting = "Schreibe einen Vorschlag …"
-        val open = Draft.missing(kind, answers)
-        if (open.isNotEmpty()) {
-            answers = answers + model.assistant.ask(Draft.extractPrompt(request, open))?.let { Draft.extract(it, request, open) }.orEmpty()
-        }
-        if (Draft.missing(kind, answers).isNotEmpty()) {
-            assisting = ""
-            wish = request
-            return@LaunchedEffect
-        }
-        val facts = kind.questions.mapNotNull { q -> answers[q.key]?.takeIf { it.isNotBlank() }?.let { q.label to it } }
-        val written = model.assistant.ask(Draft.writePrompt(kind, request, facts))?.let { Draft.read(it, facts.map { f -> f.second }) }
-            ?: Draft.plain(kind, request, answers, emptyList())
-        insert(written.subject, written.body)
-        assisting = ""
-        if (to.isBlank()) whom = who
+        generated = start.text
+        if (start.who.isNotEmpty()) others = Addresses.find(model.contacts(), start.who, 3)
+        if (to.isBlank()) whom = start.who
     }
 
     Column(Modifier.fillMaxSize()) {
-        Header("Neue Mail", { if (changed || text.text.isNotBlank() && start.wish != null) leave = true else model.back() }) {
+        Header("Neue Mail", { model.back() }) {
             Area {
                 IconButton({ overflow = true }) { Icon(Icons.Outlined.MoreVert, "Mehr") }
                 DropdownMenu(overflow, { overflow = false }) {
                     DropdownMenuItem(
-                        { Text("Als Entwurf speichern") }, { overflow = false; model.saveDraft(from, outgoing()) },
+                        { Text("Als Entwurf speichern") }, { overflow = false; model.keepDraft(from, outgoing(), draftId, start.replaces); done = true; model.back() },
                         leadingIcon = { Icon(Icons.Outlined.Save, null) }, enabled = !model.busy,
+                    )
+                    DropdownMenuItem(
+                        { Text("Verwerfen") }, { overflow = false; done = true; model.dropDraft(from, draftId); model.back() },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, null) }, enabled = !model.busy,
                     )
                 }
             }
             val ready = (to + cc + bcc).contains('@') && !model.busy
             Row(
                 Modifier.padding(end = 10.dp).clip(CircleShape).background(if (ready) Green else Panel)
-                    .clickable(enabled = ready) { model.send(from, outgoing()) }.padding(horizontal = 16.dp, vertical = 9.dp),
+                    .clickable(enabled = ready) { model.send(from, outgoing(), draftId, start.replaces) { done = true } }.padding(horizontal = 16.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.padding(end = 6.dp).size(18.dp), tint = if (ready) Black else Grey)
@@ -456,13 +455,13 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
                     Suggestion(style) {
                         assisting = "$style …"
                         scope.launch {
-                            val next = model.assistant.ask(Draft.rewritePrompt(style, subject, generated))?.let { Draft.read(it, emptyList()) }
+                            val next = model.assistant.ask(Draft.rewritePrompt(style, subject, generated))?.let(Draft::read)
                             if (next != null) insert(next.subject, next.body) else model.notice = "Das Modell hat keinen brauchbaren Vorschlag geliefert"
                             assisting = ""
                         }
                     }
                 }
-                Suggestion("Rückfragen") { focus.clearFocus(); wish = request }
+                Suggestion("Neu schreiben") { focus.clearFocus(); wish = request }
             }
         }
         // Liegt immer direkt über der Tastatur
@@ -480,11 +479,15 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
         RecipientSheet(model, who, { whom = null }) { address -> to = "$address, "; whom = null }
     }
 
-    wish?.let { start ->
-        DraftSheet(model, start.ifEmpty { subject }, to, { wish = null }) { address, title, body ->
+    wish?.let { asked ->
+        DraftSheet(model, asked, to, { wish = null }) { who, title, body ->
             wish = null
-            if (address.isNotBlank()) to = address
             insert(title, body)
+            if (to.isBlank()) {
+                val matches = if (who.isEmpty()) emptyList() else Addresses.find(model.contacts(), who, 3)
+                others = matches
+                if (matches.size == 1) to = "${matches[0].address}, " else whom = who
+            }
         }
     }
 
@@ -494,14 +497,6 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
             title = { Text("Bild einfügen") },
             confirmButton = { TextButton({ add(uri, true); image = null }) { Text("Am Cursor einfügen") } },
             dismissButton = { TextButton({ add(uri, false); image = null }) { Text("Als Anhang") } },
-        )
-    }
-    if (leave) {
-        AlertDialog(
-            onDismissRequest = { leave = false },
-            title = { Text("Entwurf behalten?") },
-            confirmButton = { TextButton({ leave = false; model.saveDraft(from, outgoing()) }) { Text("Speichern") } },
-            dismissButton = { TextButton({ leave = false; model.back() }) { Text("Verwerfen") } },
         )
     }
 }

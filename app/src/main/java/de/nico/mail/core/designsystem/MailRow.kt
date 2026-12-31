@@ -249,12 +249,15 @@ fun MailRow(
                 .padding(horizontal = 14.dp, vertical = 13.dp),
         ) {
             Box {
-                Avatar(mail.from, mail.fromAddress, model.settings.logos && verdict.risk == Risk.NONE, 42, contact = verdict.risk == Risk.NONE)
+                Avatar(
+                    mail.from, mail.fromAddress, model.settings.logos && verdict.risk == Risk.NONE, 42, contact = verdict.risk == Risk.NONE,
+                    risk = verdict.risk, trusted = model.trustedSender(mail),
+                )
                 // Auswahl: Logo bleibt, bekommt Ring und kleines Zeichen
                 androidx.compose.animation.AnimatedVisibility(selected, Modifier.matchParentSize(), scaleIn() + fadeIn(), scaleOut() + fadeOut()) {
                     Box(Modifier.border(2.dp, Green, CircleShape)) {
                         Box(
-                            Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).background(Green).border(2.dp, GreenDark, CircleShape),
+                            Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(Green).border(2.dp, GreenDark, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icons.Rounded.Check, "Ausgewählt", Modifier.size(12.dp), tint = Black) }
                     }
@@ -263,7 +266,6 @@ fun MailRow(
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val weight = if (mail.unread) FontWeight.Bold else FontWeight.Normal
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Shield(verdict.risk, Modifier.padding(end = 4.dp).size(16.dp))
                     Text(mail.from, Modifier.weight(1f), fontWeight = weight, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (mail.unread && model.settings.unreadDot) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(Green))
                     val meta = if (model.sort == SortMode.LARGEST && mail.size > 0) "${formatSize(mail.size)} · $time" else time

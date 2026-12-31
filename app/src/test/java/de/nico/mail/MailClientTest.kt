@@ -124,4 +124,13 @@ class MailClientTest {
         assertTrue(MailClient.load(account).isEmpty())
         assertEquals(2, MailClient.load(account, Mailbox.TRASH).size)
     }
+
+    @Test fun draftIsReplacedNotDuplicated() {
+        fun subjects() = MailClient.load(account, Mailbox.DRAFTS).map { it.subject }
+        MailClient.saveDraft(account, Outgoing("", "", "", "erster Stand", "a", emptyList()), "kennung")
+        MailClient.saveDraft(account, Outgoing("", "", "", "zweiter Stand", "ab", emptyList()), "kennung")
+        assertEquals(listOf("zweiter Stand"), subjects())
+        MailClient.dropDraft(account, "kennung")
+        assertEquals(emptyList<String>(), subjects())
+    }
 }

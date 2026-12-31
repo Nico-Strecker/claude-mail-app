@@ -113,7 +113,7 @@ fun ChatScreen(model: AppModel) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            itemsIndexed(chat) { _, exchange -> Turn(model, exchange) }
+            itemsIndexed(chat) { _, exchange -> Debuggable(model, exchange) { Turn(model, exchange) } }
             // Anker zum Ans-Ende-Rollen
             item { Spacer(Modifier.height(1.dp)) }
         }
@@ -211,7 +211,7 @@ private fun Source(model: AppModel, m: Mail) = Row(
     Modifier.fillMaxWidth().padding(top = 8.dp).panel(16).clickable { model.open(m) }.padding(10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Avatar(m.from, m.fromAddress, model.settings.logos, 30)
+    Avatar(m.from, m.fromAddress, model.settings.logos, 30, risk = model.verdict(m).risk, trusted = model.trustedSender(m))
     Column(Modifier.weight(1f).padding(start = 10.dp)) {
         Text(m.from, color = Grey, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(m.subject, color = White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

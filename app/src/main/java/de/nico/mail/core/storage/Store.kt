@@ -24,8 +24,12 @@ import de.nico.mail.core.model.Settings
 import de.nico.mail.ai.domain.Chat
 import de.nico.mail.ai.domain.Exchange
 import de.nico.mail.core.storage.Vault
+import de.nico.mail.ai.domain.Trace
 
 private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
+
+/** Ein Entwurf, der noch hochgeladen werden muss. */
+data class PendingDraft(val from: String, val to: String, val cc: String, val bcc: String, val subject: String, val text: String, val replaces: Long)
 
 class Store(private val context: Context) {
     private val prefs = context.getSharedPreferences("mail", Context.MODE_PRIVATE)
@@ -267,6 +271,23 @@ class Store(private val context: Context) {
             prefs.edit().putString("templates", Vault.encrypt(a.toString())).apply()
         }
 
+    /** Entwürfe, die noch nicht beim Server sind; verschlüsselt. */
+    var pendingDrafts: Map<String, PendingDraft>
+        get() = runCatching {
+            val o = JSONObject(Vault.decrypt(prefs.getString("drafts", null) ?: return emptyMap()))
+            o.keys().asSequence().associateWith { id ->
+                val d = o.getJSONObject(id)
+                PendingDraft(d.getString("from"), d.getString("to"), d.getString("cc"), d.getString("bcc"), d.getString("subject"), d.getString("text"), d.getLong("uid"))
+            }
+        }.getOrDefault(emptyMap())
+        set(map) {
+            val o = JSONObject()
+            map.forEach { (id, d) ->
+                o.put(id, JSONObject().put("from", d.from).put("to", d.to).put("cc", d.cc).put("bcc", d.bcc).put("subject", d.subject).put("text", d.text).put("uid", d.replaces))
+            }
+            prefs.edit().putString("drafts", Vault.encrypt(o.toString())).apply()
+        }
+
     /** Die Gespräche mit der KI, verschlüsselt: in den Antworten stehen Auszüge aus Mails. */
     var chats: List<Chat>
         get() = runCatching {
@@ -275,6 +296,7 @@ class Store(private val context: Context) {
                     Exchange(
                         x.getString("q"), x.getString("a"), used = x.getString("u"),
                         sources = x.getJSONArray("s").objects().map { mail(it) },
+                        trace = x.optJSONArray("t")?.objects()?.map { Trace(it.getString("k"), it.getString("v"), it.getLong("ms")) }.orEmpty(),
                     )
                 })
             }
@@ -283,11 +305,19 @@ class Store(private val context: Context) {
             val a = JSONArray()
             list.forEach { c ->
                 val x = JSONArray()
-                c.exchanges.takeLast(30).filter { it.answer.isNotEmpty() }.forEach { e ->
+                val kept = c.exchanges.takeLast(30).filter { it.answer.isNotEmpty() }
+                kept.forEachIndexed { i, e ->
                     val sources = JSONArray()
                     // Für die Liste reichen die Kopfdaten
                     e.sources.take(3).forEach { sources.put(entry(it.copy(preview = "")).put("box", it.box.name)) }
-                    x.put(JSONObject().put("q", e.question).put("a", e.answer).put("u", e.used).put("s", sources))
+                    val entry = JSONObject().put("q", e.question).put("a", e.answer).put("u", e.used).put("s", sources)
+                    // Debug-Schritte nur für die letzten Antworten, sonst wird der Speicher zu groß
+                    if (i >= kept.size - 3) {
+                        val trace = JSONArray()
+                        e.trace.forEach { trace.put(JSONObject().put("k", it.kind).put("v", it.text.take(1500)).put("ms", it.ms)) }
+                        entry.put("t", trace)
+                    }
+                    x.put(entry)
                 }
                 if (x.length() > 0) a.put(JSONObject().put("id", c.id).put("x", x))
             }
