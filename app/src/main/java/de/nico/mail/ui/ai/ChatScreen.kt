@@ -1,5 +1,11 @@
 package de.nico.mail.ui.ai
 
+import de.nico.mail.email.domain.Addresses
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.animation.animateContentSize
@@ -212,6 +218,7 @@ private fun Answer(model: AppModel, exchange: Exchange, choose: ((String) -> Uni
     exchange.sources.take(3).forEach { Source(model, it) }
     // Antworten zum Antippen nur bei der neuesten Nachricht
     if (choose != null) exchange.choices.forEach { choice -> Action(choice, false) { choose(choice) } }
+    if (choose != null && exchange.used == Assistant.ASK_TO) OtherRecipient(model, exchange.choices, choose)
     exchange.draft?.takeIf { exchange.choices.isEmpty() }?.let { draft ->
         when {
             draft.sent -> Text("Gesendet", Modifier.padding(top = 10.dp), color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -239,6 +246,29 @@ private fun Action(label: String, strong: Boolean, click: () -> Unit) = Text(
         .clickable(onClick = click).padding(horizontal = 18.dp, vertical = 10.dp),
     color = if (strong) Black else Green, fontSize = 14.sp, fontWeight = FontWeight.Bold,
 )
+
+/** Eigene Eingabe für den Empfänger: Vorschläge beim Tippen oder eine ganz neue Adresse. */
+@Composable
+private fun OtherRecipient(model: AppModel, offered: List<String>, pick: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val contacts = remember { model.contacts() }
+    val typed = text.trim()
+    val hits = remember(typed) { if (typed.length < 2) emptyList() else Addresses.find(contacts, typed, 4).filterNot { it.address in offered } }
+    val valid = Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}").matches(typed)
+    OutlinedTextField(
+        text, { text = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, shape = RoundedCornerShape(24.dp),
+        placeholder = { Text("Andere Adresse oder Name", color = Grey, fontSize = 14.sp) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { if (valid) pick(typed) }),
+    )
+    hits.forEach { contact ->
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { pick(contact.address) }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            if (contact.name.isNotEmpty()) Text(contact.name, color = White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(contact.address, color = Grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (valid) Action("„$typed“ übernehmen", true) { pick(typed) }
+}
 
 /** Eine gelesene Mail zum Nachsehen. */
 @Composable

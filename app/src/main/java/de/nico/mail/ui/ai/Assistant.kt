@@ -351,7 +351,7 @@ class Assistant(
     companion object {
         private const val MAX_CHATS = 20
         private const val ASKING = "Rückfrage zur Mail"
-        private const val ASK_TO = "Rückfrage zum Empfänger"
+        const val ASK_TO = "Rückfrage zum Empfänger"
         private const val ASK_CONDITION = "Rückfrage zur Bedingung"
         private const val ASK_REPLY = "Rückfrage zur Antwort"
         private const val NO_RECIPIENT = "Ohne Empfänger"
