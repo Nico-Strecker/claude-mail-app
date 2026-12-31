@@ -83,6 +83,11 @@ class SearchController(
 
     private var searchJob: Job? = null
     private var lastQuery: Pair<SearchQuery, Boolean>? = null
+
+    /** Die nächste Suche fragt frisch nach, auch mit gleichem Begriff. */
+    fun forget() {
+        lastQuery = null
+    }
     var searching by mutableStateOf(false); private set
     /** So viele Treffer werden angezeigt, bis man "Mehr" wählt. */
     var shown by mutableIntStateOf(RESULT_STEP)

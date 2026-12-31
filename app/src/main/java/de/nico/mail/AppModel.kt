@@ -288,7 +288,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun go(s: Screen) {
         selected = emptySet()
         // Jede neu geöffnete Suche fragt frisch nach
-        if (s is Screen.Search) lastQuery = null
+        if (s is Screen.Search) finder.forget()
         stack = stack + Entry(++nextId, s)
     }
 
