@@ -299,3 +299,6 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N66 KI-Chat: offene Fragen (auch Empfänger) werden im Chat geklärt, dann „E-Mail ist bereit“ mit Knopf zum Ansehen und Weiterbearbeiten (31.12. 13:18); am Gerät zu bestätigen
 - [x] N67 KI findet eine erhaltene Mail, prüft eine Bedingung und bereitet die Antwort vor, als Antwort oder neue Mail (31.12. 13:18); am Gerät zu bestätigen
 - [x] N68 Schild oben links am Absenderbild (31.12. 13:20)
+- [x] N69 KI-Chat: Fragen nach dem letzten Stand nehmen die neueste passende Mail; auch ein Fehlschlag ist eine Antwort (31.12. 13:47); am Gerät zu bestätigen
+- [x] N70 KI-Chat: Hinweis beim Warten, dass man den Chat verlassen kann und benachrichtigt wird (31.12. 13:47)
+- [x] N71 KI-Chat: bei der Rückfrage zum Empfänger ein eigenes Feld mit Vorschlägen oder neuer Adresse (31.12. 13:48); am Gerät zu bestätigen

@@ -45,4 +45,12 @@ class ToolsTest {
         assertEquals(Replies.Judgement(true, "3. Mai, 19 Uhr", Replies.Condition.NOT_MET), judged)
         assertEquals(false, Replies.judgement("keine Ahnung").fits)
     }
+
+    @Test
+    fun latestStateWinsAmongGoodMatches() {
+        fun mail(uid: Long) = Mail("me@example.org", uid, "Server", "ci@example.org", "Lauf", uid, false, false, emptyList(), "")
+        val scored = listOf(mail(1) to 10.0, mail(2) to 8.0, mail(3) to 1.0)
+        assertEquals(listOf(2L, 1L, 3L), de.nico.mail.ai.domain.Agent.newestFirst("lief der letzte Lauf durch?", scored).map { it.uid })
+        assertEquals(listOf(1L, 2L, 3L), de.nico.mail.ai.domain.Agent.newestFirst("lief der Lauf durch?", scored).map { it.uid })
+    }
 }
