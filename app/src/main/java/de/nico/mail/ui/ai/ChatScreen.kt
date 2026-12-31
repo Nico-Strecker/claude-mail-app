@@ -170,10 +170,25 @@ private fun Turn(model: AppModel, exchange: Exchange, choose: ((String) -> Unit)
     Row(Modifier.padding(top = 14.dp)) {
         Sparkle(28)
         Column(Modifier.weight(1f).padding(start = 10.dp).animateContentSize()) {
-            if (exchange.answer.isEmpty()) Thinking(exchange.step)
+            if (exchange.answer.isEmpty()) {
+                Thinking(exchange.step)
+                LeaveHint()
+            }
             else Answer(model, exchange, choose)
         }
     }
+}
+
+/** Die KI rechnet nur, solange die App offen ist; den Chat darf man verlassen. */
+@Composable
+private fun LeaveHint() {
+    val context = LocalContext.current
+    val notified = remember { androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled() }
+    Text(
+        "Du kannst den Chat verlassen und in der App weitermachen. " +
+            if (notified) "Du bekommst eine Benachrichtigung, sobald die Antwort da ist." else "Die Antwort wartet dann hier.",
+        Modifier.padding(top = 8.dp), color = Grey, fontSize = 12.sp, lineHeight = 17.sp,
+    )
 }
 
 @Composable
