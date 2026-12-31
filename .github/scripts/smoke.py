@@ -191,7 +191,7 @@ pull()
 shot("nach_ziehen")
 
 # Laufleiste bei Sortierung nach Absender, dabei gezogen
-tap("Sortieren")
+tap("Sortieren und filtern")
 tap("Nach Absender", wait=3)
 shot("leiste")
 letters = [(x, y) for text, x, y in nodes() if len(text) == 1 and text.isalpha() and x > 900]
@@ -213,11 +213,11 @@ if letters:
     adb("shell", "input", "swipe", "540", "700", "540", "1900", "200")
     time.sleep(2)
     shot("leiste_oben")
-tap("Sortieren")
+tap("Sortieren und filtern")
 tap("Größte zuerst", wait=2)
 tap("Relevant", wait=2)
 shot("groesste")
-tap("Sortieren")
+tap("Sortieren und filtern")
 tap("Neueste zuerst", wait=2)
 tap("▦  Kalender", wait=3)
 shot("kalender")
