@@ -45,3 +45,11 @@ jobs:
           latest=true
           if [ "${newest:-0}" -gt "$GITHUB_RUN_NUMBER" ] 2>/dev/null; then latest=false; fi
           gh release create "build-$GITHUB_RUN_NUMBER" mail.apk --title "Build $GITHUB_RUN_NUMBER" --notes "$(git log -1 --pretty=%s)" --target "$GITHUB_SHA" --latest=$latest
+      # Umbau zum Ausprobieren: Vorabversion, die der Update-Knopf nicht anbietet
+      - name: Testversion veröffentlichen
+        if: github.ref == 'refs/heads/umbau' && contains(github.event.head_commit.message, '[test]') && env.SIGNING_KEYSTORE_FILE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk mail-umbau-test.apk
+          gh release create "test-$GITHUB_RUN_NUMBER" mail-umbau-test.apk --title "Testversion Umbau $GITHUB_RUN_NUMBER" --notes "Nur zum Ausprobieren des Umbaus." --target "$GITHUB_SHA" --prerelease --latest=false
