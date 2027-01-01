@@ -1,5 +1,7 @@
 package de.nico.mail
 
+import de.nico.mail.inbox.data.OfflineKeeper
+import de.nico.mail.inbox.ui.BoxController
 import de.nico.mail.search.ui.SearchController
 import de.nico.mail.inbox.data.MoveQueue
 import de.nico.mail.settings.data.SyncService
@@ -127,7 +129,6 @@ class Undo(val label: String, val mails: List<Mail>, val job: Job, val revert: (
 /** Etwas ist schiefgelaufen; steht unter ⋮ › Meldungen. */
 data class Problem(val text: String, val time: Long)
 
-private const val BOX_PAGE = 25
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
@@ -138,7 +139,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var folders by mutableStateOf(store.folders()); private set
     var settings by mutableStateOf(store.settings()); private set
     var mails by mutableStateOf(listOf<Mail>()); private set
-    var boxMails by mutableStateOf(listOf<Mail>()); private set
+    // Ordner und Offline-Vorrat: eigene Bausteine, hier nur durchgereicht
+    private val boxes = BoxController(
+        run = { spinner, block -> io(spinner = spinner, block = block) },
+        targets = { targets() },
+        moved = { it.key in gone },
+        fail = ::fail,
+        problem = ::note,
+    )
+    val boxMails get() = boxes.mails
+    val loadingBox get() = boxes.loadingOlder
+    fun loadBox(box: Mailbox) = boxes.load(box)
+    fun loadOlderBox(box: Mailbox) = boxes.loadOlder(box)
+
     private var bodies by mutableStateOf(mapOf<String, Body>())
     private val fileSync = SyncService(app, store)
     var syncEnabled by mutableStateOf(fileSync.enabled); private set
@@ -518,66 +531,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private var offline: Job? = null
-
-    data class OfflinePlan(val days: Int, val total: Int)
-
-    /** Wie viele Mails aus dem Zeitraum offline gehalten würden. */
-    fun offlineDays(days: Int): Int {
-        val cutoff = System.currentTimeMillis() - days * 86_400_000L
-        return mails.count { it.date >= cutoff }.coerceAtMost(OFFLINE_MAX)
-    }
-
-    private fun minimum() = mails.filter { Rules.relevant(settings.rules, it) }.take(settings.offlineMin)
-
-    private fun wanted(): List<Mail> {
-        val days = if (settings.offlineDays == 0) emptyList()
-        else (System.currentTimeMillis() - settings.offlineDays * 86_400_000L).let { cutoff -> mails.filter { it.date >= cutoff }.take(OFFLINE_MAX) }
-        return (days + minimum()).distinctBy { it.key }
-    }
-
-    fun offlinePlan() = OfflinePlan(if (settings.offlineDays == 0) 0 else offlineDays(settings.offlineDays), wanted().size)
+    private val offline = OfflineKeeper(store)
 
     /** So viele Texte fehlen noch auf dem Handy. */
-    var offlineLeft by mutableStateOf(0); private set
+    val offlineLeft get() = offline.left
+    fun offlineDays(days: Int) = offline.count(mails, days)
+    fun offlinePlan() = offline.plan(mails, settings)
 
     /** Holt die Texte der letzten Tage auf das Handy und wirft ältere weg. */
-    private fun keepOffline() {
-        offline?.cancel()
-        val days = settings.offlineDays
-        val cutoff = if (days == 0) Long.MAX_VALUE else System.currentTimeMillis() - days * 86_400_000L
-        val owners = accounts.map { it.email }
-        val minimum = minimum()
-        val wanted = wanted()
-        offline = io(spinner = false) {
-            net { store.pruneBodies(cutoff, owners, minimum) }
-            val missing = net { wanted.filterNot(store::hasBody) }
-            offlineLeft = missing.size
-            try {
-                // Je Ordner in Paketen: der Ordner wird nur einmal geöffnet statt für jede Mail
-                for ((from, group) in missing.groupBy { it.account to it.box }) {
-                    for (part in group.chunked(20)) {
-                        val found = mutableListOf<Pair<String, Verdict>>()
-                        val done = runCatching {
-                            net {
-                                MailClient.bodies(acc(from.first), from.second, part.map { it.uid }) { uid, body ->
-                                    val mail = part.first { it.uid == uid }
-                                    store.saveBody(mail, body)
-                                    found += judge(mail, body)
-                                }
-                            }
-                        }
-                        keepWarnings(found)
-                        // Ohne Netz hier aufhören; beim nächsten Laden geht es weiter
-                        if (done.isFailure) return@io
-                        offlineLeft = (offlineLeft - part.size).coerceAtLeast(0)
-                    }
-                }
-            } finally {
-                offlineLeft = 0
-            }
-        }
-    }
+    private fun keepOffline() = offline.keep(
+        mails, settings, accounts,
+        run = { block -> io(spinner = false, block = block) },
+        judge = ::judge,
+        warn = ::keepWarnings,
+    )
 
     private fun remember(key: String, body: Body) {
         (mails.firstOrNull { it.key == key } ?: boxMails.firstOrNull { it.key == key } ?: results.firstOrNull { it.key == key })
@@ -625,60 +592,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (box == Mailbox.INBOX) return home()
         go(Screen.BoxView(box))
         loadBox(box)
-    }
-
-    /** Konten, bei denen im offenen Ordner nichts Älteres mehr kommt. */
-    private var boxDone by mutableStateOf(setOf<String>())
-    private var boxJob: Job? = null
-    var loadingBox by mutableStateOf(false); private set
-
-    /** Ordner wie Spam kommen in Stücken: erst das Neueste, Älteres beim Weiterblättern. */
-    fun loadBox(box: Mailbox) {
-        boxJob?.cancel()
-        boxDone = emptySet()
-        boxMails = emptyList()
-        boxJob = io {
-            for (a in targets()) {
-                try {
-                    val page = net { MailClient.load(a, box, limit = BOX_PAGE) }
-                    addToBox(page)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    boxDone = boxDone + a.email
-                    fail("${a.email}: ${e.message}")
-                }
-            }
-        }
-    }
-
-    fun loadOlderBox(box: Mailbox) {
-        if (boxJob?.isActive == true) return
-        val open = targets().filter { it.email !in boxDone }
-        if (open.isEmpty()) return
-        loadingBox = true
-        boxJob = io(spinner = false) {
-            try {
-                for (a in open) {
-                    val oldest = boxMails.filter { it.account == a.email }.minOfOrNull { it.uid }
-                    val page = if (oldest == null) emptyList() else try {
-                        net { MailClient.loadOlder(a, oldest, BOX_PAGE, box) }
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        note("${a.email}: ${e.message}")
-                        emptyList()
-                    }
-                    if (page.isEmpty()) boxDone = boxDone + a.email else addToBox(page)
-                }
-            } finally {
-                loadingBox = false
-            }
-        }
-    }
-
-    private fun addToBox(page: List<Mail>) {
-        boxMails = (boxMails + page.filterNot { it.key in gone }).distinctBy { it.key }.sortedByDescending { it.date }
     }
 
     fun offlineUsage() = store.textUsage()
@@ -815,7 +728,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun update(keys: Set<String>, change: (Mail) -> Mail) {
         mails = mails.map { if (it.key in keys) change(it) else it }
-        boxMails = boxMails.map { if (it.key in keys) change(it) else it }
+        boxes.change { list -> list.map { if (it.key in keys) change(it) else it } }
         finder.change { list -> list.map { if (it.key in keys) change(it) else it } }
     }
 
@@ -846,7 +759,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         // Sofort festhalten: beendet Android die App, wird es beim nächsten Start nachgeholt
         queue.add(moving.map { PendingMove(it.account, it.box, it.uid, to) })
         mails = mails.filterNot { it.key in keys }
-        boxMails = boxMails.filterNot { it.key in keys }
+        boxes.change { list -> list.filterNot { it.key in keys } }
         finder.change { list -> list.filterNot { it.key in keys } }
         selected = emptySet()
         saveCache()
@@ -854,7 +767,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             gone -= keys
             queue.cancel(keys)
             mails = (mails + before.first.filter { it.key in keys }).sortedByDescending { it.date }
-            boxMails = (boxMails + before.second.filter { it.key in keys }).sortedByDescending { it.date }
+            boxes.change { list -> (list + before.second.filter { it.key in keys }).sortedByDescending { it.date } }
             finder.change { list -> (list + before.third.filter { it.key in keys }).sortedByDescending { it.date } }
             saveCache()
         }
@@ -1253,6 +1166,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        const val OFFLINE_MAX = 300
+        const val OFFLINE_MAX = OfflineKeeper.MAX
     }
 }
