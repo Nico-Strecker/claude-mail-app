@@ -49,6 +49,7 @@ import de.nico.mail.core.domain.Unsubscribe
 import de.nico.mail.thread.domain.UnsubscribeService
 import de.nico.mail.thread.domain.Unsubscribed
 import de.nico.mail.core.domain.Verdict
+import de.nico.mail.core.domain.VerdictCache
 import de.nico.mail.core.domain.friendly
 import de.nico.mail.core.model.Account
 import de.nico.mail.core.model.Attachment
@@ -208,13 +209,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val body = bodies[mail.key]
         // Die Liste fragt bei jedem Zeichnen: nur neu prüfen, wenn sich etwas geändert hat
         val basis = VerdictBasis(mail, System.identityHashCode(body), warned[mail.key], address in settings.trusted, address in settings.suspects, written(address), blocklist)
-        verdicts[mail.key]?.let { (known, verdict) -> if (known == basis) return verdict }
-        return check(mail, address, body).also { verdicts[mail.key] = basis to it }
+        return verdicts.get(mail.key, basis) { check(mail, address, body) }
     }
 
     private data class VerdictBasis(val mail: Mail, val body: Int, val warned: Verdict?, val trusted: Boolean, val suspect: Boolean, val written: Boolean, val blocklist: Any?)
 
-    private val verdicts = java.util.concurrent.ConcurrentHashMap<String, Pair<VerdictBasis, Verdict>>()
+    private val verdicts = VerdictCache()
 
     private fun check(mail: Mail, address: String, body: Body?): Verdict {
         var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, written(address), Blocklist::contains)
