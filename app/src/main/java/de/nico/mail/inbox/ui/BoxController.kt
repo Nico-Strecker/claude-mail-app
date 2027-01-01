@@ -21,9 +21,13 @@ class BoxController(
     private val moved: (Mail) -> Boolean,
     private val fail: (String?) -> Unit,
     private val problem: (String?) -> Unit,
+    private val describe: (String) -> String = { it },
 ) {
     var mails by mutableStateOf(listOf<Mail>()); private set
     var loadingOlder by mutableStateOf(false); private set
+    /** Für die Anzeige im Ordner: lädt er noch, oder warum ist er leer geblieben? */
+    var loading by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
     /** Konten, bei denen im offenen Ordner nichts Älteres mehr kommt. */
     private var done by mutableStateOf(setOf<String>())
     private var job: Job? = null
@@ -38,6 +42,8 @@ class BoxController(
         job?.cancel()
         done = emptySet()
         mails = emptyList()
+        error = null
+        loading = true
         job = run(true) {
             for (a in targets()) {
                 try {
@@ -46,9 +52,11 @@ class BoxController(
                     throw e
                 } catch (e: Exception) {
                     done = done + a.email
+                    error = describe("${a.email}: ${e.message}")
                     fail("${a.email}: ${e.message}")
                 }
             }
+            loading = false
         }
     }
 

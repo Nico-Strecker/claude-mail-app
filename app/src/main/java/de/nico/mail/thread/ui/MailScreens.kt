@@ -146,10 +146,12 @@ import de.nico.mail.core.designsystem.Grey
 import de.nico.mail.core.designsystem.HeaderScroller
 import de.nico.mail.core.designsystem.HtmlView
 import de.nico.mail.core.designsystem.Line
+import de.nico.mail.core.designsystem.LoadHint
 import de.nico.mail.core.designsystem.LoadingBar
 import de.nico.mail.core.designsystem.Orange
 import de.nico.mail.core.designsystem.Panel
 import de.nico.mail.core.designsystem.Red
+import de.nico.mail.core.designsystem.SlowHint
 import de.nico.mail.core.designsystem.VerdictBanner
 import de.nico.mail.core.designsystem.White
 import de.nico.mail.core.designsystem.Yellow
@@ -432,7 +434,10 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 Box { header() }
                 Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 4.dp)) {
                     if (page == null) {
-                        if (model.busy) LoadingBar()
+                        if (model.busy) Column {
+                            LoadingBar()
+                            SlowHint()
+                        } else LoadHint("Die Mail konnte nicht geladen werden.") { model.fetch(mail) }
                     } else HtmlView(
                         page, rich && showImages, !light,
                         {

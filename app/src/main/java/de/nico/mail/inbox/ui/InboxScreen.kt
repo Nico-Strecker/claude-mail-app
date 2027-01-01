@@ -4,6 +4,8 @@ import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.designsystem.HeaderTop
 import de.nico.mail.ai.data.OnDeviceAi
 import androidx.compose.material.icons.outlined.MoveToInbox
+import de.nico.mail.core.designsystem.LoadHint
+import de.nico.mail.core.designsystem.SlowHint
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
@@ -560,6 +562,11 @@ fun BoxScreen(model: AppModel, box: Mailbox) {
         if (model.selected.isNotEmpty()) SelectionBar(model, model.boxMails)
         else Header(box.label, { model.back() }, tap = { taps++ })
         if (box == Mailbox.SPAM && model.selected.isEmpty() && taps >= 5) SpamExport(model)
+        if (model.boxMails.isEmpty()) {
+            val error = model.boxError
+            if (error != null) LoadHint(error) { model.loadBox(box) }
+            else if (model.boxLoading) SlowHint()
+        }
         PullBar(model.busy, { model.loadBox(box) }) {
             val sort = model.sort
             val mails = model.boxMails

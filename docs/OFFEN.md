@@ -306,3 +306,6 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N73 Schild wieder vor dem Absendernamen, grün bei vertrauten; vorangestellte Zeichen im Namen werden entfernt (31.12. 17:41)
 - [x] N74 Mail schreiben: Cursorzeile bleibt beim Öffnen der Tastatur sichtbar; Scrollbalken zeigt weiteren Text (31.12. 23:20); am Gerät zu bestätigen
 - [x] N75 Schreiben: nach Tippen in den Text scrollt es zu langsam nach (springt jetzt mit der Tastatur mit; bitte am Gerät prüfen)
+- [ ] N76 Spam und Mail öffnen bleiben beim Laden hängen: warten nicht mehr hinter Hintergrund-Aufgaben, "Erneut versuchen" in der Mail (am Gerät prüfen; Ursache noch nicht bestätigt)
+- [ ] N77 Absturz und Hängen durch riesige Mail: Text wird begrenzt geladen, Offline-Download hat eine eigene Verbindung (am Gerät prüfen)
+- [ ] N78 Review des Umbaus durch Gemini: Punkte bewerten und Sinnvolles umziehen (Branch umbau)

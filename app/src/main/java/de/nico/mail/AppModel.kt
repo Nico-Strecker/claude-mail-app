@@ -146,8 +146,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         moved = { it.key in gone },
         fail = ::fail,
         problem = ::note,
+        describe = ::friendly,
     )
     val boxMails get() = boxes.mails
+    val boxLoading get() = boxes.loading
+    val boxError get() = boxes.error
     val loadingBox get() = boxes.loadingOlder
     fun loadBox(box: Mailbox) = boxes.load(box)
     fun loadOlderBox(box: Mailbox) = boxes.loadOlder(box)
@@ -831,6 +834,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (mail.unread) markRead(listOf(mail), true)
             return
         }
+        fetch(mail)
+    }
+
+    /** Text der geöffneten Mail holen; auch für "Erneut versuchen". */
+    fun fetch(mail: Mail) {
         io {
             // Offline gespeichert: sofort zeigen, "gelesen" wird wie gewohnt nachgezogen
             val saved = net { store.savedBody(mail) }

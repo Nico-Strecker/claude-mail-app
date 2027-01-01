@@ -52,6 +52,9 @@ object MailClient {
 
     const val PAGE = 500
     private const val MAX_INLINE = 3_000_000
+    /** Mehr Zeichen je Mail werden nicht geladen: Müll-Mails mit zig Megabyte Text sprengen sonst den Speicher. */
+    const val MAX_TEXT = 300_000
+    const val MAX_HTML = 1_500_000
 
     private fun imapProps() = Properties().apply {
         put("mail.store.protocol", "imaps")
@@ -59,6 +62,9 @@ object MailClient {
         put("mail.imaps.ssl.checkserveridentity", "true")
         put("mail.imaps.connectiontimeout", "15000")
         put("mail.imaps.timeout", "30000")
+        put("mail.imaps.writetimeout", "30000")
+        // Große Teile in wenigen Abrufen statt in tausenden 16-KB-Stücken
+        put("mail.imaps.fetchsize", "262144")
         put("mail.imaps.peek", "true")
         putAll(testProps)
     }
@@ -77,10 +83,19 @@ object MailClient {
     }
 
     /** Eigene Verbindungen für Laden, Suchen und Öffnen, damit nichts aufeinander wartet. */
-    private enum class Lane { SYNC, USER, SEARCH }
+    private enum class Lane { SYNC, BULK, USER, OPEN, SEARCH }
 
     private class Connection {
+        val lock = java.util.concurrent.locks.ReentrantLock()
         var store: IMAPStore? = null
+    }
+
+    /** So lange wartet etwas Sichtbares auf eine belegte Verbindung, dann nimmt es eine eigene. */
+    private const val BUSY_WAIT = 1L
+    private val spare = java.util.concurrent.Semaphore(2)
+
+    private fun connect(a: Account) = newStore(Session.getInstance(imapProps())).also {
+        it.connect(a.imapHost, a.imapPort, a.email, a.password)
     }
 
     private val pool = java.util.concurrent.ConcurrentHashMap<Triple<Account, Lane, Int>, Connection>()
@@ -89,17 +104,25 @@ object MailClient {
     private const val SEARCH_LANES = 3
     private val turn = java.util.concurrent.atomic.AtomicInteger()
 
-    /** Verbindung wiederverwenden statt für jede Aktion neu anzumelden. */
-    private fun <T> withStore(a: Account, lane: Lane = Lane.USER, block: (IMAPStore) -> T): T {
+    /**
+     * Verbindung wiederverwenden statt für jede Aktion neu anzumelden. Mit [urgent] (jemand schaut auf den
+     * Ladebalken) blockiert eine lange oder hängende Aufgabe nicht: dann läuft es über eine eigene Verbindung.
+     */
+    private fun <T> withStore(a: Account, lane: Lane = Lane.USER, urgent: Boolean = false, block: (IMAPStore) -> T): T {
         val slot = if (lane == Lane.SEARCH) Math.floorMod(turn.getAndIncrement(), SEARCH_LANES) else 0
         val connection = pool.getOrPut(Triple(a, lane, slot)) { Connection() }
-        synchronized(connection) {
+        if (!urgent) connection.lock.lock()
+        else if (!connection.lock.tryLock(if (lane == Lane.OPEN) 0L else BUSY_WAIT, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!spare.tryAcquire()) connection.lock.lock()
+            else try {
+                return connect(a).use(block)
+            } finally {
+                spare.release()
+            }
+        }
+        try {
             // isConnected prüft mit NOOP, ob der Server die Verbindung noch hält
-            val store = connection.store?.takeIf { it.isConnected }
-                ?: newStore(Session.getInstance(imapProps())).also {
-                    it.connect(a.imapHost, a.imapPort, a.email, a.password)
-                    connection.store = it
-                }
+            val store = connection.store?.takeIf { it.isConnected } ?: connect(a).also { connection.store = it }
             try {
                 return block(store)
             } catch (e: javax.mail.MessagingException) {
@@ -107,6 +130,8 @@ object MailClient {
                 connection.store = null
                 throw e
             }
+        } finally {
+            connection.lock.unlock()
         }
     }
 
@@ -166,11 +191,15 @@ object MailClient {
             ?: all.firstOrNull { it.name.lowercase() in names.getValue(box) }
     }
 
-    private fun <T> withBox(a: Account, box: Mailbox, lane: Boolean = false, block: (IMAPStore, IMAPFolder) -> T): T = withStore(a, if (lane) Lane.SYNC else Lane.USER) { store ->
+    private fun <T> withBox(a: Account, box: Mailbox, lane: Boolean = false, urgent: Boolean = false, block: (IMAPStore, IMAPFolder) -> T): T = withStore(a, if (lane) Lane.SYNC else Lane.USER, urgent) { store ->
+        inFolder(store, box) { block(store, it) }
+    }
+
+    private fun <T> inFolder(store: IMAPStore, box: Mailbox, block: (IMAPFolder) -> T): T {
         val folder = find(store, box) ?: error("Ordner „${box.label}“ gibt es auf dem Server nicht")
         folder.open(ImapBox.READ_WRITE)
-        try {
-            block(store, folder)
+        return try {
+            block(folder)
         } finally {
             // false: nie nebenbei als gelöscht markierte Mails endgültig entfernen
             runCatching { folder.close(false) }
@@ -260,7 +289,7 @@ object MailClient {
 
     /** Die nächsten [count] Mails im Posteingang, die älter als [beforeUid] sind. */
     fun loadOlder(a: Account, beforeUid: Long, count: Int, box: Mailbox = Mailbox.INBOX): List<Mail> =
-        withBox(a, box, lane = true) { _, folder ->
+        withBox(a, box, lane = true, urgent = box != Mailbox.INBOX) { _, folder ->
             if (beforeUid <= 1) return@withBox emptyList()
             val messages = folder.getMessagesByUID(1, beforeUid - 1).filterNotNull().takeLast(count).toTypedArray()
             folder.fetch(messages, profile())
@@ -272,7 +301,7 @@ object MailClient {
      * kommen nur UID und Status vom Server, Gelöschtes fällt weg, Neues wird nachgeholt.
      */
     fun load(a: Account, box: Mailbox = Mailbox.INBOX, limit: Int = PAGE, known: Map<Long, Mail> = emptyMap()): List<Mail> =
-        withBox(a, box, lane = true) { _, folder ->
+        withBox(a, box, lane = true, urgent = box != Mailbox.INBOX) { _, folder ->
             val count = folder.messageCount
             if (count == 0) return@withBox emptyList()
             val newest = folder.getMessages(maxOf(1, count - limit + 1), count)
@@ -420,19 +449,27 @@ object MailClient {
         ByteArrayOutputStream().also { m.writeTo(it) }.toByteArray()
     }
 
-    fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true, background: Boolean = false): Body = withBox(a, box, lane = background) { _, folder ->
-        val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
-        read(m).also { if (markRead) folder.setFlags(arrayOf<Message>(m), Flags(Flags.Flag.SEEN), true) }
+    /** Wer eine Mail öffnet ([markRead]), bekommt eine eigene Verbindung und wartet auf nichts anderes. */
+    fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true, background: Boolean = false): Body {
+        val lane = if (background) Lane.SYNC else if (markRead) Lane.OPEN else Lane.USER
+        return withStore(a, lane, urgent = !background) { store ->
+            inFolder(store, box) { folder ->
+                val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
+                read(m).also { if (markRead) folder.setFlags(arrayOf<Message>(m), Flags(Flags.Flag.SEEN), true) }
+            }
+        }
     }
 
     /** Viele Texte auf einmal fürs Offline-Lesen: Ordner und Aufbau der Mails werden nur einmal abgefragt. */
-    fun bodies(a: Account, box: Mailbox, uids: List<Long>, each: (Long, Body) -> Unit) = withBox(a, box, lane = true) { _, folder ->
+    fun bodies(a: Account, box: Mailbox, uids: List<Long>, each: (Long, Body) -> Unit) = withStore(a, Lane.BULK) { store ->
+        inFolder(store, box) { folder ->
         val found = messages(folder, uids)
         folder.fetch(found, FetchProfile().apply { add(FetchProfile.Item.CONTENT_INFO); add(UIDFolder.FetchProfileItem.UID) })
         for (m in found) {
             // Eine kaputte Mail soll die übrigen nicht aufhalten
             val body = try { read(m as MimeMessage) } catch (e: javax.mail.MessagingException) { if (!folder.isOpen) throw e else continue } catch (e: java.io.IOException) { if (!folder.isOpen) throw e else continue }
             each(folder.getUID(m), body)
+        }
         }
     }
 
@@ -445,8 +482,8 @@ object MailClient {
         parts.forEachIndexed { i, p ->
             val cid = (p as? MimeBodyPart)?.contentID?.trim('<', '>')
             when {
-                !isAttachment(p) && p.isMimeType("text/plain") -> text += p.content.toString()
-                !isAttachment(p) -> html = (html ?: "") + p.content.toString()
+                !isAttachment(p) && p.isMimeType("text/plain") -> text += textOf(p, MAX_TEXT - text.length)
+                !isAttachment(p) -> html = (html ?: "") + textOf(p, MAX_HTML - (html?.length ?: 0))
                 cid != null && p.isMimeType("image/*") && p.size < MAX_INLINE -> {
                     val type = p.contentType.substringBefore(';').trim().lowercase()
                     if (type.matches(Regex("image/[a-z0-9.+-]+"))) {
@@ -465,6 +502,24 @@ object MailClient {
             m.getRecipients(Message.RecipientType.TO)?.joinToString { (it as InternetAddress).address } ?: "",
             m.getRecipients(Message.RecipientType.CC)?.joinToString { (it as InternetAddress).address } ?: "",
         )
+    }
+
+    /** Liest höchstens [limit] Zeichen; der Rest bleibt auf dem Server. */
+    private fun textOf(p: Part, limit: Int): String {
+        if (limit <= 0) return ""
+        val charset = runCatching {
+            java.nio.charset.Charset.forName(MimeUtility.javaCharset(javax.mail.internet.ContentType(p.contentType).getParameter("charset")!!))
+        }.getOrDefault(Charsets.UTF_8)
+        val out = StringBuilder()
+        p.inputStream.reader(charset).use { input ->
+            val chunk = CharArray(8 * 1024)
+            while (out.length < limit) {
+                val n = input.read(chunk, 0, minOf(chunk.size, limit - out.length))
+                if (n < 0) break
+                out.append(chunk, 0, n)
+            }
+        }
+        return out.toString()
     }
 
     private fun attachment(i: Int, p: Part) =
