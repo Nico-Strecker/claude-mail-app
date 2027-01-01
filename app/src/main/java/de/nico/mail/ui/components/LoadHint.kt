@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.nico.mail.ui.theme.Grey
+import de.nico.mail.ui.Grey
 import kotlinx.coroutines.delay
 
 /** Warum nichts da ist, mit der Möglichkeit, es noch einmal zu versuchen. */
