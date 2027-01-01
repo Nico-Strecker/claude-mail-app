@@ -107,7 +107,8 @@ for key in before:
     check(key in after, f"neu: Speicher '{key}' vorhanden")
 check(after.get("accounts") == before.get("accounts"), "neu: Konto unverändert")
 check("Testfuss" in str(after), "neu: Einstellungen erhalten")
-check(bool(new_jobs) and not any(".infrastructure." in j for j in new_jobs), "neu: Hintergrundprüfung neu eingeplant")
+back = "--zurueck" in sys.argv
+check(bool(new_jobs) and all((".infrastructure." in j) == back for j in new_jobs), "neu: Hintergrundprüfung neu eingeplant")
 
 adb("shell", "am", "force-stop", APP)
 start("MainActivity", 10)

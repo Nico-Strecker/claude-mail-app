@@ -9,6 +9,7 @@ permissions:
   contents: read
 jobs:
   bilder:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bilder]')
     strategy:
       fail-fast: false
       matrix:
@@ -44,15 +45,21 @@ jobs:
           profile: pixel_6
           script: python3 .github/scripts/smoke.py
   update:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { von: main, nach: umbau, alt: "8.11.1", neu: "9.9.4", option: "" }
+          - { von: umbau, nach: main, alt: "9.9.4", neu: "8.11.1", option: "--zurueck" }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: umbau
+          ref: ${{ matrix.nach }}
       - uses: actions/checkout@v5
         with:
-          ref: main
+          ref: ${{ matrix.von }}
           path: old
       - uses: actions/setup-java@v5
         with:
@@ -60,7 +67,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: ${{ matrix.alt }}
       - name: Alte App mit Testeinstellungen bauen
         working-directory: old
         run: |
@@ -70,9 +77,13 @@ jobs:
           gradle :app:assembleDebug
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.9.4"
+          gradle-version: ${{ matrix.neu }}
       - run: gradle :app:assembleDebug
       - run: pip install pillow
+      - name: Gleiches Testskript für beide Richtungen
+        run: |
+          git fetch -q --depth=1 origin umbau
+          git show FETCH_HEAD:.github/scripts/upgrade.py > "$RUNNER_TEMP/upgrade.py"
       - name: KVM freischalten
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -84,4 +95,4 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          script: python3 .github/scripts/upgrade.py
+          script: python3 ${{ runner.temp }}/upgrade.py ${{ matrix.option }}
