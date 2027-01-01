@@ -309,3 +309,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [ ] N76 Spam und Mail öffnen bleiben beim Laden hängen: warten nicht mehr hinter Hintergrund-Aufgaben, "Erneut versuchen" in der Mail (am Gerät prüfen; Ursache noch nicht bestätigt)
 - [ ] N77 Absturz und Hängen durch riesige Mail: Text wird begrenzt geladen, Offline-Download hat eine eigene Verbindung (am Gerät prüfen)
 - [ ] N78 Review des Umbaus durch Gemini: Punkte bewerten und Sinnvolles umziehen (Branch umbau)
+- [ ] N79 Liste ruckelt beim Start: Spam-Ergebnisse gemerkt, Hinweis-Karten und Textprüfung im Hintergrund (am Gerät prüfen)

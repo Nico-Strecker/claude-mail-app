@@ -175,7 +175,8 @@ object Spam {
 
         // Wem man selbst geschrieben hat und wessen Server-Prüfungen sauber sind, den verdächtigt kein weicher Hinweis
         val known = written && !m.unverified && !m.brokenSignature && !m.spfFail
-        val hits = signals(m, html, text).filter { it.hit && !(known && it.soft) }
+        // Nur der Anfang langer Texte: die Merkmale stehen vorn, und die Prüfung bleibt schnell
+        val hits = signals(m, html?.take(400_000), text?.take(60_000)).filter { it.hit && !(known && it.soft) }
         var score = hits.sumOf { it.points }
         val reasons = hits.map { it.title }.toMutableList()
         // Der fehlende Name zählt nicht, wenn nur die Adresse selbst auffällt
