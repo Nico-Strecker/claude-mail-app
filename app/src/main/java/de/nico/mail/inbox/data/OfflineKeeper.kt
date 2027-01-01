@@ -11,7 +11,6 @@ import de.nico.mail.core.storage.Store
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -30,6 +29,10 @@ class OfflineKeeper(private val store: Store) {
     /** So viele Texte fehlen noch. */
     var left by mutableStateOf(0); private set
     private var job: Job? = null
+
+    fun stop() {
+        job?.cancel()
+    }
 
     /** Wie viele Mails aus dem Zeitraum offline gehalten würden. */
     fun count(mails: List<Mail>, days: Int): Int {
@@ -54,7 +57,7 @@ class OfflineKeeper(private val store: Store) {
         mails: List<Mail>,
         settings: Settings,
         accounts: List<Account>,
-        run: (suspend CoroutineScope.() -> Unit) -> Job,
+        run: (suspend () -> Unit) -> Job,
         judge: (Mail, Body) -> Pair<String, Verdict>,
         warn: (List<Pair<String, Verdict>>) -> Unit,
     ) {

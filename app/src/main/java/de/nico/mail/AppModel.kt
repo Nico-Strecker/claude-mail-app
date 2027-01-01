@@ -582,7 +582,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         mails = mails.filterNot { it.account == a.email }
         val snapshot = mails
         val owners = accounts.map { it.email }
-        offline?.cancel()
+        offline.stop()
         io(spinner = false) { net { store.cacheMails(snapshot); store.pruneBodies(0, owners); MailClient.disconnect() } }
         if (account == a.email) account = null
         if (accounts.isEmpty()) home()

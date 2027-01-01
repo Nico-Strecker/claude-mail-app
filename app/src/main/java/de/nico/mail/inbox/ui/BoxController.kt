@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -17,7 +16,7 @@ private const val BOX_PAGE = 25
 
 /** Ordner wie Spam oder Papierkorb: Zustand und seitenweises Laden. */
 class BoxController(
-    private val run: (spinner: Boolean, block: suspend CoroutineScope.() -> Unit) -> Job,
+    private val run: (spinner: Boolean, block: suspend () -> Unit) -> Job,
     private val targets: () -> List<Account>,
     private val moved: (Mail) -> Boolean,
     private val fail: (String?) -> Unit,
