@@ -9,7 +9,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.NotificationsOff
-import de.nico.mail.core.domain.AutoRead
+import de.nico.mail.folders.domain.AutoRead
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
@@ -101,7 +101,7 @@ import de.nico.mail.core.designsystem.Red
 import de.nico.mail.core.designsystem.panel
 import de.nico.mail.core.designsystem.rememberContactPhotos
 import de.nico.mail.core.domain.Spam
-import de.nico.mail.core.domain.Ticker
+import de.nico.mail.inbox.domain.Ticker
 import de.nico.mail.core.model.Account
 import de.nico.mail.core.model.Settings
 import de.nico.mail.core.model.SwipeAction

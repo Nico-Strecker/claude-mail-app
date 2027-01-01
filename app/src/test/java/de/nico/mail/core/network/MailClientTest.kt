@@ -1,4 +1,4 @@
-package de.nico.mail
+package de.nico.mail.core.network
 
 
 import com.icegreen.greenmail.util.GreenMail

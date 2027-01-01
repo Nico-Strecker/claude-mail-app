@@ -38,7 +38,7 @@ import de.nico.mail.core.designsystem.Avatar
 import de.nico.mail.core.designsystem.Grey
 import de.nico.mail.core.designsystem.Header
 import de.nico.mail.core.designsystem.LoadingBar
-import de.nico.mail.core.designsystem.MailList
+import de.nico.mail.maillist.ui.MailList
 import de.nico.mail.core.designsystem.panel
 import de.nico.mail.core.domain.formatSize
 import de.nico.mail.core.model.Mail

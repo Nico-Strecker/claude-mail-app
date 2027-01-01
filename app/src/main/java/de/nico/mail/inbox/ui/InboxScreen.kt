@@ -137,7 +137,7 @@ import de.nico.mail.core.designsystem.Grey
 import de.nico.mail.core.designsystem.Header
 import de.nico.mail.core.designsystem.HeaderEnd
 import de.nico.mail.core.designsystem.LoadingBar
-import de.nico.mail.core.designsystem.MailList
+import de.nico.mail.maillist.ui.MailList
 import de.nico.mail.core.designsystem.Panel
 import de.nico.mail.core.designsystem.Red
 import de.nico.mail.core.designsystem.Segmented
@@ -147,7 +147,7 @@ import de.nico.mail.core.domain.Detect
 import de.nico.mail.core.domain.Info
 import de.nico.mail.core.domain.Risk
 import de.nico.mail.core.domain.SortMode
-import de.nico.mail.core.domain.Ticker
+import de.nico.mail.inbox.domain.Ticker
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Mailbox
 

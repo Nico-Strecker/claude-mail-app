@@ -1,5 +1,18 @@
-package de.nico.mail.core.designsystem
+package de.nico.mail.maillist.ui
 
+import de.nico.mail.core.designsystem.Avatar
+import de.nico.mail.core.designsystem.Black
+import de.nico.mail.core.designsystem.Green
+import de.nico.mail.core.designsystem.GreenDark
+import de.nico.mail.core.designsystem.Grey
+import de.nico.mail.core.designsystem.HeaderEnd
+import de.nico.mail.core.designsystem.Line
+import de.nico.mail.core.designsystem.Panel
+import de.nico.mail.core.designsystem.Red
+import de.nico.mail.core.designsystem.RedDark
+import de.nico.mail.core.designsystem.Shield
+import de.nico.mail.core.designsystem.White
+import de.nico.mail.core.designsystem.senderName
 import de.nico.mail.core.designsystem.tint
 import androidx.compose.ui.unit.Dp
 import de.nico.mail.core.domain.Letters

@@ -79,7 +79,7 @@ import de.nico.mail.core.designsystem.Red
 import de.nico.mail.core.designsystem.Segmented
 import de.nico.mail.core.designsystem.panel
 import de.nico.mail.core.designsystem.verticalScrollable
-import de.nico.mail.core.domain.Ticker
+import de.nico.mail.inbox.domain.Ticker
 import de.nico.mail.core.model.Condition
 import de.nico.mail.core.model.Field
 import de.nico.mail.core.model.Folder

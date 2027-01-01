@@ -1,5 +1,6 @@
-package de.nico.mail
+package de.nico.mail.inbox
 
+import de.nico.mail.core.domain.Spam
 import com.icegreen.greenmail.util.GreenMail
 import com.icegreen.greenmail.util.ServerSetupTest
 import de.nico.mail.core.domain.OfflineStore

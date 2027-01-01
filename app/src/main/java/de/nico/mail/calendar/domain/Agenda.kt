@@ -1,4 +1,4 @@
-package de.nico.mail.core.domain
+package de.nico.mail.calendar.domain
 
 
 /** Termine für die Ticker-Leiste. */
@@ -9,10 +9,10 @@ object Agenda {
 
     /** Kommen alle Suchwörter in Titel, Ort oder Kalender vor? Tippfehler werden verziehen. */
     fun found(query: String, text: String): Boolean {
-        val words = de.nico.mail.core.domain.MailIndex.words(text)
-        val wanted = de.nico.mail.core.domain.MailIndex.words(query)
+        val words = de.nico.mail.search.domain.MailIndex.words(text)
+        val wanted = de.nico.mail.search.domain.MailIndex.words(query)
         return wanted.isNotEmpty() && wanted.all { w ->
-            words.any { w in it } || w.length >= 4 && words.any { de.nico.mail.core.domain.MailIndex.close(w, it, 1) }
+            words.any { w in it } || w.length >= 4 && words.any { de.nico.mail.search.domain.MailIndex.close(w, it, 1) }
         }
     }
 

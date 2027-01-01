@@ -49,7 +49,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
-import de.nico.mail.core.domain.Agenda
+import de.nico.mail.calendar.domain.Agenda
 import de.nico.mail.core.designsystem.Black
 import de.nico.mail.core.designsystem.GreenDark
 import de.nico.mail.core.designsystem.Line

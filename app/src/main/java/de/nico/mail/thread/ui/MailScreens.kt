@@ -2,7 +2,7 @@ package de.nico.mail.thread.ui
 
 import de.nico.mail.core.designsystem.tint
 import de.nico.mail.core.designsystem.GreenDark
-import de.nico.mail.core.domain.EventTime
+import de.nico.mail.calendar.domain.EventTime
 import de.nico.mail.core.designsystem.senderName
 import de.nico.mail.core.designsystem.Shield
 import androidx.compose.runtime.DisposableEffect
@@ -160,7 +160,7 @@ import de.nico.mail.core.designsystem.panel
 import de.nico.mail.core.designsystem.verticalScrollable
 import de.nico.mail.core.domain.Events
 import de.nico.mail.core.domain.Html
-import de.nico.mail.core.domain.Places
+import de.nico.mail.calendar.domain.Places
 import de.nico.mail.core.domain.Risk
 import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.model.Body

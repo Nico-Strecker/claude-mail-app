@@ -1,5 +1,11 @@
-package de.nico.mail.core.designsystem
+package de.nico.mail.maillist.ui
 
+import de.nico.mail.core.designsystem.Green
+import de.nico.mail.core.designsystem.GreenDark
+import de.nico.mail.core.designsystem.Grey
+import de.nico.mail.core.designsystem.Panel
+import de.nico.mail.core.designsystem.White
+import de.nico.mail.core.designsystem.panel
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.tween

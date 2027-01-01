@@ -15,8 +15,8 @@ import java.time.Instant
 import de.nico.mail.core.network.MailClient
 import de.nico.mail.core.model.Body
 import de.nico.mail.core.domain.Events
-import de.nico.mail.core.domain.EventTime
-import de.nico.mail.core.domain.Places
+import de.nico.mail.calendar.domain.EventTime
+import de.nico.mail.calendar.domain.Places
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Spacer

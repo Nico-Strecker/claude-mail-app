@@ -60,7 +60,7 @@ import de.nico.mail.core.designsystem.Green
 import de.nico.mail.core.designsystem.Grey
 import de.nico.mail.core.designsystem.Input
 import de.nico.mail.core.designsystem.LoadingBar
-import de.nico.mail.core.designsystem.MailList
+import de.nico.mail.maillist.ui.MailList
 import de.nico.mail.core.designsystem.PillBorder
 import de.nico.mail.core.designsystem.PillFill
 import de.nico.mail.core.designsystem.White

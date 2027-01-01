@@ -72,8 +72,8 @@ import androidx.compose.ui.unit.sp
 import de.nico.mail.core.network.MailClient
 import de.nico.mail.core.model.Body
 import de.nico.mail.core.domain.Events
-import de.nico.mail.core.domain.EventTime
-import de.nico.mail.core.domain.Places
+import de.nico.mail.calendar.domain.EventTime
+import de.nico.mail.calendar.domain.Places
 import de.nico.mail.core.domain.formatSize
 import de.nico.mail.core.domain.Categorize
 import de.nico.mail.core.domain.Detect

@@ -1,7 +1,7 @@
 package de.nico.mail.ai.domain
 
 import de.nico.mail.core.model.Mail
-import de.nico.mail.core.domain.MailIndex
+import de.nico.mail.search.domain.MailIndex
 import de.nico.mail.core.model.Mailbox
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

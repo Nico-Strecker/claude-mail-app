@@ -51,7 +51,7 @@ import de.nico.mail.ai.domain.Digest
 import de.nico.mail.ai.domain.Prompts
 import de.nico.mail.ai.data.OnDeviceAi
 import de.nico.mail.core.domain.Info
-import de.nico.mail.core.domain.Rules
+import de.nico.mail.folders.domain.Rules
 import de.nico.mail.core.domain.Risk
 import de.nico.mail.core.domain.formatSize
 import de.nico.mail.AppModel

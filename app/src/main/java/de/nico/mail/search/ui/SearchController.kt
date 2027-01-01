@@ -1,7 +1,7 @@
 package de.nico.mail.search.ui
 
-import de.nico.mail.core.domain.IndexedMail
-import de.nico.mail.core.domain.MailIndex
+import de.nico.mail.search.domain.IndexedMail
+import de.nico.mail.search.domain.MailIndex
 import de.nico.mail.core.model.Account
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.SearchQuery

@@ -1,4 +1,4 @@
-package de.nico.mail
+package de.nico.mail.ai
 
 import de.nico.mail.ai.domain.Replies
 import de.nico.mail.ai.domain.Tools

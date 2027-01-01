@@ -1,5 +1,6 @@
-package de.nico.mail.core.domain
+package de.nico.mail.thread.domain
 
+import de.nico.mail.core.domain.Unsubscribe
 import de.nico.mail.core.model.Account
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Outgoing

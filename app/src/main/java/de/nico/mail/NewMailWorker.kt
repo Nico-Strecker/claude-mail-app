@@ -3,7 +3,7 @@ package de.nico.mail
 import de.nico.mail.core.network.MailAction
 import de.nico.mail.core.network.MailActionReceiver
 import de.nico.mail.core.network.MailRef
-import de.nico.mail.core.domain.AutoRead
+import de.nico.mail.folders.domain.AutoRead
 import android.net.Uri
 import de.nico.mail.MainActivity
 import de.nico.mail.R
@@ -25,7 +25,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 import de.nico.mail.core.domain.Risk
-import de.nico.mail.core.domain.Rules
+import de.nico.mail.folders.domain.Rules
 import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Mailbox

@@ -43,7 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.nico.mail.core.domain.Agenda
+import de.nico.mail.calendar.domain.Agenda
 import de.nico.mail.core.model.Event
 import de.nico.mail.core.data.Calendars
 import de.nico.mail.core.designsystem.Green

@@ -4,7 +4,7 @@ import de.nico.mail.App
 import de.nico.mail.core.domain.Detect
 import de.nico.mail.core.domain.Info
 import de.nico.mail.core.model.Mail
-import de.nico.mail.core.domain.MailIndex
+import de.nico.mail.search.domain.MailIndex
 import kotlin.math.ln
 
 /** Was in einem Zeitraum angekommen ist. Zahlen und Hinweise kommen ohne KI direkt aus den Mails. */

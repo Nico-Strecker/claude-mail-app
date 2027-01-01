@@ -1,4 +1,4 @@
-package de.nico.mail.core.domain
+package de.nico.mail.search.domain
 
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.SearchQuery

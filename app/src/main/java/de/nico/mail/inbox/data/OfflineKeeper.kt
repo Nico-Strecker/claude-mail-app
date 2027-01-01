@@ -1,6 +1,6 @@
 package de.nico.mail.inbox.data
 
-import de.nico.mail.core.domain.Rules
+import de.nico.mail.folders.domain.Rules
 import de.nico.mail.core.domain.Verdict
 import de.nico.mail.core.model.Account
 import de.nico.mail.core.model.Body

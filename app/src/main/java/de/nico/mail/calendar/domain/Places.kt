@@ -1,4 +1,4 @@
-package de.nico.mail.core.domain
+package de.nico.mail.calendar.domain
 
 /** Postanschriften in Mailtexten: Straße mit Hausnummer und Ort, mit oder ohne Postleitzahl. */
 object Places {

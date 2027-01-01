@@ -72,9 +72,9 @@ import de.nico.mail.core.designsystem.GreenDark
 import de.nico.mail.core.designsystem.Grey
 import de.nico.mail.core.designsystem.Panel
 import de.nico.mail.core.designsystem.panel
-import de.nico.mail.core.domain.Agenda
-import de.nico.mail.core.domain.Count
-import de.nico.mail.core.domain.Ticker
+import de.nico.mail.calendar.domain.Agenda
+import de.nico.mail.inbox.domain.Count
+import de.nico.mail.inbox.domain.Ticker
 import de.nico.mail.core.model.Event
 import de.nico.mail.core.model.Mail
 

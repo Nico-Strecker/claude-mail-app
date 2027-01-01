@@ -16,33 +16,33 @@ import de.nico.mail.core.model.SelectionAction
 import de.nico.mail.core.model.RuleAction
 import de.nico.mail.core.storage.FileSync
 import de.nico.mail.core.network.MailClient
-import de.nico.mail.core.domain.IndexedMail
-import de.nico.mail.core.domain.MailIndex
-import de.nico.mail.core.domain.AutoRead
+import de.nico.mail.search.domain.IndexedMail
+import de.nico.mail.search.domain.MailIndex
+import de.nico.mail.folders.domain.AutoRead
 import de.nico.mail.core.domain.Headers
 import java.time.LocalTime
 import java.time.LocalDate
-import de.nico.mail.core.domain.EventTime
+import de.nico.mail.calendar.domain.EventTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import de.nico.mail.core.designsystem.Layout
-import de.nico.mail.core.domain.Agenda
+import de.nico.mail.calendar.domain.Agenda
 import de.nico.mail.core.domain.Categorize
 import de.nico.mail.core.domain.Detect
 import de.nico.mail.core.domain.Events
 import de.nico.mail.core.domain.Html
 import de.nico.mail.core.domain.Letters
 import de.nico.mail.core.domain.LogoSources
-import de.nico.mail.core.domain.Places
+import de.nico.mail.calendar.domain.Places
 import de.nico.mail.core.domain.Risk
-import de.nico.mail.core.domain.Rules
+import de.nico.mail.folders.domain.Rules
 import de.nico.mail.core.domain.Safety
 import de.nico.mail.core.domain.Spam
-import de.nico.mail.core.domain.Tick
-import de.nico.mail.core.domain.Ticker
+import de.nico.mail.inbox.domain.Tick
+import de.nico.mail.inbox.domain.Ticker
 import de.nico.mail.core.domain.Unsubscribe
 import de.nico.mail.core.domain.When
 import de.nico.mail.core.domain.friendly
@@ -222,7 +222,7 @@ class LogicTest {
     @Test fun unsubscribePrefersOneClickThenMail() {
         val posted = mutableListOf<String>()
         val sent = mutableListOf<String>()
-        val service = de.nico.mail.core.domain.UnsubscribeService({ posted += it }, { _, mail -> sent += mail.to })
+        val service = de.nico.mail.thread.domain.UnsubscribeService({ posted += it }, { _, mail -> sent += mail.to })
         val account = de.nico.mail.core.model.Account("a@b.de", "x", "imap.b.de", 993, "smtp.b.de", 465)
         val header = "<mailto:u@a.de>, <https://a.de/u>"
         service.run(account, header, true)
@@ -711,7 +711,7 @@ class LogicTest {
     }
 
     @Test fun calendarSearch() {
-        val agenda = de.nico.mail.core.domain.Agenda
+        val agenda = de.nico.mail.calendar.domain.Agenda
         assertTrue(agenda.found("zahnartz", "Zahnarzt Kontrolle Praxis"))
         assertTrue(agenda.found("kontrolle praxis", "Zahnarzt Kontrolle Praxis"))
         assertTrue(!agenda.found("friseur", "Zahnarzt Kontrolle Praxis"))
@@ -824,8 +824,8 @@ class LogicTest {
 
     @Test
     fun searchExplainsItsHits() {
-        val index = de.nico.mail.core.domain.IndexedMail("k", setOf("boote"), setOf("gutschein"), setOf("doeners"), false)
-        val explain = { text: String -> de.nico.mail.core.domain.MailIndex.explain(de.nico.mail.core.model.SearchQuery(text = text), index).single() }
+        val index = de.nico.mail.search.domain.IndexedMail("k", setOf("boote"), setOf("gutschein"), setOf("doeners"), false)
+        val explain = { text: String -> de.nico.mail.search.domain.MailIndex.explain(de.nico.mail.core.model.SearchQuery(text = text), index).single() }
         check(explain("gutschein").let { !it.fuzzy && it.field == "Betreff" })
         check(explain("döner").let { !it.fuzzy && it.found == "doeners" })
         check(explain("gutschien").fuzzy)

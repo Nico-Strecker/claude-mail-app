@@ -1,4 +1,4 @@
-package de.nico.mail.core.domain
+package de.nico.mail.inbox.domain
 
 import de.nico.mail.core.model.Folder
 import de.nico.mail.core.model.Mail

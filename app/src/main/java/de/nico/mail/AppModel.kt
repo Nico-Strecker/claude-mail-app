@@ -12,7 +12,7 @@ import de.nico.mail.core.domain.Recipients
 import de.nico.mail.core.network.MailActionReceiver
 import de.nico.mail.core.network.MailAction
 import de.nico.mail.core.network.MailRef
-import de.nico.mail.core.domain.AutoRead
+import de.nico.mail.folders.domain.AutoRead
 import de.nico.mail.core.storage.PendingDraft
 import de.nico.mail.ai.domain.Draft
 import de.nico.mail.core.domain.Contact
@@ -42,12 +42,12 @@ import org.json.JSONObject
 import de.nico.mail.core.data.AccountImages
 import de.nico.mail.core.designsystem.imageVersion
 import de.nico.mail.core.domain.Risk
-import de.nico.mail.core.domain.Rules
+import de.nico.mail.folders.domain.Rules
 import de.nico.mail.core.domain.SortMode
 import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.domain.Unsubscribe
-import de.nico.mail.core.domain.UnsubscribeService
-import de.nico.mail.core.domain.Unsubscribed
+import de.nico.mail.thread.domain.UnsubscribeService
+import de.nico.mail.thread.domain.Unsubscribed
 import de.nico.mail.core.domain.Verdict
 import de.nico.mail.core.domain.friendly
 import de.nico.mail.core.model.Account
@@ -74,8 +74,8 @@ import de.nico.mail.App
 import de.nico.mail.NewMailWorker
 import de.nico.mail.core.network.PushService
 import de.nico.mail.core.storage.FileSync
-import de.nico.mail.core.domain.IndexedMail
-import de.nico.mail.core.domain.MailIndex
+import de.nico.mail.search.domain.IndexedMail
+import de.nico.mail.search.domain.MailIndex
 import androidx.core.content.pm.PackageInfoCompat
 import de.nico.mail.core.domain.formatSize
 import de.nico.mail.core.storage.Release
