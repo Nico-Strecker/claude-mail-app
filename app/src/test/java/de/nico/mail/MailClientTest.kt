@@ -153,4 +153,15 @@ class MailClientTest {
         release.countDown()
         background.join()
     }
+
+    @Test fun hugeMailIsCutInsteadOfFillingTheMemory() {
+        MailClient.send(account, Outgoing("me@test.de", "", "", "riesig", "Zufallstext äöü ".repeat(400_000), emptyList()))
+        val uid = MailClient.load(account).single().uid
+        val text = MailClient.body(account, Mailbox.INBOX, uid).text
+        assertEquals(MailClient.MAX_TEXT, text.length)
+        assertTrue(text.startsWith("Zufallstext äöü"))
+        var bulk = 0
+        MailClient.bodies(account, Mailbox.INBOX, listOf(uid)) { _, body -> bulk = body.text.length }
+        assertEquals(MailClient.MAX_TEXT, bulk)
+    }
 }

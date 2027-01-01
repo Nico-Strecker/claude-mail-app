@@ -51,6 +51,9 @@ object MailClient {
 
     const val PAGE = 500
     private const val MAX_INLINE = 3_000_000
+    /** Mehr Zeichen je Mail werden nicht geladen: Müll-Mails mit zig Megabyte Text sprengen sonst den Speicher. */
+    const val MAX_TEXT = 300_000
+    const val MAX_HTML = 1_500_000
 
     private fun imapProps() = Properties().apply {
         put("mail.store.protocol", "imaps")
@@ -59,6 +62,8 @@ object MailClient {
         put("mail.imaps.connectiontimeout", "15000")
         put("mail.imaps.timeout", "30000")
         put("mail.imaps.writetimeout", "30000")
+        // Große Teile in wenigen Abrufen statt in tausenden 16-KB-Stücken
+        put("mail.imaps.fetchsize", "262144")
         put("mail.imaps.peek", "true")
         putAll(testProps)
     }
@@ -77,7 +82,7 @@ object MailClient {
     }
 
     /** Eigene Verbindungen für Laden, Suchen und Öffnen, damit nichts aufeinander wartet. */
-    private enum class Lane { SYNC, USER, OPEN, SEARCH }
+    private enum class Lane { SYNC, BULK, USER, OPEN, SEARCH }
 
     private class Connection {
         val lock = java.util.concurrent.locks.ReentrantLock()
@@ -455,13 +460,15 @@ object MailClient {
     }
 
     /** Viele Texte auf einmal fürs Offline-Lesen: Ordner und Aufbau der Mails werden nur einmal abgefragt. */
-    fun bodies(a: Account, box: Mailbox, uids: List<Long>, each: (Long, Body) -> Unit) = withBox(a, box, lane = true) { _, folder ->
+    fun bodies(a: Account, box: Mailbox, uids: List<Long>, each: (Long, Body) -> Unit) = withStore(a, Lane.BULK) { store ->
+        inFolder(store, box) { folder ->
         val found = messages(folder, uids)
         folder.fetch(found, FetchProfile().apply { add(FetchProfile.Item.CONTENT_INFO); add(UIDFolder.FetchProfileItem.UID) })
         for (m in found) {
             // Eine kaputte Mail soll die übrigen nicht aufhalten
             val body = try { read(m as MimeMessage) } catch (e: javax.mail.MessagingException) { if (!folder.isOpen) throw e else continue } catch (e: java.io.IOException) { if (!folder.isOpen) throw e else continue }
             each(folder.getUID(m), body)
+        }
         }
     }
 
@@ -474,8 +481,8 @@ object MailClient {
         parts.forEachIndexed { i, p ->
             val cid = (p as? MimeBodyPart)?.contentID?.trim('<', '>')
             when {
-                !isAttachment(p) && p.isMimeType("text/plain") -> text += p.content.toString()
-                !isAttachment(p) -> html = (html ?: "") + p.content.toString()
+                !isAttachment(p) && p.isMimeType("text/plain") -> text += textOf(p, MAX_TEXT - text.length)
+                !isAttachment(p) -> html = (html ?: "") + textOf(p, MAX_HTML - (html?.length ?: 0))
                 cid != null && p.isMimeType("image/*") && p.size < MAX_INLINE -> {
                     val type = p.contentType.substringBefore(';').trim().lowercase()
                     if (type.matches(Regex("image/[a-z0-9.+-]+"))) {
@@ -494,6 +501,24 @@ object MailClient {
             m.getRecipients(Message.RecipientType.TO)?.joinToString { (it as InternetAddress).address } ?: "",
             m.getRecipients(Message.RecipientType.CC)?.joinToString { (it as InternetAddress).address } ?: "",
         )
+    }
+
+    /** Liest höchstens [limit] Zeichen; der Rest bleibt auf dem Server. */
+    private fun textOf(p: Part, limit: Int): String {
+        if (limit <= 0) return ""
+        val charset = runCatching {
+            java.nio.charset.Charset.forName(MimeUtility.javaCharset(javax.mail.internet.ContentType(p.contentType).getParameter("charset")!!))
+        }.getOrDefault(Charsets.UTF_8)
+        val out = StringBuilder()
+        p.inputStream.reader(charset).use { input ->
+            val chunk = CharArray(8 * 1024)
+            while (out.length < limit) {
+                val n = input.read(chunk, 0, minOf(chunk.size, limit - out.length))
+                if (n < 0) break
+                out.append(chunk, 0, n)
+            }
+        }
+        return out.toString()
     }
 
     private fun attachment(i: Int, p: Part) =
