@@ -42,6 +42,7 @@ import de.nico.mail.email.application.Unsubscribed
 import de.nico.mail.email.domain.Account
 import de.nico.mail.email.domain.Attachment
 import de.nico.mail.email.domain.Body
+import de.nico.mail.email.domain.FullText
 import de.nico.mail.email.domain.IndexedMail
 import de.nico.mail.email.domain.Mail
 import de.nico.mail.email.domain.MailIndex
@@ -282,6 +283,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // Reste vom letzten Mal, falls die App beim Anzeigen beendet wurde
+        java.io.File(getApplication<Application>().cacheDir, "fulltext").deleteRecursively()
         updateBlocklist()
         viewModelScope.launch { MailActionReceiver.changes.collect { (ref, action) -> applied(ref, action) } }
         viewModelScope.launch {
@@ -1180,6 +1183,33 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         notice = "In Downloads gespeichert"
     }
+
+    /** Baut die Anzeigeseite für den ganzen Text im Cache; nach dem Schließen wird sie gelöscht. */
+    suspend fun fullText(mail: Mail, dark: Boolean): java.io.File? {
+        val dir = fullTextDir()
+        val raw = java.io.File(dir, "text.txt")
+        val page = java.io.File(dir, "text.html")
+        try {
+            net {
+                dir.deleteRecursively()
+                dir.mkdirs()
+                raw.outputStream().buffered().use { MailClient.writeText(acc(mail.account), mail.box, mail.uid, it) }
+                raw.reader().use { text -> page.bufferedWriter().use { FullText.page(text, it, dark) } }
+                raw.delete()
+            }
+            return page
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            dir.deleteRecursively()
+            throw e
+        } catch (e: Exception) {
+            dir.deleteRecursively()
+            return null
+        }
+    }
+
+    private fun fullTextDir() = java.io.File(getApplication<Application>().cacheDir, "fulltext")
+
+    fun dropFullText() { fullTextDir().deleteRecursively() }
 
     /** Baut die eigenständige HTML-Fassung; [use] bekommt Dateinamen und Inhalt. */
     fun exportHtml(mail: Mail, extension: String, use: (String, String) -> Unit) = io {

@@ -3,10 +3,17 @@ package de.nico.mail.ui.components
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.view.MotionEvent
+import android.view.View
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebSettingsCompat
@@ -26,6 +33,9 @@ internal fun HtmlView(
     html: String, images: Boolean, dark: Boolean, onLink: (Uri) -> Unit, modifier: Modifier,
     scroller: HeaderScroller? = null,
 ) {
+    // Stirbt der Anzeige-Prozess (z. B. an einer riesigen Seite), entsteht eine neue Ansicht statt eines Absturzes
+    var generation by remember { mutableStateOf(0) }
+    key(generation) {
     AndroidView(
         factory = { context ->
             MailWebView(context).apply {
@@ -37,9 +47,15 @@ internal fun HtmlView(
                 settings.builtInZoomControls = true
                 settings.displayZoomControls = false
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                showScrollbar()
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         if (request.hasGesture()) onLink(request.url)
+                        return true
+                    }
+
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                        generation++
                         return true
                     }
 
@@ -73,6 +89,23 @@ internal fun HtmlView(
         onRelease = { it.destroy() },
         modifier = modifier,
     )
+    }
+}
+
+/** Rollbalken am rechten Rand: erscheint beim Scrollen und verblasst danach. */
+internal fun WebView.showScrollbar() {
+    isVerticalScrollBarEnabled = true
+    isScrollbarFadingEnabled = true
+    scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
+    scrollBarDefaultDelayBeforeFade = 600
+    scrollBarSize = (4 * resources.displayMetrics.density).toInt()
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        verticalScrollbarThumbDrawable = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xCC94B872.toInt())
+            cornerRadius = 2 * resources.displayMetrics.density
+            setSize(scrollBarSize, scrollBarSize)
+        }
+    }
 }
 
 private class MailWebView(context: android.content.Context) : WebView(context) {

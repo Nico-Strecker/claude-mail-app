@@ -311,3 +311,5 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [ ] N78 Review des Umbaus durch Gemini: Punkte bewerten und Sinnvolles umziehen (Branch umbau)
 - [ ] N79 Liste ruckelt beim Start: Spam-Ergebnisse gemerkt, Hinweis-Karten und Textprüfung im Hintergrund (am Gerät prüfen)
 - [ ] N80 Riesige Mails: Anfang zeigen, "Ganz speichern" als Textdatei, .eml ohne Zwischenspeicher, zwei allgemeine Spam-Merkmale (am Gerät prüfen)
+- [ ] N81 Rollbalken in der Mailansicht, erscheint beim Scrollen und verblasst (am Gerät prüfen)
+- [ ] N82 Riesige Mails: "Trotzdem laden" (rot) mit Hinweis auf die Folgen (am Gerät prüfen)

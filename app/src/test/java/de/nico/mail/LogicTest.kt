@@ -895,4 +895,14 @@ class LogicTest {
         val file = de.nico.mail.email.domain.Attachment(1, "log.zip", "application/zip", 10)
         assertEquals(Risk.NONE, Spam.check(m, false, body = huge.copy(attachments = listOf(file))) { false }.risk)
     }
+
+    @Test fun fullTextPageIsHarmlessAndComplete() {
+        val out = java.io.StringWriter()
+        de.nico.mail.email.domain.FullText.page(("<script>a&b</script>" + "x".repeat(250_000)).reader(), out, false)
+        val page = out.toString()
+        assertTrue("&lt;script&gt;a&amp;b&lt;/script&gt;" in page)
+        assertTrue("<script>" !in page)
+        assertEquals(3, page.split("<div>").size - 1)
+        assertEquals(250_000 + 1, page.substringAfter("</style>").count { it == 'x' } + 1)
+    }
 }
