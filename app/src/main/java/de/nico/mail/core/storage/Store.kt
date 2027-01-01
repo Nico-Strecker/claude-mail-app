@@ -1,5 +1,6 @@
 package de.nico.mail.core.storage
 
+import de.nico.mail.core.domain.OfflineStore
 import de.nico.mail.core.domain.Recipients
 import de.nico.mail.core.model.Body
 import de.nico.mail.core.model.Attachment
@@ -32,7 +33,7 @@ private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 /** Ein Entwurf, der noch hochgeladen werden muss. */
 data class PendingDraft(val from: String, val to: String, val cc: String, val bcc: String, val subject: String, val text: String, val replaces: Long)
 
-class Store(private val context: Context) {
+class Store(private val context: Context) : OfflineStore {
     private val prefs = context.getSharedPreferences("mail", Context.MODE_PRIVATE)
 
     private fun array(key: String) = JSONArray(prefs.getString(key, "[]")).objects()
@@ -194,9 +195,9 @@ class Store(private val context: Context) {
 
     private fun textFile(m: Mail) = File(textDir, "${m.date}_${short(m.account)}_${short(m.key)}")
 
-    fun hasBody(m: Mail) = textFile(m).exists()
+    override fun hasBody(m: Mail) = textFile(m).exists()
 
-    fun saveBody(m: Mail, b: Body) {
+    override fun saveBody(m: Mail, b: Body) {
         // Riesige Mails (eingebettete Bilder) bleiben nur auf dem Server
         if (b.text.length + (b.html?.length ?: 0) > 2_000_000) return
         val json = JSONObject().put("text", b.text).put("html", b.html).put("unsubscribe", b.unsubscribe)
@@ -233,7 +234,7 @@ class Store(private val context: Context) {
     }
 
     /** Löscht Texte, die älter als [cutoff] sind oder zu keinem Konto in [accounts] gehören. */
-    fun pruneBodies(cutoff: Long, accounts: List<String>, keep: List<Mail> = emptyList()) {
+    override fun pruneBodies(cutoff: Long, accounts: List<String>, keep: List<Mail>) {
         val kept = keep.map { textFile(it).name }.toSet()
         val own = accounts.map(::short).toSet()
         textDir.listFiles()?.forEach { f ->

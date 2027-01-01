@@ -7,7 +7,7 @@ import de.nico.mail.core.model.Body
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Settings
 import de.nico.mail.core.network.MailClient
-import de.nico.mail.core.storage.Store
+import de.nico.mail.core.domain.OfflineStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,7 +20,7 @@ private const val DAY = 86_400_000L
 data class OfflinePlan(val days: Int, val total: Int)
 
 /** Hält die Texte der letzten Tage auf dem Handy. */
-class OfflineKeeper(private val store: Store) {
+class OfflineKeeper(private val store: OfflineStore) {
     companion object {
         /** Mehr Texte je Zeitraum werden nicht geladen. */
         const val MAX = 300
