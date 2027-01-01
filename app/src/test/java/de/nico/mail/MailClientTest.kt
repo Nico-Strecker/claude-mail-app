@@ -133,4 +133,24 @@ class MailClientTest {
         MailClient.dropDraft(account, "kennung")
         assertEquals(emptyList<String>(), subjects())
     }
+
+    @Test fun spamOpensWhileBackgroundWorkHoldsTheConnection() {
+        MailClient.send(account, Outgoing("me@test.de", "", "", "lang", "x", emptyList()))
+        val uid = MailClient.load(account).single().uid
+        val busy = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        // Wie ein langer Offline-Download: hält die Hintergrund-Verbindung fest
+        val background = kotlin.concurrent.thread {
+            MailClient.bodies(account, Mailbox.INBOX, listOf(uid)) { _, _ ->
+                busy.countDown()
+                release.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        assertTrue(busy.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(MailClient.load(account, Mailbox.SPAM).isEmpty())
+        // Fertig, obwohl die lange Aufgabe noch läuft
+        assertTrue(background.isAlive)
+        release.countDown()
+        background.join()
+    }
 }

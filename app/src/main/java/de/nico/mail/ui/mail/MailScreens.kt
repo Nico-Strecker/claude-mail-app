@@ -433,6 +433,10 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 4.dp)) {
                     if (page == null) {
                         if (model.busy) LoadingBar()
+                        else Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Die Mail konnte nicht geladen werden.")
+                            TextButton(onClick = { model.fetch(mail) }) { Text("Erneut versuchen") }
+                        }
                     } else HtmlView(
                         page, rich && showImages, !light,
                         {

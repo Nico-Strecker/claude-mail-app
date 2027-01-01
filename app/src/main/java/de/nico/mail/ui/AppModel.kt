@@ -1089,6 +1089,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (mail.unread) markRead(listOf(mail), true)
             return
         }
+        fetch(mail)
+    }
+
+    /** Text der geöffneten Mail holen; auch für "Erneut versuchen". */
+    fun fetch(mail: Mail) {
         io {
             // Offline gespeichert: sofort zeigen, "gelesen" wird wie gewohnt nachgezogen
             val saved = net { store.savedBody(mail) }
