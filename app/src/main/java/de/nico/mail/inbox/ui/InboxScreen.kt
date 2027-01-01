@@ -3,6 +3,9 @@ package de.nico.mail.inbox.ui
 import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.designsystem.HeaderTop
 import de.nico.mail.ai.data.OnDeviceAi
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.outlined.MoveToInbox
 import de.nico.mail.core.designsystem.LoadHint
 import de.nico.mail.core.designsystem.SlowHint
@@ -220,10 +223,13 @@ private fun InfoBar(model: AppModel, mails: List<Mail>) {
     val context = LocalContext.current
     val hidden = model.settings.hiddenInfos
     val off = model.settings.offInfos
-    val infos = remember(mails, hidden, off) {
-        val now = System.currentTimeMillis()
-        Detect.infos(mails.filter { now - it.date < 21 * 86_400_000L && model.verdict(it).risk == Risk.NONE }, now, hidden)
-            .filter { it.kind !in off }
+    // Im Hintergrund: die Liste ruckelt sonst bei jeder Änderung; bis dahin bleibt der alte Stand
+    val infos by produceState(emptyList<Info>(), mails, hidden, off) {
+        value = withContext(Dispatchers.Default) {
+            val now = System.currentTimeMillis()
+            Detect.infos(mails.filter { now - it.date < 21 * 86_400_000L && model.verdict(it).risk == Risk.NONE }, now, hidden)
+                .filter { it.kind !in off }
+        }
     }
     var explain by remember { mutableStateOf<Info?>(null) }
     explain?.let { info ->
