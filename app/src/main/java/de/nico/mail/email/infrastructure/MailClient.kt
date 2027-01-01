@@ -54,6 +54,9 @@ object MailClient {
     /** Mehr Zeichen je Mail werden nicht geladen: Müll-Mails mit zig Megabyte Text sprengen sonst den Speicher. */
     const val MAX_TEXT = 300_000
     const val MAX_HTML = 1_500_000
+    /** Ab dieser Größe ist ein Text nicht mehr normal. */
+    const val HUGE_TEXT = 2_000_000
+    const val PREVIEW_TEXT = 20_000
 
     private fun imapProps() = Properties().apply {
         put("mail.store.protocol", "imaps")
@@ -443,9 +446,9 @@ object MailClient {
     }
 
     /** Die Mail im Originalformat (.eml, RFC 822) samt Anhängen. */
-    fun raw(a: Account, box: Mailbox, uid: Long): ByteArray = withBox(a, box) { _, folder ->
+    fun writeOriginal(a: Account, box: Mailbox, uid: Long, out: java.io.OutputStream) = withBox(a, box) { _, folder ->
         val m = folder.getMessageByUID(uid) ?: error("Mail nicht mehr vorhanden")
-        ByteArrayOutputStream().also { m.writeTo(it) }.toByteArray()
+        m.writeTo(out)
     }
 
     /** Wer eine Mail öffnet ([markRead]), bekommt eine eigene Verbindung und wartet auf nichts anderes. */
@@ -478,10 +481,20 @@ object MailClient {
         var html: String? = null
         val inline = mutableMapOf<String, String>()
         val files = mutableListOf<Attachment>()
+        val plain = parts.filter { !isAttachment(it) && it.isMimeType("text/plain") }
+        val textBytes = plain.sumOf { maxOf(0, it.size) }
+        // Riesiger reiner Text neben einer HTML-Fassung: für Vorschau und Suche reicht der Anfang
+        val limit = if (textBytes > HUGE_TEXT && parts.any { !isAttachment(it) && it.isMimeType("text/html") }) PREVIEW_TEXT else MAX_TEXT
+        var cut = false
         parts.forEachIndexed { i, p ->
             val cid = (p as? MimeBodyPart)?.contentID?.trim('<', '>')
             when {
-                !isAttachment(p) && p.isMimeType("text/plain") -> text += textOf(p, MAX_TEXT - text.length)
+                !isAttachment(p) && p.isMimeType("text/plain") -> {
+                    // Ein Zeichen mehr lesen verrät, ob etwas fehlt
+                    val piece = textOf(p, limit - text.length + 1)
+                    if (text.length + piece.length > limit) cut = true
+                    text += piece.take(limit - text.length)
+                }
                 !isAttachment(p) -> html = (html ?: "") + textOf(p, MAX_HTML - (html?.length ?: 0))
                 cid != null && p.isMimeType("image/*") && p.size < MAX_INLINE -> {
                     val type = p.contentType.substringBefore(';').trim().lowercase()
@@ -500,17 +513,32 @@ object MailClient {
             m.getHeader("List-Unsubscribe-Post", " ")?.contains("One-Click", true) == true,
             m.getRecipients(Message.RecipientType.TO)?.joinToString { (it as InternetAddress).address } ?: "",
             m.getRecipients(Message.RecipientType.CC)?.joinToString { (it as InternetAddress).address } ?: "",
+            textBytes, cut,
         )
+    }
+
+    /** Der ganze reine Text als UTF-8, Stück für Stück: auch riesige Mails liegen nie im Speicher. */
+    fun writeText(a: Account, box: Mailbox, uid: Long, out: java.io.OutputStream) = withBox(a, box) { _, folder ->
+        val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
+        val writer = out.writer(Charsets.UTF_8)
+        for (p in mutableListOf<Part>().also { leaves(m, it) }) {
+            if (!isAttachment(p) && p.isMimeType("text/plain")) reader(p).use { it.copyTo(writer) }
+        }
+        writer.flush()
+    }
+
+    private fun reader(p: Part): java.io.Reader {
+        val charset = runCatching {
+            java.nio.charset.Charset.forName(MimeUtility.javaCharset(javax.mail.internet.ContentType(p.contentType).getParameter("charset")!!))
+        }.getOrDefault(Charsets.UTF_8)
+        return p.inputStream.reader(charset)
     }
 
     /** Liest höchstens [limit] Zeichen; der Rest bleibt auf dem Server. */
     private fun textOf(p: Part, limit: Int): String {
         if (limit <= 0) return ""
-        val charset = runCatching {
-            java.nio.charset.Charset.forName(MimeUtility.javaCharset(javax.mail.internet.ContentType(p.contentType).getParameter("charset")!!))
-        }.getOrDefault(Charsets.UTF_8)
         val out = StringBuilder()
-        p.inputStream.reader(charset).use { input ->
+        reader(p).use { input ->
             val chunk = CharArray(8 * 1024)
             while (out.length < limit) {
                 val n = input.read(chunk, 0, minOf(chunk.size, limit - out.length))

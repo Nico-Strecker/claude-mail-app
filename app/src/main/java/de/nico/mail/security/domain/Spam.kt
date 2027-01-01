@@ -1,5 +1,6 @@
 package de.nico.mail.security.domain
 
+import de.nico.mail.email.domain.Body
 import de.nico.mail.email.domain.Mail
 
 
@@ -140,7 +141,11 @@ object Spam {
     } >= 15
 
     /** Die Punkte-Prüfungen einzeln, damit man nachsehen kann, was angeschlagen hat. [html] erst nach dem Laden. */
-    fun signals(m: Mail, html: String? = null, text: String? = null): List<Step> {
+    fun signals(m: Mail, html: String? = null, text: String? = null, body: Body? = null): List<Step> {
+        // Megabyteweise reiner Text ohne Anhang: so etwas soll Filter überfordern
+        val huge = body != null && body.textBytes > HUGE_TEXT && body.attachments.isEmpty()
+        val unnamed = huge && m.account.isNotBlank() && "@" in m.account &&
+            !"${body!!.to}, ${body.cc}".contains(m.account, ignoreCase = true)
         val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
         return listOf(
             Step("Name oder Betreff tarnen sich mit fremden Buchstaben (z. B. kyrillisch statt lateinisch)", lookalike(m.from) || lookalike(m.subject), 4),
@@ -151,6 +156,8 @@ object Spam {
             Step("Der Betreff macht Druck (z. B. letzte Erinnerung, Konto bestätigen)", pressure.containsMatchIn(m.subject), 1, soft = true),
             Step("Ein Link führt auf eine Seite, die nur als Datei in einem Cloud-Speicher liegt", html != null && linksToCloudPage(html), 3),
             Step("Langer unsichtbarer Text (Schrift in Hintergrundfarbe)", html != null && invisibleText(html), 2),
+            Step("Riesiger Text ohne Anhang", huge, 2, soft = true),
+            Step("Und du stehst nicht als Empfänger darin", unnamed, 1, soft = true),
             Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2, soft = true),
             Step("Absender nicht nachweisbar (kein SPF, kein DMARC, keine gültige Signatur)", m.unverified, 2),
             Step("Die digitale Signatur (DKIM) ist kaputt", m.brokenSignature, 1),
@@ -166,8 +173,9 @@ object Spam {
     }
 
     const val LIMIT = 3
+    private const val HUGE_TEXT = 2_000_000
 
-    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, written: Boolean = false, listed: (String) -> Boolean): Verdict {
+    fun check(m: Mail, trusted: Boolean, html: String? = null, text: String? = null, written: Boolean = false, body: Body? = null, listed: (String) -> Boolean): Verdict {
         val forged = "Der Absender ist vermutlich gefälscht (DMARC-Prüfung fehlgeschlagen)"
         if (m.dmarcFail) return Verdict(Risk.DANGER, listOf(forged))
         if (trusted) return Verdict(Risk.NONE)
@@ -176,7 +184,7 @@ object Spam {
         // Wem man selbst geschrieben hat und wessen Server-Prüfungen sauber sind, den verdächtigt kein weicher Hinweis
         val known = written && !m.unverified && !m.brokenSignature && !m.spfFail
         // Nur der Anfang langer Texte: die Merkmale stehen vorn, und die Prüfung bleibt schnell
-        val hits = signals(m, html?.take(400_000), text?.take(60_000)).filter { it.hit && !(known && it.soft) }
+        val hits = signals(m, html?.take(400_000), text?.take(60_000), body).filter { it.hit && !(known && it.soft) }
         var score = hits.sumOf { it.points }
         val reasons = hits.map { it.title }.toMutableList()
         // Der fehlende Name zählt nicht, wenn nur die Adresse selbst auffällt

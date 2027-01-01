@@ -425,6 +425,13 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     "Spam: Links sind deaktiviert und Bilder werden nicht geladen.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
                 )
+                if (body?.cut == true) Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Große Mail: Der Text ist gekürzt.", Modifier.weight(1f), fontSize = 13.sp)
+                    TextButton({ model.saveFullText(mail) }) { Text("Ganz speichern") }
+                }
                 if (body != null && !spam) AttachmentBar(model, mail, body, plain, code) { confirmUnsubscribe = true }
             }
         }

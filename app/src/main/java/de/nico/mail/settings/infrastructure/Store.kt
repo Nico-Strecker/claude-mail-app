@@ -200,7 +200,7 @@ class Store(private val context: Context) {
         // Riesige Mails (eingebettete Bilder) bleiben nur auf dem Server
         if (b.text.length + (b.html?.length ?: 0) > 2_000_000) return
         val json = JSONObject().put("text", b.text).put("html", b.html).put("unsubscribe", b.unsubscribe)
-            .put("oneClick", b.oneClick).put("to", b.to).put("cc", b.cc)
+            .put("oneClick", b.oneClick).put("to", b.to).put("cc", b.cc).put("textBytes", b.textBytes).put("cut", b.cut)
             .put("files", JSONArray(b.attachments.map { JSONObject().put("i", it.index).put("name", it.name).put("type", it.type).put("size", it.size) }))
         runCatching {
             val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, dataKey()) }
@@ -217,11 +217,13 @@ class Store(private val context: Context) {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, dataKey(), GCMParameterSpec(128, raw, 0, 12))
         val o = JSONObject(String(c.doFinal(raw, 12, raw.size - 12)))
+        // Früher gespeicherte große Mails kennen ihre Textgröße noch nicht: neu laden
+        if (!o.has("textBytes") && m.size > 2_000_000) return null
         fun optional(name: String) = if (o.has(name)) o.getString(name) else null
         Body(
             o.getString("text"), optional("html"),
             o.getJSONArray("files").objects().map { Attachment(it.getInt("i"), it.getString("name"), it.getString("type"), it.getInt("size")) },
-            optional("unsubscribe"), o.getBoolean("oneClick"), o.getString("to"), o.optString("cc"),
+            optional("unsubscribe"), o.getBoolean("oneClick"), o.getString("to"), o.optString("cc"), o.optInt("textBytes"), o.optBoolean("cut"),
         )
     }.getOrNull()
 

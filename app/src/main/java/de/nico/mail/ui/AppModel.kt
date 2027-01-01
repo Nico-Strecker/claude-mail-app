@@ -201,7 +201,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private val verdicts = java.util.concurrent.ConcurrentHashMap<String, Pair<VerdictBasis, Verdict>>()
 
     private fun check(mail: Mail, address: String, body: Body?): Verdict {
-        var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, written(address), Blocklist::contains)
+        var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, written(address), body, Blocklist::contains)
         // Ohne geladenen Text gilt, was er früher ergeben hat
         if (body == null && address !in settings.trusted) warned[mail.key]?.let { if (it.risk > checked.risk) checked = it }
         return if (address in settings.suspects && checked.risk != Risk.DANGER) {
@@ -213,7 +213,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Was der Text über eine Mail verrät, dauerhaft merken. Aus jedem Thread aufrufbar. */
     private fun judge(mail: Mail, body: Body): Pair<String, Verdict> =
-        mail.key to Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, body.html, body.text, written(mail.fromAddress), Blocklist::contains)
+        mail.key to Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, body.html, body.text, written(mail.fromAddress), body, Blocklist::contains)
 
     private fun keepWarnings(found: List<Pair<String, Verdict>>) {
         val next = warned.toMutableMap()
@@ -233,7 +233,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Hat man dieser Adresse selbst schon geschrieben? */
     fun written(address: String) = address.lowercase() in recipients
 
-    fun signals(mail: Mail) = Spam.signals(mail, bodies[mail.key]?.html, bodies[mail.key]?.text)
+    fun signals(mail: Mail) = bodies[mail.key].let { Spam.signals(mail, it?.html, it?.text, it) }
 
     private fun updateBlocklist() = viewModelScope.launch {
         if (!settings.spamCheck) return@launch
@@ -1163,8 +1163,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun exportOriginal(mail: Mail) = io {
-        val bytes = net { MailClient.raw(acc(mail.account), mail.box, mail.uid) }
-        net { saveToDownloads(getApplication(), exports.originalName(mail), "message/rfc822", bytes) }
+        net {
+            saveToDownloads(getApplication(), exports.originalName(mail), "message/rfc822") {
+                MailClient.writeOriginal(acc(mail.account), mail.box, mail.uid, it)
+            }
+        }
+        notice = "In Downloads gespeichert"
+    }
+
+    /** Den ganzen Text einer gekürzt angezeigten Mail als Textdatei speichern. */
+    fun saveFullText(mail: Mail) = io(quiet = false) {
+        net {
+            saveToDownloads(getApplication(), exports.originalName(mail).removeSuffix(".eml") + ".txt", "text/plain") {
+                MailClient.writeText(acc(mail.account), mail.box, mail.uid, it)
+            }
+        }
         notice = "In Downloads gespeichert"
     }
 

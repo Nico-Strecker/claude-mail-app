@@ -883,4 +883,16 @@ class LogicTest {
         val known = listOf(de.nico.mail.email.domain.Contact("Erika Muster", "erika@example.org"))
         assertEquals("Erika", de.nico.mail.email.domain.Addresses.named(known, "schreib erika ne mail"))
     }
+
+    @Test fun hugeTextWithoutAttachmentCountsAsSpamSignal() {
+        val m = mail("news@beispiel.info", "Angebot").copy(account = "ich@test.de", from = "News")
+        val huge = de.nico.mail.email.domain.Body("x", "<p>x</p>", emptyList(), null, false, "fremd@beispiel.de", textBytes = 50_000_000, cut = true)
+        assertEquals(Risk.SUSPECT, Spam.check(m, false, body = huge) { false }.risk)
+        // An mich gerichtet, normal groß, vertraut oder mit Anhang: kein Verdacht
+        assertEquals(Risk.NONE, Spam.check(m, false, body = huge.copy(to = "ich@test.de")) { false }.risk)
+        assertEquals(Risk.NONE, Spam.check(m, false, body = huge.copy(textBytes = 5_000)) { false }.risk)
+        assertEquals(Risk.NONE, Spam.check(m, true, body = huge) { false }.risk)
+        val file = de.nico.mail.email.domain.Attachment(1, "log.zip", "application/zip", 10)
+        assertEquals(Risk.NONE, Spam.check(m, false, body = huge.copy(attachments = listOf(file))) { false }.risk)
+    }
 }

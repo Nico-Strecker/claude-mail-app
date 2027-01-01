@@ -163,5 +163,16 @@ class MailClientTest {
         var bulk = 0
         MailClient.bodies(account, Mailbox.INBOX, listOf(uid)) { _, body -> bulk = body.text.length }
         assertEquals(MailClient.MAX_TEXT, bulk)
+        // Gekürzt wird gemeldet, und gespeichert kommt trotzdem alles an
+        val body = MailClient.body(account, Mailbox.INBOX, uid)
+        assertTrue(body.cut)
+        assertTrue(body.textBytes > MailClient.HUGE_TEXT)
+        val full = java.io.ByteArrayOutputStream().also { MailClient.writeText(account, Mailbox.INBOX, uid, it) }
+        assertEquals("Zufallstext äöü ".repeat(400_000).trimEnd(), full.toString("UTF-8").trimEnd())
+    }
+
+    @Test fun shortMailIsNotMarkedAsCut() {
+        MailClient.send(account, Outgoing("me@test.de", "", "", "kurz", "x".repeat(100), emptyList()))
+        assertEquals(false, MailClient.body(account, Mailbox.INBOX, MailClient.load(account).single().uid).cut)
     }
 }
