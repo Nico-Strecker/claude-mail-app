@@ -65,6 +65,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # Beide Stände gleich signieren, sonst legt jede Werkzeugversion ihren eigenen Testschlüssel an
+      - name: Gemeinsamen Testschlüssel erzeugen
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -alias mail -storepass testtest -keypass testtest -keyalg RSA -validity 2 -dname CN=Test
+          echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/test.keystore" >> "$GITHUB_ENV"
+          echo "SIGNING_PASSWORD=testtest" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ matrix.alt }}
