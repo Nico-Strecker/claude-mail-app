@@ -32,7 +32,8 @@ def shot(name):
 
 def dismiss():
     for text, x, y in nodes():
-        if text == "OK":
+        # "Wait": der Emulator meldet manchmal eine hängende Systemoberfläche
+        if text in ("OK", "Wait"):
             adb("shell", "input", "tap", str(x), str(y))
             time.sleep(1)
 
@@ -93,6 +94,7 @@ check("accounts" in before and bool(old_jobs), "alt: Konto und Aufgaben angelegt
 
 adb("logcat", "-c")
 result = adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
+print("Installation:", result.strip())
 check("Success" in result, "Update installiert")
 start("MainActivity", 20)
 dismiss()
