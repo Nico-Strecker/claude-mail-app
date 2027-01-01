@@ -634,10 +634,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var loadingBox by mutableStateOf(false); private set
 
     /** Ordner wie Spam kommen in Stücken: erst das Neueste, Älteres beim Weiterblättern. */
+    /** Für die Anzeige im Ordner: lädt er noch, oder warum ist er leer geblieben? */
+    var boxLoading by mutableStateOf(false); private set
+    var boxError by mutableStateOf<String?>(null); private set
+
     fun loadBox(box: Mailbox) {
         boxJob?.cancel()
         boxDone = emptySet()
         boxMails = emptyList()
+        boxError = null
+        boxLoading = true
         boxJob = io {
             for (a in targets()) {
                 try {
@@ -647,9 +653,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     throw e
                 } catch (e: Exception) {
                     boxDone = boxDone + a.email
+                    boxError = friendly("${a.email}: ${e.message}")
                     fail("${a.email}: ${e.message}")
                 }
             }
+            boxLoading = false
         }
     }
 

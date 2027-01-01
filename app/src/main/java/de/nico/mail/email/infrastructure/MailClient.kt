@@ -77,7 +77,7 @@ object MailClient {
     }
 
     /** Eigene Verbindungen für Laden, Suchen und Öffnen, damit nichts aufeinander wartet. */
-    private enum class Lane { SYNC, USER, SEARCH }
+    private enum class Lane { SYNC, USER, OPEN, SEARCH }
 
     private class Connection {
         val lock = java.util.concurrent.locks.ReentrantLock()
@@ -85,7 +85,7 @@ object MailClient {
     }
 
     /** So lange wartet etwas Sichtbares auf eine belegte Verbindung, dann nimmt es eine eigene. */
-    private const val BUSY_WAIT = 3L
+    private const val BUSY_WAIT = 1L
     private val spare = java.util.concurrent.Semaphore(2)
 
     private fun connect(a: Account) = newStore(Session.getInstance(imapProps())).also {
@@ -106,7 +106,7 @@ object MailClient {
         val slot = if (lane == Lane.SEARCH) Math.floorMod(turn.getAndIncrement(), SEARCH_LANES) else 0
         val connection = pool.getOrPut(Triple(a, lane, slot)) { Connection() }
         if (!urgent) connection.lock.lock()
-        else if (!connection.lock.tryLock(BUSY_WAIT, java.util.concurrent.TimeUnit.SECONDS)) {
+        else if (!connection.lock.tryLock(if (lane == Lane.OPEN) 0L else BUSY_WAIT, java.util.concurrent.TimeUnit.SECONDS)) {
             if (!spare.tryAcquire()) connection.lock.lock()
             else try {
                 return connect(a).use(block)
@@ -186,10 +186,14 @@ object MailClient {
     }
 
     private fun <T> withBox(a: Account, box: Mailbox, lane: Boolean = false, urgent: Boolean = false, block: (IMAPStore, IMAPFolder) -> T): T = withStore(a, if (lane) Lane.SYNC else Lane.USER, urgent) { store ->
+        inFolder(store, box) { block(store, it) }
+    }
+
+    private fun <T> inFolder(store: IMAPStore, box: Mailbox, block: (IMAPFolder) -> T): T {
         val folder = find(store, box) ?: error("Ordner „${box.label}“ gibt es auf dem Server nicht")
         folder.open(ImapBox.READ_WRITE)
-        try {
-            block(store, folder)
+        return try {
+            block(folder)
         } finally {
             // false: nie nebenbei als gelöscht markierte Mails endgültig entfernen
             runCatching { folder.close(false) }
@@ -439,9 +443,15 @@ object MailClient {
         ByteArrayOutputStream().also { m.writeTo(it) }.toByteArray()
     }
 
-    fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true, background: Boolean = false): Body = withBox(a, box, lane = background, urgent = !background) { _, folder ->
-        val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
-        read(m).also { if (markRead) folder.setFlags(arrayOf<Message>(m), Flags(Flags.Flag.SEEN), true) }
+    /** Wer eine Mail öffnet ([markRead]), bekommt eine eigene Verbindung und wartet auf nichts anderes. */
+    fun body(a: Account, box: Mailbox, uid: Long, markRead: Boolean = true, background: Boolean = false): Body {
+        val lane = if (background) Lane.SYNC else if (markRead) Lane.OPEN else Lane.USER
+        return withStore(a, lane, urgent = !background) { store ->
+            inFolder(store, box) { folder ->
+                val m = folder.getMessageByUID(uid) as MimeMessage? ?: error("Mail nicht mehr vorhanden")
+                read(m).also { if (markRead) folder.setFlags(arrayOf<Message>(m), Flags(Flags.Flag.SEEN), true) }
+            }
+        }
     }
 
     /** Viele Texte auf einmal fürs Offline-Lesen: Ordner und Aufbau der Mails werden nur einmal abgefragt. */

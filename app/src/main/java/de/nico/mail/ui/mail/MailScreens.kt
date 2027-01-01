@@ -161,7 +161,9 @@ import de.nico.mail.ui.components.ActionButton
 import de.nico.mail.ui.components.Avatar
 import de.nico.mail.ui.components.HeaderScroller
 import de.nico.mail.ui.components.HtmlView
+import de.nico.mail.ui.components.LoadHint
 import de.nico.mail.ui.components.LoadingBar
+import de.nico.mail.ui.components.SlowHint
 import de.nico.mail.ui.components.VerdictBanner
 import de.nico.mail.ui.components.imageVersion
 import de.nico.mail.ui.components.panel
@@ -432,11 +434,10 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                 Box { header() }
                 Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 4.dp)) {
                     if (page == null) {
-                        if (model.busy) LoadingBar()
-                        else Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Die Mail konnte nicht geladen werden.")
-                            TextButton(onClick = { model.fetch(mail) }) { Text("Erneut versuchen") }
-                        }
+                        if (model.busy) Column {
+                            LoadingBar()
+                            SlowHint()
+                        } else LoadHint("Die Mail konnte nicht geladen werden.") { model.fetch(mail) }
                     } else HtmlView(
                         page, rich && showImages, !light,
                         {
