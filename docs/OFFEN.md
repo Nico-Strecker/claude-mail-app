@@ -325,3 +325,6 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N92 Nur noch zwei Stufen in der Anzeige: "Spam" und "Vermutlich Spam"
 - [x] N93 Anbieter-Markierung (4 Punkte) und Phishing-Liste zählen als "Spam", nicht nur "Vermutlich Spam"
 - [ ] N94 Beim Markieren noch leichte Verschiebung, solange die Pille Relevant/Sonstige groß ist: sie schrumpft beim Mitrollen
+- [ ] N95 Beim Markieren soll die Leiste E-Mail/Kalender unten schmaler werden (Wunsch, erst nach dem Umbau)
+
+Regel bis der Umbau auf main ist: neue Feature-Wünsche und Umbauten nur hier aufnehmen, nicht bauen. Bei jedem neuen Wunsch daran erinnern.
