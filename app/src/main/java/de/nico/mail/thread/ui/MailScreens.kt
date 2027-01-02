@@ -168,6 +168,8 @@ import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Mailbox
 import de.nico.mail.core.network.MailClient
 import de.nico.mail.core.storage.openAttachment
+import de.nico.mail.thread.ui.printPdf
+import de.nico.mail.core.designsystem.FullTextDialog
 
 /** [note] ist ein kurzer Hinweis zum Knopf; er bekommt dann einen orangen Punkt. */
 private class Action(val icon: ImageVector, val label: String, val tint: Color = Color.Unspecified, val note: String? = null, val run: () -> Unit)
@@ -197,6 +199,25 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     var images by remember(mail.key) { mutableStateOf(false) }
     var light by remember(mail.key) { mutableStateOf(!model.settings.darkMails) }
     var link by remember { mutableStateOf<Uri?>(null) }
+    var askFull by remember(mail.key) { mutableStateOf(false) }
+    var showFull by remember(mail.key) { mutableStateOf(false) }
+    if (showFull) FullTextDialog({ model.fullText(mail, !light) }) { showFull = false; model.dropFullText() }
+    if (askFull) AlertDialog(
+        onDismissRequest = { askFull = false },
+        title = { Text("Trotzdem alles laden?") },
+        text = {
+            Text(
+                "Diese Mail ist ungewöhnlich groß (${"%.0f".format(mail.size / 1_048_576.0)} MB). Das kann passieren:\n\n" +
+                    "• Das Laden verbraucht Datenvolumen und Akku.\n" +
+                    "• Das Anzeigen kann lange dauern und ruckeln.\n" +
+                    "• Die Anzeige kann abbrechen. Die App läuft dann weiter.\n\n" +
+                    "So große Mails sind oft Spam. Du siehst nur reinen Text, ohne Links und Bilder. " +
+                    "Beim Schließen wird die Zwischendatei gelöscht.",
+            )
+        },
+        confirmButton = { TextButton({ askFull = false; showFull = true }) { Text("Trotzdem laden", color = Red) } },
+        dismissButton = { TextButton({ askFull = false }) { Text("Abbrechen") } },
+    )
     var confirmUnsubscribe by remember { mutableStateOf(false) }
     var sender by remember { mutableStateOf(false) }
     var details by remember(mail.key) { mutableStateOf(false) }
@@ -413,7 +434,8 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         if (mail.box == Mailbox.SPAM) rescue = true
                     },
                     // Nur verschieben: Blockieren ist eine eigene, ausdrückliche Aktion im Menü
-                    spam = { rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } },
+                    // Liegt die Mail schon im Spam, gibt es nichts mehr zu verschieben
+                    spam = if (inSpam) null else ({ rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } }),
                 )
                 if (address in model.settings.blocked) Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(start = 12.dp, end = 4.dp),
@@ -425,6 +447,16 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     "Spam: Links sind deaktiviert und Bilder werden nicht geladen.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(12.dp), color = White, fontSize = 13.sp,
                 )
+                if (body?.cut == true) Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(start = 12.dp, end = 4.dp, top = 10.dp),
+                ) {
+                    Text("Große Mail: Der Text ist gekürzt.", fontSize = 13.sp)
+                    Row {
+                        TextButton({ model.saveFullText(mail) }) { Text("Ganz speichern") }
+                        Spacer(Modifier.weight(1f))
+                        TextButton({ askFull = true }) { Text("Trotzdem laden", color = Red) }
+                    }
+                }
                 if (body != null && !spam) AttachmentBar(model, mail, body, plain, code) { confirmUnsubscribe = true }
             }
         }

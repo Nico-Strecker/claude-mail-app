@@ -11,6 +11,10 @@ data class Body(
     val oneClick: Boolean,
     val to: String,
     val cc: String = "",
+    /** Größe des reinen Textes auf dem Server in Bytes. */
+    val textBytes: Int = 0,
+    /** Der reine Text wurde gekürzt; der Rest kommt seitenweise. */
+    val cut: Boolean = false,
 )
 
 class OutFile(val name: String, val type: String, val bytes: ByteArray, val inline: Boolean)

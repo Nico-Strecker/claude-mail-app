@@ -43,16 +43,31 @@ fun openAttachment(context: Context, attachment: Attachment, bytes: ByteArray) {
     context.startActivity(Intent.createChooser(intent, attachment.name))
 }
 
-fun saveToDownloads(context: Context, name: String, type: String, bytes: ByteArray) {
+fun saveToDownloads(context: Context, name: String, type: String, bytes: ByteArray) =
+    saveToDownloads(context, name, type) { it.write(bytes) }
+
+/** [write] darf auch sehr große Inhalte Stück für Stück liefern. Bricht es ab, bleibt keine halbe Datei liegen. */
+fun saveToDownloads(context: Context, name: String, type: String, write: (java.io.OutputStream) -> Unit) {
     if (android.os.Build.VERSION.SDK_INT >= 29) {
         val values = android.content.ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, safeName(name))
             put(MediaStore.Downloads.MIME_TYPE, type)
         }
         val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Speichern nicht möglich")
-        context.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+        try {
+            context.contentResolver.openOutputStream(uri)!!.buffered().use(write)
+        } catch (e: Throwable) {
+            context.contentResolver.delete(uri, null, null)
+            throw e
+        }
     } else {
         val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: error("Kein Speicher")
-        File(dir, safeName(name)).writeBytes(bytes)
+        val file = File(dir, safeName(name))
+        try {
+            file.outputStream().buffered().use(write)
+        } catch (e: Throwable) {
+            file.delete()
+            throw e
+        }
     }
 }
