@@ -1,7 +1,6 @@
 package de.nico.mail.messages
 
 import de.nico.mail.messages.domain.Notices
-import de.nico.mail.messages.domain.Messages
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
