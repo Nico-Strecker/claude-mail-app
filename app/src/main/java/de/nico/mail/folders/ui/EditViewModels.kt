@@ -3,6 +3,7 @@ package de.nico.mail.folders.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.nico.mail.core.model.Condition
+import de.nico.mail.core.model.Field
 import de.nico.mail.core.model.Folder
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Rule
