@@ -1,5 +1,6 @@
 package de.nico.mail.core.designsystem
 
+import de.nico.mail.core.model.Mail
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView

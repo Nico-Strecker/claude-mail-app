@@ -1,5 +1,6 @@
 package de.nico.mail
 
+import de.nico.mail.settings.ui.SyncController
 import de.nico.mail.spam.domain.SpamJudge
 import de.nico.mail.thread.ui.DocumentController
 import de.nico.mail.inbox.data.OfflineKeeper
@@ -126,8 +127,6 @@ data class Entry(val id: Int, val screen: Screen)
 /** Noch nicht ausgeführtes Verschieben, das sich rückgängig machen lässt. */
 class Undo(val label: String, val mails: List<Mail>, val job: Job, val revert: () -> Unit)
 
-/** Etwas ist schiefgelaufen; steht unter ⋮ › Meldungen. */
-data class Problem(val text: String, val time: Long)
 
 
 class AppModel(app: Application) : AndroidViewModel(app) {
@@ -155,6 +154,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun loadOlderBox(box: Mailbox) = boxes.loadOlder(box)
 
     private var bodies by mutableStateOf(mapOf<String, Body>())
+    // Abgleich der Einstellungen über eine eigene Datei
+    private val syncing = SyncController(
+        service = SyncService(getApplication(), store),
+        run = { spinner, block -> io(spinner = spinner, block = block) },
+        local = { folders to settings },
+        adopt = { remote ->
+            saveSettings(remote.settings)
+            saveFolders(remote.folders)
+            store.configChanged = remote.changed
+        },
+        fail = ::fail,
+        done = { notice = "Synchronisiert" },
+    )
+    val syncEnabled get() = syncing.enabled
+    fun setSyncFile(file: android.net.Uri, adopt: Boolean) = syncing.choose(file, adopt)
+    fun stopSync() = syncing.stop()
+    fun sync(quiet: Boolean = false) = syncing.sync(quiet)
+
     // Spam-Bewertung und die eigenen Urteile
     private val spam = SpamJudge(
         settings = { settings },
@@ -171,37 +188,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun listed(domain: String) = Blocklist.contains(domain)
     fun noteSpam(list: List<Mail>, kind: String) = spam.note(list, kind)
     fun forgetSpam(list: List<Mail>) = spam.forget(list)
-    private val fileSync = SyncService(app, store)
-    var syncEnabled by mutableStateOf(fileSync.enabled); private set
-    private var syncJob: Job? = null
-    var problems by mutableStateOf(listOf<Problem>()); private set
-    var unseen by mutableStateOf(false)
-    /** Kurzer Hinweis am unteren Rand, nur nach eigenen Aktionen; blockiert nichts. */
-    var banner by mutableStateOf<String?>(null)
+    // Was schiefgelaufen ist
+    private val messages = Messages()
+    val problems get() = messages.problems
+    var unseen by messages::unseen
+    var banner by messages::banner
+    fun note(text: String?) = messages.note(text)
+    fun fail(text: String?) = messages.fail(text)
+    fun clearProblems() = messages.clear()
 
-    private val hiccups = HashMap<String, Int>()
-
-    /** Merken, ohne zu stören: Punkt am ⋮-Menü. */
-    fun note(text: String?) {
-        val shown = friendly(text)
-        problems = (listOf(Problem(shown, System.currentTimeMillis())) + problems.filterNot { it.text == shown }).take(30)
-        // Ein paar Aussetzer im Netz sind normal; erst ab dem vierten in Folge gibt es den roten Punkt
-        if ("Keine Verbindung" in shown) {
-            val count = (hiccups[shown] ?: 0) + 1
-            hiccups[shown] = count
-            if (count > 3) unseen = true
-        } else unseen = true
-    }
-
-    fun fail(text: String?) {
-        note(text)
-        banner = friendly(text)
-    }
-
-    fun clearProblems() {
-        problems = emptyList()
-        unseen = false
-    }
     var notice by mutableStateOf<String?>(null)
     var undo by mutableStateOf<Undo?>(null); private set
     /** null = alle Konten */
@@ -447,9 +442,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Ein Konto ist wieder erreichbar: alte Meldungen dazu sind erledigt. */
     private fun solved(email: String) {
-        problems = problems.filterNot { it.text.startsWith("$email:") }
-        hiccups.keys.removeAll { it.startsWith("$email:") }
-        if (problems.isEmpty()) unseen = false
+        messages.forget(email)
     }
 
     /** Was laut Einstellung alt genug ist, als gelesen markieren. */
@@ -1075,33 +1068,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     suspend fun quota(a: Account) = runCatching { net { MailClient.quota(a) } }.getOrNull()
 
     /** Datei für den Abgleich wählen: neu angelegt ([adopt] = false) oder eine vorhandene übernehmen. */
-    fun setSyncFile(file: android.net.Uri, adopt: Boolean) {
-        if (!fileSync.choose(file, adopt)) return fail("Auf diese Datei gibt es keinen dauerhaften Zugriff")
-        syncEnabled = true
-        sync()
-    }
-
-    fun stopSync() {
-        syncJob?.cancel()
-        fileSync.stop()
-        syncEnabled = false
-    }
-
-    fun sync(quiet: Boolean = false) {
-        if (!fileSync.enabled) return
-        syncJob?.cancel()
-        syncJob = io(spinner = !quiet) {
-            // Beim Tippen (z. B. Signatur) nicht nach jedem Zeichen schreiben
-            if (quiet) delay(1500)
-            fileSync.run({ folders to settings }) { remote ->
-                saveSettings(remote.settings)
-                saveFolders(remote.folders)
-                store.configChanged = remote.changed
-            }
-            if (!quiet) notice = "Synchronisiert"
-        }
-    }
-
     companion object {
         const val OFFLINE_MAX = OfflineKeeper.MAX
     }
