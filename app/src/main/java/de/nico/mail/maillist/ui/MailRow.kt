@@ -1,5 +1,6 @@
 package de.nico.mail.maillist.ui
 
+<<<<<<< HEAD:app/src/main/java/de/nico/mail/maillist/ui/MailRow.kt
 import de.nico.mail.core.designsystem.Avatar
 import de.nico.mail.core.designsystem.Black
 import de.nico.mail.core.designsystem.Green
@@ -16,6 +17,10 @@ import de.nico.mail.core.designsystem.senderName
 import de.nico.mail.core.designsystem.tint
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+=======
+import de.nico.mail.ui.tint
+import androidx.compose.runtime.snapshots.Snapshot
+>>>>>>> main:app/src/main/java/de/nico/mail/ui/components/MailRow.kt
 import androidx.compose.ui.unit.Dp
 import de.nico.mail.core.domain.Letters
 import androidx.compose.runtime.snapshotFlow
@@ -432,12 +437,26 @@ fun MailList(
     var finger by remember { mutableStateOf(Offset.Zero) }
     var anchor by remember { mutableStateOf<String?>(null) }
     var before by remember { mutableStateOf(setOf<String>()) }
-    // Die Auswahlleiste ist höher als der Kopf. Damit die Mails dabei unter dem Finger bleiben,
-    // rollt die Liste um genau das Stück mit, um das sie verschoben wird.
-    var listTop by remember { mutableStateOf<Float?>(null) }
-    var shifted by remember { mutableFloatStateOf(0f) }
     var pressed by remember { mutableFloatStateOf(0f) }
     var moved by remember { mutableStateOf(false) }
+
+    // Die Auswahlleiste ist höher als der Kopf und macht die Liste kürzer. Noch im selben Durchgang
+    // rollt die Liste um dieses Stück mit: die Mails bleiben stehen, ohne zu springen.
+    val selecting = model.selected.isNotEmpty()
+    val kept = remember { Kept() }
+    val hold = Modifier.layout { measurable, constraints ->
+        val height = constraints.maxHeight
+        if (selecting != kept.selecting) {
+            val delta = kept.height - height
+            if (kept.height > 0 && delta != 0) Snapshot.withoutReadObservation {
+                state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset + delta)
+            }
+            kept.selecting = selecting
+        }
+        kept.height = height
+        val placed = measurable.measure(constraints)
+        layout(placed.width, placed.height) { placed.place(0, 0) }
+    }
 
     fun keyAt(y: Float) = state.layoutInfo.visibleItemsInfo
         .firstOrNull { y >= it.offset && y < it.offset + it.size }?.key as? String
@@ -471,15 +490,6 @@ fun MailList(
             if (nearEnd) onEnd()
         }
     }
-    val hold = Modifier.onGloballyPositioned { layout ->
-        val top = layout.positionInRoot().y
-        val delta = top - (listTop ?: top)
-        listTop = top
-        if (delta != 0f && (model.selected.isNotEmpty() || shifted != 0f)) {
-            state.dispatchRawDelta(delta)
-            shifted = if (model.selected.isEmpty() && kotlin.math.abs(shifted + delta) < 2f) 0f else shifted + delta
-        }
-    }
     val drag = Modifier.pointerInput(Unit) {
         val border = 80.dp.toPx()
         // Ein ruhig gehaltener Finger zittert: erst eine deutliche Bewegung wählt mehr aus
@@ -491,8 +501,7 @@ fun MailList(
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     anchor = key
                     finger = position
-                    // Bildschirmhöhe, denn die Liste selbst wandert gleich
-                    pressed = (listTop ?: 0f) + position.y
+                    pressed = size.height - position.y
                     moved = false
                     before = model.selected
                     model.selected = if (key!! in before && before.isNotEmpty()) before - key else before + key
@@ -501,7 +510,7 @@ fun MailList(
             onDrag = { change, _ ->
                 if (anchor != null) {
                     finger = change.position
-                    if (kotlin.math.abs((listTop ?: 0f) + finger.y - pressed) > slop) moved = true
+                    if (kotlin.math.abs(size.height - finger.y - pressed) > slop) moved = true
                     if (!moved) return@detectDragGesturesAfterLongPress
                     val y = finger.y
                     edge = when {
@@ -585,3 +594,6 @@ fun MailList(
     }
     }
 }
+
+/** Merkt sich ohne Neuzeichnen, wie hoch die Liste zuletzt war. */
+private class Kept { var height = 0; var selecting = false }

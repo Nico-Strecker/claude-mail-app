@@ -874,7 +874,7 @@ class LogicTest {
         assertEquals(Risk.NONE, Spam.check(m, false, written = true) { false }.risk)
         // Ohne saubere Server-Prüfung hilft Bekanntheit nicht, ebenso wenig gegen harte Hinweise
         assertEquals(Risk.SUSPECT, Spam.check(m.copy(unverified = true), false, written = true) { false }.risk)
-        assertEquals(Risk.SUSPECT, Spam.check(m.copy(serverSpam = true), false, written = true) { false }.risk)
+        assertEquals(Risk.DANGER, Spam.check(m.copy(serverSpam = true), false, written = true) { false }.risk)
     }
 
     @Test fun ownTemplates() {
@@ -899,6 +899,7 @@ class LogicTest {
         assertEquals(Risk.NONE, Spam.check(m, false, body = huge.copy(attachments = listOf(file))) { false }.risk)
     }
 
+<<<<<<< HEAD
     @Test fun fullTextPageIsHarmlessAndComplete() {
         val out = java.io.StringWriter()
         de.nico.mail.core.domain.FullText.page(("<script>a&b</script>" + "x".repeat(250_000)).reader(), out, false)
@@ -907,5 +908,15 @@ class LogicTest {
         assertTrue("<script>" !in page)
         assertEquals(3, page.split("<div>").size - 1)
         assertEquals(250_000 + 1, page.substringAfter("</style>").count { it == 'x' } + 1)
+=======
+    @Test fun fullTextPagesAreHarmlessAndComplete() {
+        val dir = java.nio.file.Files.createTempDirectory("seiten").toFile()
+        val pages = de.nico.mail.email.domain.FullText.pages(("<script>a&b</script>" + "x".repeat(250_000)).reader(), dir, false)
+        assertEquals(3, pages.size)
+        val text = pages.joinToString("") { it.readText().substringAfter("<body>") }
+        assertEquals("&lt;script&gt;a&amp;b&lt;/script&gt;" + "x".repeat(250_000), text)
+        assertEquals(1, de.nico.mail.email.domain.FullText.pages("".reader(), dir, true).size)
+        dir.deleteRecursively()
+>>>>>>> main
     }
 }

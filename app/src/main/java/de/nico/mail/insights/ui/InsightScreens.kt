@@ -245,7 +245,7 @@ fun InsightScreen(model: AppModel) {
             }
             Block("SPAM-SCHUTZ") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(Triple(Risk.NONE, "Unauffällig", Green), Triple(Risk.SUSPECT, "Verdächtig", Yellow), Triple(Risk.DANGER, "Gefährlich", Red))
+                    listOf(Triple(Risk.NONE, "Unauffällig", Green), Triple(Risk.SUSPECT, "Vermutlich", Yellow), Triple(Risk.DANGER, "Spam", Red))
                         .forEach { (risk, label, color) ->
                             Column(
                                 Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.14f))

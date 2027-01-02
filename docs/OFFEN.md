@@ -314,4 +314,14 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [ ] N81 Rollbalken in der Mailansicht, erscheint beim Scrollen und verblasst (am Gerät prüfen)
 - [ ] N82 Riesige Mails: "Trotzdem laden" (rot) mit Hinweis auf die Folgen (am Gerät prüfen)
 - [ ] N83 Beim Markieren wird die Mail darüber mit markiert, weil die Liste verrutscht (am Gerät prüfen)
-- [ ] N84 "Ist Spam" wirkt nicht bei der großen Mail: im Spam-Ordner ausgeblendet; sonst Ursache offen, Rückfrage an Nico
+- [x] N84 "Ist Spam" wirkte im Spam-Ordner nicht (erledigt mit N85)
+- [ ] N85 "Ist Spam" auch im Spam-Ordner: aus "Vermutlich Spam" wird "Spam" (am Gerät prüfen)
+- [ ] N86 "Trotzdem laden" blättert seitenweise durch die Zwischendatei (am Gerät prüfen)
+- [x] N87 Knopf "Ganz speichern" entfernt, Export liegt im Drei-Punkte-Menü
+- [ ] N88 Markieren flackert: Knöpfe bleiben oben wie bisher (Leiste unten zurückgenommen), Liste rollt im selben Durchgang mit (am Gerät prüfen)
+- [ ] N89 Mail-Scrollen stockt beim Einklappen des Kopfs: Wischen und Schwung in einem Zug (am Gerät prüfen)
+- [x] N90 Spam-Grund "Nicht an dich adressiert" im Stil der anderen Punkte
+- [ ] N91 Textansicht/HTML-Ansicht im Drei-Punkte-Menü, wenn es beides gibt (am Gerät prüfen)
+- [x] N92 Nur noch zwei Stufen in der Anzeige: "Spam" und "Vermutlich Spam"
+- [x] N93 Anbieter-Markierung (4 Punkte) und Phishing-Liste zählen als "Spam", nicht nur "Vermutlich Spam"
+- [ ] N94 Beim Markieren noch leichte Verschiebung, solange die Pille Relevant/Sonstige groß ist: sie schrumpft beim Mitrollen

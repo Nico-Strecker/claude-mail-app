@@ -46,7 +46,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -399,7 +398,7 @@ fun InboxScreen(model: AppModel) {
                 },
             )
             Column(Modifier.fillMaxSize()) {
-                Column(Modifier.animateContentSize()) {
+                Column {
                     if (model.selected.isNotEmpty()) {
                         SelectionBar(model, model.inbox(other), model.hasOlder, model::loadOlder)
                     } else {

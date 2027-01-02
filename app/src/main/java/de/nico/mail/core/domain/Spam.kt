@@ -7,7 +7,8 @@ import de.nico.mail.core.model.Body
 
 enum class Risk { NONE, SUSPECT, DANGER }
 
-data class Verdict(val risk: Risk, val reasons: List<String> = emptyList())
+/** [confirmed]: der Nutzer hat selbst "Ist Spam" gesagt. */
+data class Verdict(val risk: Risk, val reasons: List<String> = emptyList(), val confirmed: Boolean = false)
 
 /** Zweite Spam-Prüfung neben dem Filter des Anbieters; läuft komplett auf dem Gerät. */
 object Spam {
@@ -150,7 +151,7 @@ object Spam {
         val labels = m.fromAddress.substringAfter('@', "").lowercase().split('.')
         return listOf(
             Step("Name oder Betreff tarnen sich mit fremden Buchstaben (z. B. kyrillisch statt lateinisch)", lookalike(m.from) || lookalike(m.subject), 4),
-            Step("Dein Anbieter hält die Mail für Spam", m.serverSpam, 3),
+            Step("Dein Anbieter hält die Mail für Spam", m.serverSpam, 4),
             Step("Der Server durfte nicht für diese Domain senden (SPF)", m.spfFail, 2, soft = true),
             Step("Ungewöhnliche Domain-Endung .${labels.last()}", labels.last() in cheapEndings, 2, soft = true),
             Step("Die Domain ahmt mit .com.de eine .com-Adresse nach", labels.size >= 3 && labels.takeLast(2) == listOf("com", "de"), 2, soft = true),
@@ -158,7 +159,7 @@ object Spam {
             Step("Ein Link führt auf eine Seite, die nur als Datei in einem Cloud-Speicher liegt", html != null && linksToCloudPage(html), 3),
             Step("Langer unsichtbarer Text (Schrift in Hintergrundfarbe)", html != null && invisibleText(html), 2),
             Step("Riesiger Text ohne Anhang", huge, 2, soft = true),
-            Step("Und du stehst nicht als Empfänger darin", unnamed, 1, soft = true),
+            Step("Nicht an dich adressiert", unnamed, 1, soft = true),
             Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2, soft = true),
             Step("Absender nicht nachweisbar (kein SPF, kein DMARC, keine gültige Signatur)", m.unverified, 2),
             Step("Die digitale Signatur (DKIM) ist kaputt", m.brokenSignature, 1),
@@ -193,6 +194,8 @@ object Spam {
             score += 1
             reasons += "Kein Absendername"
         }
+        // Markiert schon der Anbieter, ist es keine Vermutung mehr (wie bei der Phishing-Liste oben)
+        if (m.serverSpam) return Verdict(Risk.DANGER, reasons)
         return if (score >= LIMIT) Verdict(Risk.SUSPECT, reasons) else Verdict(Risk.NONE)
     }
 }

@@ -6,6 +6,7 @@ import de.nico.mail.calendar.domain.EventTime
 import de.nico.mail.core.designsystem.senderName
 import de.nico.mail.core.designsystem.Shield
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.ExpandLess
 import de.nico.mail.core.domain.Links
@@ -209,8 +210,8 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             Text(
                 "Diese Mail ist ungewöhnlich groß (${"%.0f".format(mail.size / 1_048_576.0)} MB). Das kann passieren:\n\n" +
                     "• Das Laden verbraucht Datenvolumen und Akku.\n" +
-                    "• Das Anzeigen kann lange dauern und ruckeln.\n" +
-                    "• Die Anzeige kann abbrechen. Die App läuft dann weiter.\n\n" +
+                    "• Das Laden kann lange dauern.\n" +
+                    "• Der Text wird in Seiten geteilt.\n\n" +
                     "So große Mails sind oft Spam. Du siehst nur reinen Text, ohne Links und Bilder. " +
                     "Beim Schließen wird die Zwischendatei gelöscht.",
             )
@@ -229,13 +230,16 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     val trusted = address in model.settings.trusted
     // Vertraute Absender: Bilder sofort, aber nie bei Spam
     val showImages = images || (trusted && !spam && verdict.risk == Risk.NONE)
-    val rich = body?.html != null && !spam
+    // Gibt es beide Fassungen, darf man wählen; Spam zeigt immer nur Text
+    var asText by remember(mail.key) { mutableStateOf(false) }
+    val both = !spam && body?.html != null && body.text.isNotBlank() && !MailClient.onlyHtml(body.text)
+    val rich = body?.html != null && !spam && !asText
 
     val plain = remember(body) { body?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html ?: "") } } ?: "" }
-    val page = remember(body, spam) {
+    val page = remember(body, spam, asText) {
         when {
             body == null -> null
-            body.html != null && !spam -> body.html
+            body.html != null && !spam && !asText -> body.html
             // Reiner Text (und alles aus Spam) ohne Links und Bilder
             else -> "<div style='white-space:pre-wrap;font-family:sans-serif;color:#222;background:#fff'>" + Html.of(plain, emptyMap(), links = !spam).replace("<br>", "\n") + "</div>"
         }
@@ -351,6 +355,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         inMenu.forEach { (_, a) -> item(if (a.note == null) a else Action(a.icon, "${a.label} · ${a.note}", a.tint, run = a.run)) }
                         HorizontalDivider(color = Line)
                     }
+                    if (both) item(Action(Icons.Outlined.Description, if (asText) "HTML-Ansicht" else "Textansicht") { asText = !asText })
                     if (!model.filteredBy(address)) item(Action(Icons.Outlined.PersonSearch, "Mehr vom Absender") { model.moreFrom(address) })
                     item(Action(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) })
                     DropdownMenuItem(
@@ -429,13 +434,18 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     verdict,
                     trust = {
                         model.suspect(address, false)
+                        model.forgetSpam(listOf(mail))
                         model.trust(mail.fromAddress, true)
                         // Aus dem Spam-Ordner zurück in den Posteingang
                         if (mail.box == Mailbox.SPAM) rescue = true
                     },
                     // Nur verschieben: Blockieren ist eine eigene, ausdrückliche Aktion im Menü
-                    // Liegt die Mail schon im Spam, gibt es nichts mehr zu verschieben
-                    spam = if (inSpam) null else ({ rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } }),
+                    // Im Spam-Ordner gibt es nichts zu verschieben: dort wird aus der Vermutung ein festes Urteil
+                    spam = when {
+                        verdict.confirmed || (inSpam && verdict.risk == Risk.DANGER) -> null
+                        inSpam -> ({ model.noteSpam(listOf(mail), "Spam") })
+                        else -> ({ rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } })
+                    },
                 )
                 if (address in model.settings.blocked) Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(start = 12.dp, end = 4.dp),
@@ -451,11 +461,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(start = 12.dp, end = 4.dp, top = 10.dp),
                 ) {
                     Text("Große Mail: Der Text ist gekürzt.", fontSize = 13.sp)
-                    Row {
-                        TextButton({ model.saveFullText(mail) }) { Text("Ganz speichern") }
-                        Spacer(Modifier.weight(1f))
-                        TextButton({ askFull = true }) { Text("Trotzdem laden", color = Red) }
-                    }
+                    TextButton({ askFull = true }, Modifier.align(Alignment.End)) { Text("Trotzdem laden", color = Red) }
                 }
                 if (body != null && !spam) AttachmentBar(model, mail, body, plain, code) { confirmUnsubscribe = true }
             }
