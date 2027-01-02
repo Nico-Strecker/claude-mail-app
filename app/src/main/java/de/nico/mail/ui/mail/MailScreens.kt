@@ -3,6 +3,7 @@ package de.nico.mail.ui.mail
 import de.nico.mail.ui.components.senderName
 import de.nico.mail.ui.components.Shield
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.ExpandLess
 import de.nico.mail.security.domain.Links
@@ -228,13 +229,16 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     val trusted = address in model.settings.trusted
     // Vertraute Absender: Bilder sofort, aber nie bei Spam
     val showImages = images || (trusted && !spam && verdict.risk == Risk.NONE)
-    val rich = body?.html != null && !spam
+    // Gibt es beide Fassungen, darf man wählen; Spam zeigt immer nur Text
+    var asText by remember(mail.key) { mutableStateOf(false) }
+    val both = !spam && body?.html != null && body.text.isNotBlank() && !MailClient.onlyHtml(body.text)
+    val rich = body?.html != null && !spam && !asText
 
     val plain = remember(body) { body?.let { b -> b.text.ifBlank { MailClient.stripHtml(b.html ?: "") } } ?: "" }
-    val page = remember(body, spam) {
+    val page = remember(body, spam, asText) {
         when {
             body == null -> null
-            body.html != null && !spam -> body.html
+            body.html != null && !spam && !asText -> body.html
             // Reiner Text (und alles aus Spam) ohne Links und Bilder
             else -> "<div style='white-space:pre-wrap;font-family:sans-serif;color:#222;background:#fff'>" + Html.of(plain, emptyMap(), links = !spam).replace("<br>", "\n") + "</div>"
         }
@@ -350,6 +354,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         inMenu.forEach { (_, a) -> item(if (a.note == null) a else Action(a.icon, "${a.label} · ${a.note}", a.tint, run = a.run)) }
                         HorizontalDivider(color = Line)
                     }
+                    if (both) item(Action(Icons.Outlined.Description, if (asText) "HTML-Ansicht" else "Textansicht") { asText = !asText })
                     if (!model.filteredBy(address)) item(Action(Icons.Outlined.PersonSearch, "Mehr vom Absender") { model.moreFrom(address) })
                     item(Action(Icons.Outlined.FolderIcon, "In Ordner") { model.assigning = listOf(mail) })
                     DropdownMenuItem(
@@ -436,7 +441,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     // Nur verschieben: Blockieren ist eine eigene, ausdrückliche Aktion im Menü
                     // Im Spam-Ordner gibt es nichts zu verschieben: dort wird aus der Vermutung ein festes Urteil
                     spam = when {
-                        verdict.confirmed -> null
+                        verdict.confirmed || (inSpam && verdict.risk == Risk.DANGER) -> null
                         inSpam -> ({ model.noteSpam(listOf(mail), "Spam") })
                         else -> ({ rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } })
                     },

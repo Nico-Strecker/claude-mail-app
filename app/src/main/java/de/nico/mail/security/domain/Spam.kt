@@ -158,7 +158,7 @@ object Spam {
             Step("Ein Link führt auf eine Seite, die nur als Datei in einem Cloud-Speicher liegt", html != null && linksToCloudPage(html), 3),
             Step("Langer unsichtbarer Text (Schrift in Hintergrundfarbe)", html != null && invisibleText(html), 2),
             Step("Riesiger Text ohne Anhang", huge, 2, soft = true),
-            Step("Und du stehst nicht als Empfänger darin", unnamed, 1, soft = true),
+            Step("Nicht an dich adressiert", unnamed, 1, soft = true),
             Step("Die Domain sieht zufällig erzeugt aus", labels.dropLast(1).any(::looksRandom), 2, soft = true),
             Step("Absender nicht nachweisbar (kein SPF, kein DMARC, keine gültige Signatur)", m.unverified, 2),
             Step("Die digitale Signatur (DKIM) ist kaputt", m.brokenSignature, 1),

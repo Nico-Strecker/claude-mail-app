@@ -320,3 +320,6 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [x] N87 Knopf "Ganz speichern" entfernt, Export liegt im Drei-Punkte-Menü
 - [ ] N88 Markieren flackert: Auswahl liegt über der Kopfzeile, Aktionen unten, Liste verrutscht nicht (am Gerät prüfen)
 - [ ] N89 Mail-Scrollen stockt beim Einklappen des Kopfs: Wischen und Schwung in einem Zug (am Gerät prüfen)
+- [x] N90 Spam-Grund "Nicht an dich adressiert" im Stil der anderen Punkte
+- [ ] N91 Textansicht/HTML-Ansicht im Drei-Punkte-Menü, wenn es beides gibt (am Gerät prüfen)
+- [x] N92 Nur noch zwei Stufen in der Anzeige: "Spam" und "Vermutlich Spam"
