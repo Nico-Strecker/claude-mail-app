@@ -60,7 +60,7 @@ fun senderName(name: String, address: String) = name.dropWhile {
 }.ifEmpty { address }
 
 @Composable
-fun VerdictBanner(verdict: Verdict, trust: () -> Unit, spam: () -> Unit) {
+fun VerdictBanner(verdict: Verdict, trust: () -> Unit, spam: (() -> Unit)?) {
     if (verdict.risk == Risk.NONE) return
     val danger = verdict.risk == Risk.DANGER
     val color = if (danger) Red else Yellow
@@ -82,7 +82,7 @@ fun VerdictBanner(verdict: Verdict, trust: () -> Unit, spam: () -> Unit) {
             // Bündig mit dem Text darüber, beide Antworten nebeneinander
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Answer("Kein Spam", White, trust)
-                Answer("Ist Spam", Red, spam)
+                if (spam != null) Answer("Ist Spam", Red, spam)
             }
         }
     }

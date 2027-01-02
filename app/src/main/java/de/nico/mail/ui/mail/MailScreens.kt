@@ -197,6 +197,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     var expanded by remember(mail.key) { mutableStateOf(false) }
     var images by remember(mail.key) { mutableStateOf(false) }
     var light by remember(mail.key) { mutableStateOf(!model.settings.darkMails) }
+    if (showFull) FullTextDialog({ model.fullText(mail, !light) }) { showFull = false; model.dropFullText() }
     var link by remember { mutableStateOf<Uri?>(null) }
     var askFull by remember(mail.key) { mutableStateOf(false) }
     var showFull by remember(mail.key) { mutableStateOf(false) }
@@ -432,7 +433,8 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                         if (mail.box == Mailbox.SPAM) rescue = true
                     },
                     // Nur verschieben: Blockieren ist eine eigene, ausdrückliche Aktion im Menü
-                    spam = { rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } },
+                    // Liegt die Mail schon im Spam, gibt es nichts mehr zu verschieben
+                    spam = if (inSpam) null else ({ rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } }),
                 )
                 if (address in model.settings.blocked) Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(start = 12.dp, end = 4.dp),
@@ -623,7 +625,6 @@ private fun AttachmentBar(model: AppModel, mail: Mail, body: Body, plain: String
     val link = remember(body) { if (body.unsubscribe == null && model.verdict(mail).risk == Risk.NONE) Unsubscribe.link(body.html) else null }
     var leaving by remember { mutableStateOf(false) }
     val canLeave = !model.unsubscribedFrom(mail) && (body.unsubscribe != null || link != null)
-    if (showFull) FullTextDialog({ model.fullText(mail, !light) }) { showFull = false; model.dropFullText() }
     if (leaving && link != null) AlertDialog(
         onDismissRequest = { leaving = false },
         title = { Text("Abmelde-Seite öffnen?") },

@@ -313,3 +313,5 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [ ] N80 Riesige Mails: Anfang zeigen, "Ganz speichern" als Textdatei, .eml ohne Zwischenspeicher, zwei allgemeine Spam-Merkmale (am Gerät prüfen)
 - [ ] N81 Rollbalken in der Mailansicht, erscheint beim Scrollen und verblasst (am Gerät prüfen)
 - [ ] N82 Riesige Mails: "Trotzdem laden" (rot) mit Hinweis auf die Folgen (am Gerät prüfen)
+- [ ] N83 Beim Markieren wird die Mail darüber mit markiert, weil die Liste verrutscht (am Gerät prüfen)
+- [ ] N84 "Ist Spam" wirkt nicht bei der großen Mail: im Spam-Ordner ausgeblendet; sonst Ursache offen, Rückfrage an Nico
