@@ -82,9 +82,6 @@ import de.nico.mail.core.designsystem.White
 import de.nico.mail.core.designsystem.contactPhotos
 import de.nico.mail.core.designsystem.verticalScrollable
 import de.nico.mail.core.model.Mailbox
-import de.nico.mail.folders.ui.FolderEditScreen
-import de.nico.mail.folders.ui.RuleEditScreen
-import de.nico.mail.folders.ui.RulesScreen
 import de.nico.mail.inbox.ui.BoxScreen
 import de.nico.mail.inbox.ui.FolderScreen
 import de.nico.mail.inbox.ui.InboxScreen
@@ -235,13 +232,13 @@ private fun Navigation(model: AppModel) {
                     is Screen.Compose -> ComposeScreen(model, s)
                     is Screen.FolderView -> FolderScreen(model, s.name)
                     is Screen.BoxView -> BoxScreen(model, s.box)
-                    is Screen.FolderEdit -> FolderEditScreen(model, s.name)
+                    is Screen.FolderEdit -> FolderEditRoute(model, s.name)
                     is Screen.Search -> SearchScreen(model, s.from)
-                    Screen.Rules -> RulesScreen(model)
+                    Screen.Rules -> RulesRoute(model)
                     Screen.Insight -> InsightScreen(model)
                     is Screen.InsightList -> InsightListScreen(model, s.group)
                     is Screen.InsightMail -> InsightMailScreen(model, s.mail)
-                    is Screen.RuleEdit -> RuleEditScreen(model, s.name)
+                    is Screen.RuleEdit -> RuleEditRoute(model, s.name)
                     Screen.Cleanup -> CleanupRoute(model)
                     is Screen.Sender -> SenderRoute(model, s.address)
                     Screen.Trusted -> TrustedRoute(model)

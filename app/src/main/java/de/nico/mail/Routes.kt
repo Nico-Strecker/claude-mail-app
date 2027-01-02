@@ -3,6 +3,11 @@ package de.nico.mail
 import de.nico.mail.accounts.ui.SetupScreen
 import de.nico.mail.accounts.ui.SetupViewModel
 import de.nico.mail.core.designsystem.rememberContactPhotos
+import de.nico.mail.folders.ui.FolderEditScreen
+import de.nico.mail.folders.ui.FolderEditViewModel
+import de.nico.mail.folders.ui.RuleEditScreen
+import de.nico.mail.folders.ui.RuleEditViewModel
+import de.nico.mail.folders.ui.RulesScreen
 import de.nico.mail.insights.ui.CleanupScreen
 import de.nico.mail.insights.ui.CleanupViewModel
 import de.nico.mail.insights.ui.SenderActions
@@ -64,6 +69,26 @@ fun SenderRoute(app: AppModel, address: String) {
     }
     val state by model.state.collect()
     SenderScreen(state, address, model.actions, app, app::back, app::loadOlder)
+}
+
+@Composable
+fun FolderEditRoute(app: AppModel, original: String?) {
+    val model = viewModel { FolderEditViewModel(original, app.foldersFlow, app.visibleFlow, app::saveFolders) }
+    val state by model.state.collect()
+    FolderEditScreen(state, model::edit, model::save, model::delete, app::back, app::home)
+}
+
+@Composable
+fun RulesRoute(app: AppModel) {
+    val settings by app.settingsFlow.collect()
+    RulesScreen(settings.rules, app::back) { app.go(Screen.RuleEdit(it)) }
+}
+
+@Composable
+fun RuleEditRoute(app: AppModel, original: String?) {
+    val model = viewModel { RuleEditViewModel(original, app.settingsFlow, app.visibleFlow, app::saveRules) }
+    val state by model.state.collect()
+    RuleEditScreen(state, model::edit, model::save, model::delete, app::back)
 }
 
 @Composable

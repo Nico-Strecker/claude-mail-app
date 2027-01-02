@@ -63,8 +63,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.nico.mail.AppModel
-import de.nico.mail.Screen
 import de.nico.mail.core.designsystem.GradientPill
 import de.nico.mail.core.designsystem.Green
 import de.nico.mail.core.designsystem.GreenDark
@@ -114,19 +112,6 @@ private fun Card(content: @Composable () -> Unit) = Column(
     Modifier.fillMaxWidth().padding(vertical = 6.dp).panel(20).padding(14.dp).animateContentSize(),
     verticalArrangement = Arrangement.spacedBy(8.dp),
 ) { content() }
-
-/** Vorschlag aus der ersten Bedingung: aus „info@muster.de“ wird „Muster“. */
-private fun suggestion(c: Condition?, taken: List<String>): String {
-    val base = when (c?.field) {
-        Field.FROM -> c.value.substringAfter('@').let { if ('.' in it) it.split('.').dropLast(1).last() else it }
-        Field.SUBJECT -> c.value
-        Field.ATTACHMENT -> "Mit Anhang"
-        Field.AGE -> "Älter als ${c.value} Tage"
-        null -> ""
-    }.take(30).replaceFirstChar { it.uppercase() }
-    if (base.isEmpty()) return ""
-    return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { name -> taken.none { it.equals(name, true) } }
-}
 
 /**
  * Anlegen in drei Schritten: welche Mails, was passiert, wie heißt es. Beim Bearbeiten sind alle Schritte
@@ -252,13 +237,6 @@ private fun Conditions(conditions: List<Condition>, joiner: String, senders: Lis
     }
 }
 
-/** Absenderadressen, häufigste zuerst. */
-@Composable
-private fun rememberSenders(model: AppModel): List<String> = remember(model.visibleMails) {
-    model.visibleMails.groupingBy { it.fromAddress.lowercase() }.eachCount().entries
-        .sortedByDescending { it.value }.map { it.key }.filter { it.isNotEmpty() }
-}
-
 @Composable
 private fun Switched(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) = Card {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -278,47 +256,42 @@ private fun SaveButton(label: String, enabled: Boolean, save: () -> Unit) =
 
 /** Editor für virtuelle Ordner. */
 @Composable
-fun FolderEditScreen(model: AppModel, original: String?) {
-    val existing = model.folders.firstOrNull { it.name == original }
-    var typed by rememberSaveable { mutableStateOf(existing?.name) }
-    var conditions by remember { mutableStateOf(existing?.conditions ?: emptyList()) }
-    var all by remember { mutableStateOf(existing?.all ?: false) }
-    var hide by remember { mutableStateOf(existing?.hide ?: false) }
-    var ticker by remember { mutableStateOf(existing?.ticker ?: TickerMode.BOTH) }
-    // Ohne eigene Eingabe gilt der Vorschlag
-    val name = typed ?: suggestion(conditions.firstOrNull(), model.folders.map { it.name })
-    val duplicate = model.folders.any { it.name.equals(name.trim(), true) && it.name != original }
-    val draft = Folder(name.trim(), conditions, hide, ticker, existing?.manual ?: emptySet(), all)
-    val senders = rememberSenders(model)
-    // Ein leerer Ordner zum Einsortieren von Hand ist erlaubt
-    val valid = name.isNotBlank() && !duplicate
+fun FolderEditScreen(
+    state: FolderEditUiState, edit: ((FolderForm) -> FolderForm) -> Unit,
+    save: () -> Unit, delete: () -> Unit, back: () -> Unit, home: () -> Unit,
+) {
+    val form = state.form
+    val conditions = form.conditions
+    val all = form.all
+    val hide = form.hide
+    val ticker = form.ticker
 
     Steps(
-        if (existing == null) "Neuer Ordner" else "Ordner bearbeiten", existing != null, { model.back() }, ready = true, valid = valid,
+        if (state.editing) "Ordner bearbeiten" else "Neuer Ordner", state.editing, back, ready = true, valid = state.valid,
         save = {
-            model.saveFolders(model.folders.filterNot { it.name == original } + draft)
-            model.back()
+            save()
+            back()
         },
     ) { step ->
         when (step) {
             0 -> {
                 Card {
                     Text("Welche Mails gehören hinein?", fontWeight = FontWeight.Bold)
-                    Segmented(listOf("Eine reicht (ODER)", "Alle nötig (UND)"), if (all) 1 else 0) { all = it == 1 }
-                    Conditions(conditions, if (all) "UND" else "ODER", senders) { conditions = it }
+                    Segmented(listOf("Eine reicht (ODER)", "Alle nötig (UND)"), if (all) 1 else 0) { v -> edit { it.copy(all = v == 1) } }
+                    Conditions(conditions, if (all) "UND" else "ODER", state.senders) { v -> edit { it.copy(conditions = v) } }
                     if (conditions.isEmpty()) Text("Ohne Bedingung sortierst du Mails von Hand ein.", color = Grey, fontSize = 13.sp)
                 }
-                if (conditions.isNotEmpty()) Preview(remember(conditions, all, model.visibleMails) { model.visibleMails.filter(draft::matches) })
+                if (conditions.isNotEmpty()) Preview(state.hits)
             }
             1 -> {
-                Switched("Aus Haupt-Posteingang ausblenden", "Mails erscheinen nur in diesem Ordner", hide) { hide = it }
+                Switched("Aus Haupt-Posteingang ausblenden", "Mails erscheinen nur in diesem Ordner", hide) { v -> edit { it.copy(hide = v) } }
                 Card {
                     Text("Im Ticker zeigen", fontWeight = FontWeight.Bold)
                     TickerMode.entries.forEach { mode ->
                         Text(
                             mode.label,
                             Modifier.fillMaxWidth().clip(CircleShape).background(if (ticker == mode) GreenDark else Panel)
-                                .clickable { ticker = mode }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                .clickable { edit { it.copy(ticker = mode) } }.padding(horizontal = 16.dp, vertical = 10.dp),
                             color = if (ticker == mode) Green else Grey,
                         )
                     }
@@ -326,10 +299,10 @@ fun FolderEditScreen(model: AppModel, original: String?) {
             }
             else -> {
                 val which = conditions.joinToString(if (all) " und " else " oder ", transform = ::describe).ifEmpty { "Von Hand einsortierte Mails" }
-                NameStep(which + if (hide) "\n→ nur in diesem Ordner" else "\n→ auch im Posteingang", name, duplicate) { typed = it }
-                if (existing != null) TextButton({
-                    model.saveFolders(model.folders - existing)
-                    model.home()
+                NameStep(which + if (hide) "\n→ nur in diesem Ordner" else "\n→ auch im Posteingang", state.name, state.duplicate) { v -> edit { it.copy(typed = v) } }
+                if (state.editing) TextButton({
+                    delete()
+                    home()
                 }) { Text("Ordner löschen (Mails bleiben erhalten)", color = Red) }
             }
         }
@@ -337,14 +310,14 @@ fun FolderEditScreen(model: AppModel, original: String?) {
 }
 
 @Composable
-fun RulesScreen(model: AppModel) {
+fun RulesScreen(rules: List<Rule>, back: () -> Unit, open: (String?) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Header("Regeln", { model.back() })
+        Header("Regeln", back)
         Column(Modifier.fillMaxSize().verticalScrollable().padding(horizontal = 14.dp)) {
             Text("Was mit Mails passiert, die passen, legst du je Regel fest.", color = Grey, fontSize = 13.sp)
-            model.settings.rules.forEach { rule ->
+            rules.forEach { rule ->
                 Column(
-                    Modifier.fillMaxWidth().padding(vertical = 6.dp).panel(20).clickable { model.go(Screen.RuleEdit(rule.name)) }.padding(14.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp).panel(20).clickable { open(rule.name) }.padding(14.dp),
                 ) {
                     Text(rule.name, fontWeight = FontWeight.Bold)
                     Text(
@@ -354,31 +327,28 @@ fun RulesScreen(model: AppModel) {
                     Text("→ ${rule.action.label}", color = Green, fontSize = 13.sp)
                 }
             }
-            SaveButton("+ Neue Regel", true) { model.go(Screen.RuleEdit(null)) }
+            SaveButton("+ Neue Regel", true) { open(null) }
         }
     }
 }
 
 @Composable
-fun RuleEditScreen(model: AppModel, original: String?) {
-    val rules = model.settings.rules
-    val existing = rules.firstOrNull { it.name == original }
-    var typed by rememberSaveable { mutableStateOf(existing?.name) }
-    var groups by remember { mutableStateOf(existing?.groups ?: listOf(emptyList())) }
-    var old by remember { mutableStateOf(existing != null && existing.since == 0L) }
-    var action by remember { mutableStateOf(existing?.action ?: RuleAction.READ) }
-    val filled = groups.filter { it.isNotEmpty() }
-    val name = typed ?: suggestion(filled.firstOrNull()?.firstOrNull(), rules.map { it.name })
-    val duplicate = rules.any { it.name.equals(name.trim(), true) && it.name != original }
-    val senders = rememberSenders(model)
+fun RuleEditScreen(
+    state: RuleEditUiState, edit: ((RuleForm) -> RuleForm) -> Unit,
+    save: () -> Unit, delete: () -> Unit, back: () -> Unit,
+) {
+    val groups = state.form.groups
+    val old = state.form.old
+    val action = state.form.action
+    val filled = state.filled
+    fun setGroups(v: List<List<Condition>>) = edit { it.copy(groups = v) }
 
     Steps(
-        if (existing == null) "Neue Regel" else "Regel bearbeiten", existing != null, { model.back() },
-        ready = filled.isNotEmpty(), valid = name.isNotBlank() && !duplicate && filled.isNotEmpty(),
+        if (state.editing) "Regel bearbeiten" else "Neue Regel", state.editing, back,
+        ready = filled.isNotEmpty(), valid = state.valid,
         save = {
-            val since = if (old) 0L else existing?.since?.takeIf { it > 0 } ?: System.currentTimeMillis()
-            model.saveRules(rules.filterNot { it.name == original } + Rule(name.trim(), filled, since, action))
-            model.back()
+            save()
+            back()
         },
     ) { step ->
         when (step) {
@@ -388,23 +358,23 @@ fun RuleEditScreen(model: AppModel, original: String?) {
                     Card {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Alle diese treffen zu (UND)", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                            if (groups.size > 1) IconButton({ groups = groups.filterIndexed { j, _ -> j != i } }) { Icon(Icons.Outlined.Close, "Gruppe entfernen") }
+                            if (groups.size > 1) IconButton({ setGroups(groups.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Outlined.Close, "Gruppe entfernen") }
                         }
                         // Schlüssel: nach dem Entfernen einer Gruppe darf die Eingabe nicht mitwandern
                         androidx.compose.runtime.key(groups.size, i) {
-                            Conditions(group, "UND", senders) { changed -> groups = groups.mapIndexed { j, g -> if (j == i) changed else g } }
+                            Conditions(group, "UND", state.senders) { changed -> setGroups(groups.mapIndexed { j, g -> if (j == i) changed else g }) }
                         }
                     }
                 }
-                if (groups.last().isNotEmpty()) TextButton({ groups = groups + listOf(emptyList()) }) { Text("+ ODER-Gruppe") }
-                if (filled.isNotEmpty()) Preview(remember(filled, model.visibleMails) { model.visibleMails.filter(Rule("", filled)::matches) })
+                if (groups.last().isNotEmpty()) TextButton({ setGroups(groups + listOf(emptyList())) }) { Text("+ ODER-Gruppe") }
+                if (filled.isNotEmpty()) Preview(state.hits)
             }
             1 -> {
                 Card {
                     RuleAction.entries.forEach { option ->
                         Row(
                             Modifier.fillMaxWidth().clip(CircleShape).background(if (option == action) GreenDark else Color.Transparent)
-                                .clickable { action = option }.padding(horizontal = 12.dp, vertical = 10.dp),
+                                .clickable { edit { it.copy(action = option) } }.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(icon(option), null, tint = if (option == action) Green else Grey)
@@ -412,7 +382,7 @@ fun RuleEditScreen(model: AppModel, original: String?) {
                         }
                     }
                 }
-                if (action.marks) Switched("Auch vorhandene ungelesene", "Sonst nur Mails, die ab jetzt ankommen", old) { old = it }
+                if (action.marks) Switched("Auch vorhandene ungelesene", "Sonst nur Mails, die ab jetzt ankommen", old) { v -> edit { it.copy(old = v) } }
                 if (old && action.move != null) Text(
                     "Achtung: verschiebt beim Speichern auch alle vorhandenen ungelesenen Mails, die passen.",
                     color = Red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp),
@@ -420,10 +390,10 @@ fun RuleEditScreen(model: AppModel, original: String?) {
             }
             else -> {
                 val which = filled.joinToString("\noder wenn ") { g -> g.joinToString(" und ", transform = ::describe) }
-                NameStep("Wenn $which\n→ ${action.label}", name, duplicate) { typed = it }
-                if (existing != null) TextButton({
-                    model.saveRules(rules - existing)
-                    model.back()
+                NameStep("Wenn $which\n→ ${action.label}", state.name, state.duplicate) { v -> edit { it.copy(typed = v) } }
+                if (state.editing) TextButton({
+                    delete()
+                    back()
                 }) { Text("Regel löschen", color = Red) }
             }
         }

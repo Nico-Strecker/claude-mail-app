@@ -210,6 +210,7 @@ class AppModel(app: Application) : AndroidViewModel(app), MailListHost {
     val mailsFlow by lazy { observe { mails } }
     val problemsFlow by lazy { observe { problems } }
     val accountsFlow by lazy { observe { accounts } }
+    val foldersFlow by lazy { observe { folders } }
     val accountFlow by lazy { observe { account } }
     val visibleFlow by lazy { observe { visibleMails } }
     val busyFlow by lazy { observe { busy } }
