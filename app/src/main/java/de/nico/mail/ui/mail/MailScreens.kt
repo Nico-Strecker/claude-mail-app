@@ -208,8 +208,8 @@ fun ReadScreen(model: AppModel, mail: Mail) {
             Text(
                 "Diese Mail ist ungewöhnlich groß (${"%.0f".format(mail.size / 1_048_576.0)} MB). Das kann passieren:\n\n" +
                     "• Das Laden verbraucht Datenvolumen und Akku.\n" +
-                    "• Das Anzeigen kann lange dauern und ruckeln.\n" +
-                    "• Die Anzeige kann abbrechen. Die App läuft dann weiter.\n\n" +
+                    "• Das Laden kann lange dauern.\n" +
+                    "• Der Text wird in Seiten geteilt.\n\n" +
                     "So große Mails sind oft Spam. Du siehst nur reinen Text, ohne Links und Bilder. " +
                     "Beim Schließen wird die Zwischendatei gelöscht.",
             )
@@ -455,11 +455,7 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(start = 12.dp, end = 4.dp, top = 10.dp),
                 ) {
                     Text("Große Mail: Der Text ist gekürzt.", fontSize = 13.sp)
-                    Row {
-                        TextButton({ model.saveFullText(mail) }) { Text("Ganz speichern") }
-                        Spacer(Modifier.weight(1f))
-                        TextButton({ askFull = true }) { Text("Trotzdem laden", color = Red) }
-                    }
+                    TextButton({ askFull = true }, Modifier.align(Alignment.End)) { Text("Trotzdem laden", color = Red) }
                 }
                 if (body != null && !spam) AttachmentBar(model, mail, body, plain, code) { confirmUnsubscribe = true }
             }

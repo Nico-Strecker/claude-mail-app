@@ -896,13 +896,13 @@ class LogicTest {
         assertEquals(Risk.NONE, Spam.check(m, false, body = huge.copy(attachments = listOf(file))) { false }.risk)
     }
 
-    @Test fun fullTextPageIsHarmlessAndComplete() {
-        val out = java.io.StringWriter()
-        de.nico.mail.email.domain.FullText.page(("<script>a&b</script>" + "x".repeat(250_000)).reader(), out, false)
-        val page = out.toString()
-        assertTrue("&lt;script&gt;a&amp;b&lt;/script&gt;" in page)
-        assertTrue("<script>" !in page)
-        assertEquals(3, page.split("<div>").size - 1)
-        assertEquals(250_000 + 1, page.substringAfter("</style>").count { it == 'x' } + 1)
+    @Test fun fullTextPagesAreHarmlessAndComplete() {
+        val dir = java.nio.file.Files.createTempDirectory("seiten").toFile()
+        val pages = de.nico.mail.email.domain.FullText.pages(("<script>a&b</script>" + "x".repeat(250_000)).reader(), dir, false)
+        assertEquals(3, pages.size)
+        val text = pages.joinToString("") { it.readText().substringAfter("<body>") }
+        assertEquals("&lt;script&gt;a&amp;b&lt;/script&gt;" + "x".repeat(250_000), text)
+        assertEquals(1, de.nico.mail.email.domain.FullText.pages("".reader(), dir, true).size)
+        dir.deleteRecursively()
     }
 }

@@ -1176,30 +1176,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         notice = "In Downloads gespeichert"
     }
 
-    /** Den ganzen Text einer gekürzt angezeigten Mail als Textdatei speichern. */
-    fun saveFullText(mail: Mail) = io(quiet = false) {
-        net {
-            saveToDownloads(getApplication(), exports.originalName(mail).removeSuffix(".eml") + ".txt", "text/plain") {
-                MailClient.writeText(acc(mail.account), mail.box, mail.uid, it)
-            }
-        }
-        notice = "In Downloads gespeichert"
-    }
-
-    /** Baut die Anzeigeseite für den ganzen Text im Cache; nach dem Schließen wird sie gelöscht. */
-    suspend fun fullText(mail: Mail, dark: Boolean): java.io.File? {
+    /** Lädt den ganzen Text einmal und teilt ihn im Cache in Seiten; nach dem Schließen wird alles gelöscht. */
+    suspend fun fullText(mail: Mail, dark: Boolean): List<java.io.File>? {
         val dir = fullTextDir()
         val raw = java.io.File(dir, "text.txt")
-        val page = java.io.File(dir, "text.html")
         try {
-            net {
+            val pages = net {
                 dir.deleteRecursively()
                 dir.mkdirs()
                 raw.outputStream().buffered().use { MailClient.writeText(acc(mail.account), mail.box, mail.uid, it) }
-                raw.reader().use { text -> page.bufferedWriter().use { FullText.page(text, it, dark) } }
-                raw.delete()
+                raw.reader().use { FullText.pages(it, dir, dark) }.also { raw.delete() }
             }
-            return page
+            return pages
         } catch (e: kotlinx.coroutines.CancellationException) {
             dir.deleteRecursively()
             throw e

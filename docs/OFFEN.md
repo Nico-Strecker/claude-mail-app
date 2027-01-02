@@ -316,3 +316,5 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [ ] N83 Beim Markieren wird die Mail darüber mit markiert, weil die Liste verrutscht (am Gerät prüfen)
 - [x] N84 "Ist Spam" wirkte im Spam-Ordner nicht (erledigt mit N85)
 - [ ] N85 "Ist Spam" auch im Spam-Ordner: aus "Vermutlich Spam" wird "Spam" (am Gerät prüfen)
+- [ ] N86 "Trotzdem laden" blättert seitenweise durch die Zwischendatei (am Gerät prüfen)
+- [x] N87 Knopf "Ganz speichern" entfernt, Export liegt im Drei-Punkte-Menü
