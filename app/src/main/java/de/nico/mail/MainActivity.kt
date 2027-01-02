@@ -87,13 +87,11 @@ import de.nico.mail.insights.ui.CleanupScreen
 import de.nico.mail.insights.ui.InsightListScreen
 import de.nico.mail.insights.ui.InsightMailScreen
 import de.nico.mail.insights.ui.InsightScreen
-import de.nico.mail.insights.ui.MessagesScreen
 import de.nico.mail.insights.ui.SenderScreen
 import de.nico.mail.insights.ui.StatsScreen
 import de.nico.mail.search.ui.SearchScreen
 import de.nico.mail.settings.ui.SettingsDetailScreen
 import de.nico.mail.settings.ui.SettingsScreen
-import de.nico.mail.settings.ui.TrustedScreen
 import de.nico.mail.thread.ui.ReadScreen
 import de.nico.mail.NewMailWorker
 import de.nico.mail.core.network.PushService
@@ -239,9 +237,9 @@ private fun Navigation(model: AppModel) {
                     is Screen.RuleEdit -> RuleEditScreen(model, s.name)
                     Screen.Cleanup -> CleanupScreen(model)
                     is Screen.Sender -> SenderScreen(model, s.address)
-                    Screen.Trusted -> TrustedScreen(model)
+                    Screen.Trusted -> TrustedRoute(model)
                     Screen.Stats -> StatsScreen(model)
-                    Screen.Messages -> MessagesScreen(model)
+                    Screen.Messages -> MessagesRoute(model)
                     Screen.Assistant -> AssistantScreen(model)
                     Screen.Chat -> ChatScreen(model)
                     Screen.Calendar -> CalendarScreen(model)

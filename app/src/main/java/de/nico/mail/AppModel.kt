@@ -24,6 +24,10 @@ import de.nico.mail.ai.domain.Agent
 import de.nico.mail.core.domain.SpamMark
 import de.nico.mail.ai.data.AnswerNotification
 import android.app.Application
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -197,6 +201,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun note(text: String?) = messages.note(text)
     fun fail(text: String?) = messages.fail(text)
     fun clearProblems() = messages.clear()
+
+    // Zustand als Strom für die ViewModels der Bildschirme
+    private fun <V> observe(read: () -> V): StateFlow<V> = snapshotFlow(read).stateIn(viewModelScope, SharingStarted.Eagerly, read())
+    val settingsFlow by lazy { observe { settings } }
+    val mailsFlow by lazy { observe { mails } }
+    val problemsFlow by lazy { observe { problems } }
 
     var notice by mutableStateOf<String?>(null)
     var undo by mutableStateOf<Undo?>(null); private set
