@@ -324,3 +324,4 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [ ] N91 Textansicht/HTML-Ansicht im Drei-Punkte-Menü, wenn es beides gibt (am Gerät prüfen)
 - [x] N92 Nur noch zwei Stufen in der Anzeige: "Spam" und "Vermutlich Spam"
 - [x] N93 Anbieter-Markierung (4 Punkte) und Phishing-Liste zählen als "Spam", nicht nur "Vermutlich Spam"
+- [ ] N94 Beim Markieren noch leichte Verschiebung, solange die Pille Relevant/Sonstige groß ist: sie schrumpft beim Mitrollen
