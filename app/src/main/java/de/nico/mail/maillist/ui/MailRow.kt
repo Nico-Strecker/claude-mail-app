@@ -106,7 +106,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import de.nico.mail.App
-import de.nico.mail.AppModel
 import de.nico.mail.core.domain.Risk
 import de.nico.mail.maillist.domain.SortMode
 import de.nico.mail.maillist.domain.When
@@ -128,7 +127,7 @@ private fun icon(action: SwipeAction) = when (action) {
  */
 @Composable
 private fun Swipeable(
-    model: AppModel, mail: Mail, enabled: Boolean, scrolling: () -> Boolean, modifier: Modifier, content: @Composable () -> Unit,
+    model: MailListHost, mail: Mail, enabled: Boolean, scrolling: () -> Boolean, modifier: Modifier, content: @Composable () -> Unit,
 ) {
     val offset = remember { Animatable(0f) }
     // Höhe beim Verschwinden: die Zeile klappt selbst zu, dadurch springt nichts
@@ -238,7 +237,7 @@ private fun Swipeable(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MailRow(
-    model: AppModel, mail: Mail, swipeable: Boolean, modifier: Modifier = Modifier, scrolling: () -> Boolean = { false },
+    model: MailListHost, mail: Mail, swipeable: Boolean, modifier: Modifier = Modifier, scrolling: () -> Boolean = { false },
 ) {
     val selecting = model.selected.isNotEmpty()
     val selected = mail.key in model.selected
@@ -246,7 +245,7 @@ fun MailRow(
     val background by animateColorAsState(if (selected) GreenDark else Panel, label = "selection")
     val time = remember(mail.date) { When.short(mail.date, System.currentTimeMillis()) }
     val context = LocalContext.current
-    val verdict = model.verdict(mail)
+    val risk = model.risk(mail)
     fun toggle() {
         model.selected = if (mail.key in model.selected) model.selected - mail.key else model.selected + mail.key
     }
@@ -264,7 +263,7 @@ fun MailRow(
         ) {
             Box {
                 Avatar(
-                    mail.from, mail.fromAddress, model.settings.logos && verdict.risk == Risk.NONE, 42, contact = verdict.risk == Risk.NONE,
+                    mail.from, mail.fromAddress, model.settings.logos && risk == Risk.NONE, 42, contact = risk == Risk.NONE,
                 )
                 // Auswahl: Logo bleibt, bekommt Ring und kleines Zeichen
                 androidx.compose.animation.AnimatedVisibility(selected, Modifier.matchParentSize(), scaleIn() + fadeIn(), scaleOut() + fadeOut()) {
@@ -279,7 +278,7 @@ fun MailRow(
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val weight = if (mail.unread) FontWeight.Bold else FontWeight.Normal
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Shield(verdict.risk, Modifier.padding(end = 4.dp).size(16.dp), trusted = model.trustedSender(mail))
+                    Shield(risk, Modifier.padding(end = 4.dp).size(16.dp), trusted = model.trustedSender(mail))
                     Text(senderName(mail.from, mail.fromAddress), Modifier.weight(1f), fontWeight = weight, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (mail.unread && model.settings.unreadDot) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(Green))
                     val meta = if (model.sort == SortMode.LARGEST && mail.size > 0) "${formatSize(mail.size)} · $time" else time
@@ -367,7 +366,7 @@ private fun GroupHeading(label: String, drawn: Boolean) = Text(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MailList(
-    model: AppModel, mails: List<Mail>, swipeable: Boolean = true,
+    model: MailListHost, mails: List<Mail>, swipeable: Boolean = true,
     onEnd: (() -> Unit)? = null, loading: Boolean = false, header: (@Composable () -> Unit)? = null,
     /** Ein Ordner holt gerade Älteres. */
     older: Boolean = false,

@@ -58,6 +58,7 @@ import de.nico.mail.thread.domain.UnsubscribeService
 import de.nico.mail.thread.domain.Unsubscribed
 import de.nico.mail.core.domain.friendly
 import de.nico.mail.core.model.Account
+import de.nico.mail.maillist.ui.MailListHost
 import de.nico.mail.core.model.Attachment
 import de.nico.mail.core.model.Body
 import de.nico.mail.core.model.Folder
@@ -134,13 +135,13 @@ class Undo(val label: String, val mails: List<Mail>, val job: Job, val revert: (
 
 
 
-class AppModel(app: Application) : AndroidViewModel(app) {
+class AppModel(app: Application) : AndroidViewModel(app), MailListHost {
     private val store = Store(app)
     private val unsubscriber = UnsubscribeService()
 
     var accounts by mutableStateOf(store.accounts()); private set
     var folders by mutableStateOf(store.folders()); private set
-    var settings by mutableStateOf(store.settings()); private set
+    override var settings by mutableStateOf(store.settings()); private set
     var mails by mutableStateOf(listOf<Mail>()); private set
     // Ordner und Offline-Vorrat: eigene Bausteine, hier nur durchgereicht
     private val boxes = BoxController(
@@ -187,8 +188,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         marks = store.spamMarks, keepMarks = { store.spamMarks = it },
     )
     val spamMarks get() = spam.marks
-    fun trustedSender(mail: Mail) = spam.trustedSender(mail)
+    override fun trustedSender(mail: Mail) = spam.trustedSender(mail)
     fun verdict(mail: Mail) = spam.verdict(mail)
+    override fun risk(mail: Mail) = verdict(mail).risk
     fun signals(mail: Mail) = spam.signals(mail)
     fun listed(domain: String) = Blocklist.contains(domain)
     fun noteSpam(list: List<Mail>, kind: String) = spam.note(list, kind)
@@ -199,7 +201,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var unseen by messages::unseen
     var banner by messages::banner
     fun note(text: String?) = messages.note(text)
-    fun fail(text: String?) = messages.fail(text)
+    override fun fail(text: String?) = messages.fail(text)
     fun clearProblems() = messages.clear()
 
     // Zustand als Strom für die ViewModels der Bildschirme
@@ -207,14 +209,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val settingsFlow by lazy { observe { settings } }
     val mailsFlow by lazy { observe { mails } }
     val problemsFlow by lazy { observe { problems } }
+    val accountsFlow by lazy { observe { accounts } }
+    val accountFlow by lazy { observe { account } }
+    val visibleFlow by lazy { observe { visibleMails } }
+    val busyFlow by lazy { observe { busy } }
+    val loadingOlderFlow by lazy { observe { loadingOlder } }
+    val hasOlderFlow by lazy { observe { hasOlder } }
+    val selectingFlow by lazy { observe { selected.isNotEmpty() } }
+    val unsubscribableFlow by lazy { observe { unsubscribable.filterValues { it }.keys.toSet() } }
 
     var notice by mutableStateOf<String?>(null)
     var undo by mutableStateOf<Undo?>(null); private set
     /** null = alle Konten */
     var account by mutableStateOf<String?>(null)
-    var selected by mutableStateOf(setOf<String>())
+    override var selected by mutableStateOf(setOf<String>())
     /** Mails, für die gerade ein virtueller Ordner gewählt wird. */
-    var assigning by mutableStateOf<List<Mail>>(emptyList())
+    override var assigning by mutableStateOf<List<Mail>>(emptyList())
 
     // Anhänge, Speichern und Export
     private val documents = DocumentController(
@@ -250,10 +260,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Bis der Zwischenspeicher gelesen ist, steht nicht "Keine Mails" da. */
-    var starting by mutableStateOf(true); private set
+    override var starting by mutableStateOf(true); private set
 
     private var running by mutableIntStateOf(0)
-    val busy get() = running > 0
+    override val busy get() = running > 0
 
     private var nextId = 0
     var stack by mutableStateOf(listOf(Entry(0, if (accounts.isEmpty()) Screen.Welcome else Screen.Inbox))); private set
@@ -352,7 +362,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var loading: Job? = null
     private var older: Job? = null
 
-    var loadingOlder by mutableStateOf(false); private set
+    override var loadingOlder by mutableStateOf(false); private set
     /** Konten, bei denen schon alle Mails geladen sind. */
     private var complete by mutableStateOf(setOf<String>())
     val hasOlder get() = targets().any { it.email !in complete }
@@ -708,7 +718,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // Suche: Treffer laufen seitenweise in Sortierrichtung ein, damit unten angehängt wird statt dazwischen
 
-    var sort by mutableStateOf(SortMode.NEWEST)
+    override var sort by mutableStateOf(SortMode.NEWEST)
 
     // Suche: eigener Zustand in [SearchController], hier nur durchgereicht
     private val finder = SearchController(
@@ -741,7 +751,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun grouped(list: List<Mail>) = list.groupBy { it.account to it.box }
 
-    fun markRead(list: List<Mail>, read: Boolean) {
+    override fun markRead(list: List<Mail>, read: Boolean) {
         val keys = list.map { it.key }.toSet()
         keys.forEach { readState[it] = read }
         update(keys) { it.copy(unread = !read) }
@@ -753,7 +763,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Sofort aus der Liste nehmen; auf dem Server erst nach Ablauf der Rückgängig-Zeit. */
-    fun move(list: List<Mail>, to: Mailbox) {
+    override fun move(list: List<Mail>, to: Mailbox) {
         val moving = list.filter { it.box != to }
         if (moving.isEmpty()) return
         if (to == Mailbox.SPAM) noteSpam(moving.filter { m -> spamMarks.none { it.date == m.date && it.subject == m.subject && it.kind == "Spam" } }, "Spam")
@@ -824,14 +834,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         undo = null
     }
 
-    fun swipe(mail: Mail, action: SwipeAction) = when (action) {
+    override fun swipe(mail: Mail, action: SwipeAction) { when (action) {
         SwipeAction.READ -> markRead(listOf(mail), mail.unread)
         SwipeAction.TRASH -> move(listOf(mail), Mailbox.TRASH)
         SwipeAction.ARCHIVE -> move(listOf(mail), Mailbox.ARCHIVE)
         SwipeAction.FOLDER -> assigning = listOf(mail)
-    }
+    } }
 
-    fun open(mail: Mail) {
+    override fun open(mail: Mail) {
         go(Screen.Read(mail))
         val cached = bodies[mail.key]
         if (cached != null) {
@@ -858,12 +868,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Anhang direkt aus der Liste öffnen. */
-    fun attachment(mail: Mail, name: String, use: (Attachment, ByteArray) -> Unit) = io {
+    override fun attachment(mail: Mail, name: String, use: (Attachment, ByteArray) -> Unit) { io {
         val body = bodies[mail.key] ?: net { MailClient.body(acc(mail.account), mail.box, mail.uid, markRead = false) }
         remember(mail.key, body)
         val a = body.attachments.firstOrNull { it.name == name } ?: error("Anhang nicht gefunden")
         use(a, net { MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) })
-    }
+    } }
 
     private var recipients = store.recipients()
 
@@ -960,9 +970,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Die offene Suche soll auf diesen Absender umschalten. */
     var senderRequest by mutableStateOf<String?>(null)
 
-    fun filteredBy(address: String) = stack.any { it.screen is Screen.Search } && searchSender.equals(address, true)
+    override fun filteredBy(address: String) = stack.any { it.screen is Screen.Search } && searchSender.equals(address, true)
 
-    fun moreFrom(address: String) {
+    override fun moreFrom(address: String) {
         selected = emptySet()
         val at = stack.indexOfLast { it.screen is Screen.Search }
         if (settings.replaceSearch && at >= 0) {
@@ -1038,7 +1048,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // Konfiguration
 
-    fun saveSettings(s: Settings) {
+    override fun saveSettings(s: Settings) {
         val notificationsChanged = s.notifications != settings.notifications
         val pushChanged = notificationsChanged || s.push != settings.push
         val checkChanged = s.spamCheck != settings.spamCheck

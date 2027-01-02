@@ -62,10 +62,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import de.nico.mail.core.designsystem.AccountStyle
+import de.nico.mail.core.designsystem.LocalAccountStyle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import de.nico.mail.accounts.ui.SetupScreen
 import de.nico.mail.accounts.ui.WelcomeScreen
 import de.nico.mail.calendar.ui.CalendarScreen
 import de.nico.mail.compose.ui.ComposeScreen
@@ -83,12 +88,9 @@ import de.nico.mail.folders.ui.RulesScreen
 import de.nico.mail.inbox.ui.BoxScreen
 import de.nico.mail.inbox.ui.FolderScreen
 import de.nico.mail.inbox.ui.InboxScreen
-import de.nico.mail.insights.ui.CleanupScreen
 import de.nico.mail.insights.ui.InsightListScreen
 import de.nico.mail.insights.ui.InsightMailScreen
 import de.nico.mail.insights.ui.InsightScreen
-import de.nico.mail.insights.ui.SenderScreen
-import de.nico.mail.insights.ui.StatsScreen
 import de.nico.mail.search.ui.SearchScreen
 import de.nico.mail.settings.ui.SettingsDetailScreen
 import de.nico.mail.settings.ui.SettingsScreen
@@ -162,7 +164,8 @@ fun App(model: AppModel) {
             model.notice = null
         }
     }
-    Surface(Modifier.fillMaxSize(), color = Black) {
+    val accounts = AccountStyle(model.accounts.map { it.email }, model.settings.accountLooks, model.settings.logos, model.iconVersion)
+    CompositionLocalProvider(LocalAccountStyle provides accounts) { Surface(Modifier.fillMaxSize(), color = Black) {
         BackHandler(model.canGoBack) { model.back() }
         Box(Modifier.fillMaxSize()) {
             Navigation(model)
@@ -170,7 +173,7 @@ fun App(model: AppModel) {
             Banner(model, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
         }
         if (model.assigning.isNotEmpty()) FolderPicker(model)
-    }
+    } }
 }
 
 @Composable
@@ -196,6 +199,8 @@ private fun FolderPicker(model: AppModel) = AlertDialog(
 @Composable
 private fun Navigation(model: AppModel) {
     val states = rememberSaveableStateHolder()
+    // Jede Seite im Stapel hat eigene ViewModels; verlässt sie den Stapel, verschwinden sie
+    val screens = viewModel<ScreenStores>()
     AnimatedContent(
         model.stack.last(),
         transitionSpec = {
@@ -215,14 +220,16 @@ private fun Navigation(model: AppModel) {
         contentKey = { it.id },
         label = "screen",
     ) { entry ->
-        states.SaveableStateProvider(entry.id) {
+        val owner = remember(entry.id) { screens.owner(entry.id) }
+        DisposableEffect(entry.id) { onDispose { screens.keep(model.stack.map { it.id }.toSet()) } }
+        CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { states.SaveableStateProvider(entry.id) {
             Surface(Modifier.fillMaxSize(), color = Black) {
                 // Der Willkommen-Hintergrund reicht bis hinter die Systemleisten
                 val insets = if (entry.screen == Screen.Welcome) Modifier else Modifier.safeDrawingPadding().imePadding()
                 Box(insets) {
                 when (val s = entry.screen) {
-                    Screen.Welcome -> WelcomeScreen(model)
-                    Screen.Setup -> SetupScreen(model)
+                    Screen.Welcome -> WelcomeScreen { model.go(Screen.Setup) }
+                    Screen.Setup -> SetupRoute(model)
                     Screen.Inbox -> InboxScreen(model)
                     is Screen.Read -> ReadScreen(model, s.mail)
                     is Screen.Compose -> ComposeScreen(model, s)
@@ -235,10 +242,10 @@ private fun Navigation(model: AppModel) {
                     is Screen.InsightList -> InsightListScreen(model, s.group)
                     is Screen.InsightMail -> InsightMailScreen(model, s.mail)
                     is Screen.RuleEdit -> RuleEditScreen(model, s.name)
-                    Screen.Cleanup -> CleanupScreen(model)
-                    is Screen.Sender -> SenderScreen(model, s.address)
+                    Screen.Cleanup -> CleanupRoute(model)
+                    is Screen.Sender -> SenderRoute(model, s.address)
                     Screen.Trusted -> TrustedRoute(model)
-                    Screen.Stats -> StatsScreen(model)
+                    Screen.Stats -> StatsRoute(model)
                     Screen.Messages -> MessagesRoute(model)
                     Screen.Assistant -> AssistantScreen(model)
                     Screen.Chat -> ChatScreen(model)
@@ -248,7 +255,7 @@ private fun Navigation(model: AppModel) {
                 }
                 }
             }
-        }
+        } }
     }
 }
 

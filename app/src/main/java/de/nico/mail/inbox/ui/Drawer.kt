@@ -89,7 +89,7 @@ fun Drawer(model: AppModel, close: () -> Unit) {
             AccountDot(model.account == null, { model.account = null }) { Icon(Icons.Outlined.Home, "Alle Konten", tint = Green) }
             model.accounts.forEach { a ->
                 AccountDot(model.account == a.email, { model.account = a.email }) {
-                    AccountImage(model, a.email, 36)
+                    AccountImage(a.email, 36)
                 }
             }
             IconButton({ go(Screen.Setup) }) { Icon(Icons.Outlined.Add, "Konto hinzufügen") }

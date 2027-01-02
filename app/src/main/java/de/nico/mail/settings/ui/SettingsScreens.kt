@@ -281,7 +281,7 @@ fun SettingsScreen(model: AppModel) {
                     Modifier.fillMaxWidth().clickable { account = a }.heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AccountImage(model, a.email, 36)
+                    AccountImage(a.email, 36)
                     Text(a.email, Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("›", color = Grey, fontSize = 22.sp)
                 }
@@ -448,7 +448,7 @@ fun SettingsDetailScreen(model: AppModel, page: SettingsPage) {
             SettingsPage.LOOK -> Group("") {
                 AccentPicker(s.accent) { save(s.copy(accent = it)) }
                 Toggle("Mails dunkel anzeigen", "Lässt sich in jeder Mail umschalten", s.darkMails) { save(s.copy(darkMails = it)) }
-                val contacts = rememberContactPhotos(model)
+                val contacts = rememberContactPhotos({ model.saveSettings(model.settings.copy(contactPhotos = it)) }) { model.fail("Ohne Zugriff auf die Kontakte gibt es keine Kontaktfotos") }
                 Toggle("Kontaktfotos", "Bild aus deinen Kontakten, bleibt auf dem Handy", s.contactPhotos, set = contacts)
                 Toggle("Punkt bei ungelesen", "Vor Uhrzeit oder Datum", s.unreadDot) { save(s.copy(unreadDot = it)) }
             }

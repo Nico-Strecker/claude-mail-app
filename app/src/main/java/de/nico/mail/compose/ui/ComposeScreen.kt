@@ -371,7 +371,7 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
                     HeadRow("Von") {
                         Area {
                             Row(Modifier.clip(CircleShape).clickable { menu = true }.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                AccountImage(model, from, 24)
+                                AccountImage(from, 24)
                                 Text(from, Modifier.padding(start = 8.dp).weight(1f, fill = false), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Icon(Icons.Outlined.ExpandMore, "Konto wählen", Modifier.size(18.dp), tint = Green)
                             }
@@ -379,7 +379,7 @@ fun ComposeScreen(model: AppModel, start: Screen.Compose) {
                                 accounts.forEach { a ->
                                     DropdownMenuItem(
                                         { Text(a.email) }, { from = a.email; menu = false },
-                                        leadingIcon = { AccountImage(model, a.email, 28) },
+                                        leadingIcon = { AccountImage(a.email, 28) },
                                         trailingIcon = {
                                             TextButton({ model.saveSettings(model.settings.copy(defaultFrom = a.email)) }) {
                                                 Text(if (model.settings.defaultFrom == a.email) "★ Standard" else "☆")

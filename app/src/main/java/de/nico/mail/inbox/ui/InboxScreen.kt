@@ -126,6 +126,7 @@ import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import de.nico.mail.AppModel
+import de.nico.mail.maillist.ui.SelectionBar
 import de.nico.mail.Screen
 import de.nico.mail.core.designsystem.AccountImage
 import de.nico.mail.core.designsystem.ActionButton
@@ -149,71 +150,6 @@ import de.nico.mail.maillist.domain.SortMode
 import de.nico.mail.inbox.domain.Ticker
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Mailbox
-
-/** Bis zu so vielen Mails wird ohne Rückfrage gelöscht. */
-private const val ASK_ABOVE = 50
-
-/**
- * [more] sagt, ob [list] noch wachsen kann; dann lädt "Alle" über [load] erst alles nach, damit
- * wirklich alle ausgewählt sind und nicht nur das schon Geladene.
- */
-@Composable
-fun SelectionBar(model: AppModel, list: List<Mail>, more: Boolean = false, load: () -> Unit = {}) {
-    val chosen = list.filter { it.key in model.selected }
-    var all by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
-    val collecting = all && more
-    LaunchedEffect(all, list, more, model.loadingOlder) {
-        if (all) {
-            model.selected = list.map { it.key }.toSet()
-            if (more) load()
-        }
-    }
-    Column {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ all = false; model.selected = emptySet() }) { Icon(Icons.Outlined.Close, "Auswahl aufheben") }
-            Column(Modifier.weight(1f)) {
-                Text("${model.selected.size} ausgewählt", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                if (collecting) Text("Weitere werden geladen …", color = Grey, fontSize = 12.sp)
-            }
-            TextButton({ all = true }) { Text("Alle") }
-        }
-        if (collecting) LoadingBar()
-        // Solange noch geladen wird, wäre "alle" nur ein Teil
-        else ActionRow {
-            SelectionAction.ordered(model.settings.selectionOrder).forEach { action ->
-                when (action) {
-                    SelectionAction.MORE -> if (chosen.size == 1 && !model.filteredBy(chosen[0].fromAddress)) {
-                        ActionButton(Icons.Outlined.PersonSearch, action.label) { model.moreFrom(chosen[0].fromAddress) }
-                    }
-                    SelectionAction.READ -> ActionButton(Icons.Outlined.MarkEmailRead, action.label) { model.markRead(chosen, true); model.selected = emptySet() }
-                    SelectionAction.FOLDER -> ActionButton(Icons.Outlined.FolderIcon, action.label) { model.assigning = chosen }
-                    SelectionAction.ARCHIVE -> ActionButton(Icons.Outlined.Archive, action.label) { model.move(chosen, Mailbox.ARCHIVE) }
-                    SelectionAction.DELETE -> if (chosen.all { it.box == Mailbox.SPAM }) {
-                        ActionButton(Icons.Outlined.MoveToInbox, "Kein Spam", tint = Green) {
-                            val senders = chosen.map { it.fromAddress.lowercase() }.toSet()
-                            model.saveSettings(model.settings.copy(blocked = model.settings.blocked - senders, suspects = model.settings.suspects - senders))
-                            model.move(chosen, Mailbox.INBOX)
-                        }
-                        ActionButton(Icons.Outlined.Delete, action.label, tint = Red) { model.move(chosen, Mailbox.TRASH) }
-                    } else ActionButton(Icons.Outlined.Delete, action.label, tint = Red) {
-                        val oneSender = chosen.distinctBy { it.fromAddress.lowercase() }.size == 1
-                        val allSpam = chosen.all { it.box == Mailbox.SPAM || model.verdict(it).risk != Risk.NONE }
-                        if (chosen.size > ASK_ABOVE && !oneSender && !allSpam) confirm = true
-                        else model.move(chosen, Mailbox.TRASH)
-                    }
-                }
-            }
-        }
-    }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text("${chosen.size} Mails löschen?") },
-        text = { Text("Sie kommen von verschiedenen Absendern und wandern in den Papierkorb.") },
-        confirmButton = { TextButton({ confirm = false; model.move(chosen, Mailbox.TRASH) }) { Text("Löschen", color = Red) } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Abbrechen") } },
-    )
-}
 
 /** Dezente Hinweise (Code, Paket, Termin, Rechnung); scrollen mit der Liste weg. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -407,7 +343,7 @@ fun InboxScreen(model: AppModel) {
                             val chosen = model.account
                             RoundButton({ scope.launch { drawer.open() } }) {
                                 if (chosen == null) Icon(Icons.Outlined.Home, "Konten öffnen", tint = Green)
-                                else Box(Modifier.semantics { contentDescription = "Konten öffnen" }) { AccountImage(model, chosen, 42) }
+                                else Box(Modifier.semantics { contentDescription = "Konten öffnen" }) { AccountImage(chosen, 42) }
                             }
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                 Text("Posteingang", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 1)

@@ -75,6 +75,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
@@ -96,7 +97,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import de.nico.mail.AppModel
 import de.nico.mail.core.data.AccountImages
 import de.nico.mail.core.data.Contacts
 import de.nico.mail.core.data.Logos
@@ -141,15 +141,15 @@ var contactPhotos by mutableStateOf(false)
 
 /** Schalter für Kontaktfotos: fragt beim Einschalten nach der Berechtigung. */
 @Composable
-fun rememberContactPhotos(model: AppModel): (Boolean) -> Unit {
+fun rememberContactPhotos(change: (Boolean) -> Unit, denied: () -> Unit): (Boolean) -> Unit {
     val context = LocalContext.current
     fun save(on: Boolean) {
         Contacts.reset()
-        model.saveSettings(model.settings.copy(contactPhotos = on))
+        change(on)
         imageVersion++
     }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) save(true) else model.fail("Ohne Zugriff auf die Kontakte gibt es keine Kontaktfotos")
+        if (granted) save(true) else denied()
     }
     return { on -> if (on && !Contacts.allowed(context)) request.launch(android.Manifest.permission.READ_CONTACTS) else save(on) }
 }
@@ -169,15 +169,27 @@ fun LoadingBar(modifier: Modifier = Modifier, color: Color = lerp(Green, White, 
     }
 }
 
+/** Was alle Kontobilder gemeinsam wissen müssen; wird einmal oben in der App gesetzt. */
+data class AccountStyle(
+    val emails: List<String> = emptyList(),
+    val looks: Map<String, String> = emptyMap(),
+    val logos: Boolean = false,
+    /** Zählt hoch, wenn ein eigenes Bild wechselt. */
+    val version: Int = 0,
+)
+
+val LocalAccountStyle = compositionLocalOf { AccountStyle() }
+
 /**
  * Konto: Logo des Anbieters und eigenes Bild, je nach Wahl eines groß und das andere klein unten rechts.
  * Ohne eigenes Bild unterscheidet ein Kürzel die Konten desselben Anbieters.
  */
 @Composable
-fun AccountImage(model: AppModel, email: String, size: Int) {
+fun AccountImage(email: String, size: Int) {
+    val style = LocalAccountStyle.current
     val context = LocalContext.current
-    val logos = model.settings.logos
-    val images by produceState<Pair<ImageBitmap?, ImageBitmap?>>(null to null, email, logos, model.iconVersion) {
+    val logos = style.logos
+    val images by produceState<Pair<ImageBitmap?, ImageBitmap?>>(null to null, email, logos, style.version) {
         value = withContext(Dispatchers.IO) {
             val own = runCatching { AccountImages.load(context, email)?.asImageBitmap() }.getOrNull()
             val logo = runCatching { if (logos) Logos.fetch(context, listOf(providerDomain(email)), true) else null }.getOrNull()
@@ -185,7 +197,7 @@ fun AccountImage(model: AppModel, email: String, size: Int) {
         }
     }
     val (own, logo) = images
-    val look = AccountLook.entries.firstOrNull { it.name == model.settings.accountLooks[email] } ?: AccountLook.LOGO_BIG
+    val look = AccountLook.entries.firstOrNull { it.name == style.looks[email] } ?: AccountLook.LOGO_BIG
     val (main, badge) = when {
         own == null -> logo to null
         logo == null || look == AccountLook.PICTURE -> own to null
@@ -194,7 +206,7 @@ fun AccountImage(model: AppModel, email: String, size: Int) {
         else -> logo to own
     }
     // Nur ohne eigenes Bild braucht es das Kürzel
-    val tag = if (own == null) accountTag(email, model.accounts.map { it.email }) else null
+    val tag = if (own == null) accountTag(email, style.emails) else null
     val small = (size * 0.5f).dp
     Box(Modifier.size(size.dp)) {
         Box(Modifier.fillMaxSize().clip(CircleShape).background(if (main != null) White else GreenDark), contentAlignment = Alignment.Center) {

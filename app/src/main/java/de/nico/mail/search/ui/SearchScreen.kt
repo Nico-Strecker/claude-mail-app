@@ -66,7 +66,7 @@ import de.nico.mail.core.designsystem.PillFill
 import de.nico.mail.core.designsystem.White
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.SearchQuery
-import de.nico.mail.inbox.ui.SelectionBar
+import de.nico.mail.maillist.ui.SelectionBar
 import de.nico.mail.inbox.ui.SortMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
