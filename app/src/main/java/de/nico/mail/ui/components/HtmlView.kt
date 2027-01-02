@@ -110,13 +110,35 @@ internal fun WebView.showScrollbar() {
 
 private class MailWebView(context: android.content.Context) : WebView(context) {
     var scroller: HeaderScroller? = null
-    private var lastRaw = 0f
-    private var fed = 0f
+    private val config = android.view.ViewConfiguration.get(context)
+    private val fling = android.widget.OverScroller(context)
+    private var velocity: android.view.VelocityTracker? = null
+    private var startX = 0f
+    private var startY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var downAt = 0L
     private var direction = 0f
-    private var touching = false
-    private var startRaw = 0f
     private var dragged = false
-    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    /** Wir bewegen Kopf und Mail selbst; die Ansicht hat davon nichts mehr. */
+    private var ours = false
+    /** Nur eine Geste, die als Wischen begann, darf übernommen werden, nicht das Ziehen einer Textauswahl. */
+    private var swiping = false
+    private var flung = 0
+    private var restX = 0f
+    private var restY = 0f
+
+    private val step = object : Runnable {
+        override fun run() {
+            if (!fling.computeScrollOffset()) return settle()
+            val moved = move((fling.currY - flung).toFloat())
+            flung = fling.currY
+            if (moved) postOnAnimation(this) else {
+                fling.abortAnimation()
+                settle()
+            }
+        }
+    }
 
     init {
         // Während der Kopf wandert, sieht die Seite keine Bewegung und hielte das Wischen für
@@ -124,49 +146,124 @@ private class MailWebView(context: android.content.Context) : WebView(context) {
         setOnLongClickListener { dragged }
     }
 
+    private fun maxY() = (computeVerticalScrollRange() - computeVerticalScrollExtent()).coerceAtLeast(0)
+
     /**
-     * Die Ansicht sieht nur die Bewegung, die der Kopf nicht braucht. Gerechnet wird mit
-     * Bildschirmkoordinaten, weil sie selbst mit dem Kopf wandert.
+     * Ein Stück weiter (positiv = nach unten lesen): erst verschwindet der Kopf, dann rollt die
+     * Mail; zurück erst die Mail, dann kommt der Kopf. Sagt, ob sich noch etwas bewegt hat.
      */
+    private fun move(dy: Float): Boolean {
+        val header = scroller ?: return false
+        if (dy == 0f) return true
+        return if (dy > 0) {
+            val used = header.consume(dy)
+            val content = roll(dy - used)
+            used != 0f || content
+        } else {
+            val back = maxOf(dy, -scrollY.toFloat())
+            val content = roll(back)
+            val used = header.consume(dy - back)
+            used != 0f || content
+        }
+    }
+
+    private fun roll(dy: Float): Boolean {
+        restY += dy
+        val whole = restY.toInt()
+        restY -= whole
+        val to = (scrollY + whole).coerceIn(0, maxOf(maxY(), scrollY))
+        val moved = to != scrollY || (whole == 0 && dy != 0f && (dy < 0 || scrollY < maxY()))
+        scrollTo(scrollX, to)
+        return moved
+    }
+
+    /** Halb offen bleibt der Kopf nicht stehen. */
+    private fun settle() {
+        scroller?.let { if (it.offset() == -1) it.settle(direction < 0) }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val header = scroller ?: return super.onTouchEvent(event)
+        // Bildschirmkoordinaten, weil die Ansicht selbst mit dem Kopf wandert
+        val x = event.rawX
+        val y = event.rawY
+        val raw = MotionEvent.obtain(event).apply { setLocation(x, y) }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                touching = true
-                lastRaw = event.rawY
-                startRaw = event.rawY
-                dragged = false
-                fed = event.y
+                fling.abortAnimation()
+                removeCallbacks(step)
+                velocity?.recycle()
+                velocity = android.view.VelocityTracker.obtain()
+                startX = x
+                startY = y
+                lastX = x
+                lastY = y
+                downAt = event.eventTime
                 direction = 0f
+                dragged = false
+                ours = false
+                swiping = false
+                restX = 0f
+                restY = 0f
             }
             MotionEvent.ACTION_MOVE -> {
-                val dy = lastRaw - event.rawY
-                lastRaw = event.rawY
-                if (kotlin.math.abs(event.rawY - startRaw) > slop) dragged = true
-                if (event.pointerCount == 1) {
-                    var rest = dy
-                    if (dy > 0 || scrollY <= 0) rest -= header.consume(dy)
-                    if (dy != 0f) direction = dy
-                    fed -= rest
+                val slop = config.scaledTouchSlop
+                if (!dragged && (kotlin.math.abs(x - startX) > slop || kotlin.math.abs(y - startY) > slop)) {
+                    dragged = true
+                    swiping = event.eventTime - downAt < android.view.ViewConfiguration.getLongPressTimeout() &&
+                        kotlin.math.abs(y - startY) > kotlin.math.abs(x - startX)
                 }
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                touching = false
-                // Halb offen bleibt nichts stehen
-                if (header.offset() == -1) header.settle(direction < 0)
+                // Der Kopf ist beteiligt, solange er noch zu sehen ist oder gleich wieder erscheint
+                if (!ours && swiping && event.pointerCount == 1 && (header.offset() != 1 || (scrollY <= 0 && y > lastY))) {
+                    ours = true
+                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.onTouchEvent(cancel)
+                    cancel.recycle()
+                }
+                if (ours && event.pointerCount == 1) {
+                    val dy = lastY - y
+                    if (dy != 0f) direction = dy
+                    move(dy)
+                    // Vergrößert lässt sich die Mail auch zur Seite schieben
+                    restX += lastX - x
+                    val whole = restX.toInt()
+                    restX -= whole
+                    val wide = (computeHorizontalScrollRange() - computeHorizontalScrollExtent()).coerceAtLeast(0)
+                    scrollTo((scrollX + whole).coerceIn(0, maxOf(wide, scrollX)), scrollY)
+                }
+                lastX = x
+                lastY = y
             }
         }
-        if (event.pointerCount > 1) return super.onTouchEvent(event)
-        val copy = MotionEvent.obtain(event)
-        copy.setLocation(event.x, fed)
-        return super.onTouchEvent(copy).also { copy.recycle() }
+        velocity?.addMovement(raw)
+        raw.recycle()
+        if (!ours) return super.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            val tracker = velocity
+            tracker?.computeCurrentVelocity(1000, config.scaledMaximumFlingVelocity.toFloat())
+            val speed = tracker?.yVelocity ?: 0f
+            if (kotlin.math.abs(speed) > config.scaledMinimumFlingVelocity) {
+                direction = -speed
+                flung = 0
+                fling.fling(0, 0, 0, -speed.toInt(), 0, 0, Int.MIN_VALUE, Int.MAX_VALUE)
+                postOnAnimation(step)
+            } else settle()
+        } else if (event.actionMasked == MotionEvent.ACTION_CANCEL) settle()
+        return true
     }
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
         // Mit Schwung ganz oben angekommen: Kopf wieder zeigen
-        if (!touching && t <= 0 && oldt > 0) scroller?.let { if (it.offset() == 1) it.settle(true) }
+        if (!ours && t <= 0 && oldt > 0) scroller?.let { if (it.offset() == 1) it.settle(true) }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(step)
+        velocity?.recycle()
+        velocity = null
+        super.onDetachedFromWindow()
     }
 
     /** Was trotzdem noch übersteht, herauszoomen. */

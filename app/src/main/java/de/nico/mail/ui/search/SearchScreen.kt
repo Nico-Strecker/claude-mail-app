@@ -76,7 +76,9 @@ import de.nico.mail.ui.components.LoadingBar
 import de.nico.mail.ui.components.MailList
 import de.nico.mail.ui.components.PillBorder
 import de.nico.mail.ui.components.PillFill
-import de.nico.mail.ui.inbox.SelectionBar
+import de.nico.mail.ui.inbox.SelectionActions
+import de.nico.mail.ui.inbox.SelectionHeader
+import de.nico.mail.ui.inbox.rememberSelection
 import de.nico.mail.ui.inbox.SortMenu
 
 private enum class Range(val label: String, val days: Int) {
@@ -215,8 +217,8 @@ fun SearchScreen(model: AppModel, start: String = "") {
             matching.take(maxOf(model.shown, at + 200))
         }
         // "Alle" meint alle Treffer, nicht nur die gerade angezeigten
-        if (model.selected.isNotEmpty()) SelectionBar(model, matching, model.hasMoreResults, model::searchMore)
-        else Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val selection = rememberSelection(model, matching, model.hasMoreResults, model::searchMore)
+        SelectionHeader(model, selection) { Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${exact.size} Mails", color = Grey, fontSize = 13.sp)
             Spacer(Modifier.weight(1f))
             IconButton({ debug = true }) {
@@ -226,13 +228,14 @@ fun SearchScreen(model: AppModel, start: String = "") {
                 TextButton({ sorting = true }) { Text(model.sort.label + " ▾", fontSize = 13.sp) }
                 SortMenu(model, sorting) { sorting = false }
             }
-        }
+        } }
         // Die Trennzeile bleibt auch zugeklappt stehen
         val divider: Pair<Int, @Composable () -> Unit>? = if (close.isEmpty() || list.size < exact.size) null else exact.size to {
             SimilarHeading(close.size, similarOpen) { similarOpen = !similarOpen }
         }
         Box(Modifier.weight(1f).nestedScroll(collapse)) {
             MailList(model, list, swipeable = false, onEnd = model::searchMore, loading = model.searching, pin = "$query ${model.sort}", onSeen = { seen[0] = it }, divider = divider)
+            SelectionActions(model, selection, Modifier.align(Alignment.BottomCenter))
         }
         if (debug) SearchRun(model, all, close) { debug = false }
         if (matching.size > list.size) TextButton({ model.shown += 1000 }, Modifier.fillMaxWidth()) {

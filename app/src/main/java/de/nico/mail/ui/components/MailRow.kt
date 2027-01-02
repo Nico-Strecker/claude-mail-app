@@ -1,8 +1,6 @@
 package de.nico.mail.ui.components
 
 import de.nico.mail.ui.tint
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import de.nico.mail.email.domain.Letters
 import androidx.compose.runtime.snapshotFlow
@@ -429,10 +427,6 @@ fun MailList(
     var finger by remember { mutableStateOf(Offset.Zero) }
     var anchor by remember { mutableStateOf<String?>(null) }
     var before by remember { mutableStateOf(setOf<String>()) }
-    // Die Auswahlleiste ist höher als der Kopf. Damit die Mails dabei unter dem Finger bleiben,
-    // rollt die Liste um genau das Stück mit, um das sie verschoben wird.
-    var listTop by remember { mutableStateOf<Float?>(null) }
-    var shifted by remember { mutableFloatStateOf(0f) }
     var pressed by remember { mutableFloatStateOf(0f) }
     var moved by remember { mutableStateOf(false) }
 
@@ -468,15 +462,6 @@ fun MailList(
             if (nearEnd) onEnd()
         }
     }
-    val hold = Modifier.onGloballyPositioned { layout ->
-        val top = layout.positionInRoot().y
-        val delta = top - (listTop ?: top)
-        listTop = top
-        if (delta != 0f && (model.selected.isNotEmpty() || shifted != 0f)) {
-            state.dispatchRawDelta(delta)
-            shifted = if (model.selected.isEmpty() && kotlin.math.abs(shifted + delta) < 2f) 0f else shifted + delta
-        }
-    }
     val drag = Modifier.pointerInput(Unit) {
         val border = 80.dp.toPx()
         // Ein ruhig gehaltener Finger zittert: erst eine deutliche Bewegung wählt mehr aus
@@ -488,8 +473,7 @@ fun MailList(
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     anchor = key
                     finger = position
-                    // Bildschirmhöhe, denn die Liste selbst wandert gleich
-                    pressed = (listTop ?: 0f) + position.y
+                    pressed = position.y
                     moved = false
                     before = model.selected
                     model.selected = if (key!! in before && before.isNotEmpty()) before - key else before + key
@@ -498,7 +482,7 @@ fun MailList(
             onDrag = { change, _ ->
                 if (anchor != null) {
                     finger = change.position
-                    if (kotlin.math.abs((listTop ?: 0f) + finger.y - pressed) > slop) moved = true
+                    if (kotlin.math.abs(finger.y - pressed) > slop) moved = true
                     if (!moved) return@detectDragGesturesAfterLongPress
                     val y = finger.y
                     edge = when {
@@ -529,7 +513,7 @@ fun MailList(
     // Die Suche nach Absender bekommt den stehenden Buchstaben auch ohne weichen Rand
     val heading = topFade || bySender
     val fade = if (heading) Modifier.dateFade(state, labels, dated || bySender) else Modifier
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(fade).then(hold).then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().then(fade).then(drag), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
         // Mindesthöhe: ein leeres erstes Element bringt die Scrollposition durcheinander
         // Ohne Überschriften braucht die erste Mail selbst Abstand zu den Hinweisen
         if (header != null) item(key = "header", contentType = "header") {

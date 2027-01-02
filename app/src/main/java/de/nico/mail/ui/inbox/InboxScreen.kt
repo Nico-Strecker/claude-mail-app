@@ -2,6 +2,7 @@ package de.nico.mail.ui.inbox
 
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.outlined.MoveToInbox
 import de.nico.mail.ui.components.LoadHint
@@ -153,34 +154,63 @@ import de.nico.mail.ui.components.panel
 /** Bis zu so vielen Mails wird ohne Rückfrage gelöscht. */
 private const val ASK_ABOVE = 50
 
-/**
- * [more] sagt, ob [list] noch wachsen kann; dann lädt "Alle" über [load] erst alles nach, damit
- * wirklich alle ausgewählt sind und nicht nur das schon Geladene.
- */
+/** Was zu einer laufenden Auswahl gehört: oben die Anzahl, unten die Aktionen. */
+class Selection {
+    var list: List<Mail> = emptyList()
+    var more = false
+    var all by mutableStateOf(false)
+    var confirm by mutableStateOf(false)
+    val collecting get() = all && more
+}
+
 @Composable
-fun SelectionBar(model: AppModel, list: List<Mail>, more: Boolean = false, load: () -> Unit = {}) {
-    val chosen = list.filter { it.key in model.selected }
-    var all by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
-    val collecting = all && more
-    LaunchedEffect(all, list, more, model.loadingOlder) {
-        if (all) {
+fun rememberSelection(model: AppModel, list: List<Mail>, more: Boolean = false, load: () -> Unit = {}): Selection {
+    // Jede neue Auswahl beginnt ohne "Alle"
+    val active = model.selected.isNotEmpty()
+    val selection = remember(active) { Selection() }
+    selection.list = list
+    selection.more = more
+    LaunchedEffect(selection.all, list, more, model.loadingOlder) {
+        if (selection.all) {
             model.selected = list.map { it.key }.toSet()
             if (more) load()
         }
     }
-    Column {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ all = false; model.selected = emptySet() }) { Icon(Icons.Outlined.Close, "Auswahl aufheben") }
-            Column(Modifier.weight(1f)) {
-                Text("${model.selected.size} ausgewählt", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                if (collecting) Text("Weitere werden geladen …", color = Grey, fontSize = 12.sp)
-            }
-            TextButton({ all = true }) { Text("Alle") }
+    return selection
+}
+
+/**
+ * Die Auswahl liegt genau über der Kopfzeile und braucht keinen eigenen Platz: so verrutscht die
+ * Liste unter dem Finger nicht.
+ */
+@Composable
+fun SelectionHeader(model: AppModel, selection: Selection, header: @Composable () -> Unit) {
+    val active = model.selected.isNotEmpty()
+    Box {
+        Column(Modifier.alpha(if (active) 0f else 1f)) { header() }
+        if (active) Row(
+            // Tipper daneben dürfen die verdeckte Kopfzeile nicht treffen
+            Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton({ selection.all = false; model.selected = emptySet() }) { Icon(Icons.Outlined.Close, "Auswahl aufheben") }
+            Text("${model.selected.size} ausgewählt", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            TextButton({ selection.all = true }) { Text("Alle") }
         }
-        if (collecting) LoadingBar()
-        // Solange noch geladen wird, wäre "alle" nur ein Teil
-        else ActionRow {
+    }
+}
+
+@Composable
+fun SelectionActions(model: AppModel, selection: Selection, modifier: Modifier = Modifier) {
+    if (model.selected.isEmpty()) return
+    val chosen = selection.list.filter { it.key in model.selected }
+    Column(modifier.fillMaxWidth().padding(12.dp).panel(28).padding(vertical = 8.dp)) {
+            // Solange noch geladen wird, wäre "alle" nur ein Teil
+            if (selection.collecting) {
+                Text("Weitere werden geladen …", Modifier.padding(horizontal = 14.dp), color = Grey, fontSize = 13.sp)
+                LoadingBar()
+            }
+            else ActionRow {
             SelectionAction.ordered(model.settings.selectionOrder).forEach { action ->
                 when (action) {
                     SelectionAction.MORE -> if (chosen.size == 1 && !model.filteredBy(chosen[0].fromAddress)) {
@@ -199,19 +229,19 @@ fun SelectionBar(model: AppModel, list: List<Mail>, more: Boolean = false, load:
                     } else ActionButton(Icons.Outlined.Delete, action.label, tint = Red) {
                         val oneSender = chosen.distinctBy { it.fromAddress.lowercase() }.size == 1
                         val allSpam = chosen.all { it.box == Mailbox.SPAM || model.verdict(it).risk != Risk.NONE }
-                        if (chosen.size > ASK_ABOVE && !oneSender && !allSpam) confirm = true
+                        if (chosen.size > ASK_ABOVE && !oneSender && !allSpam) selection.confirm = true
                         else model.move(chosen, Mailbox.TRASH)
                     }
                 }
             }
         }
     }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
+    if (selection.confirm) AlertDialog(
+        onDismissRequest = { selection.confirm = false },
         title = { Text("${chosen.size} Mails löschen?") },
         text = { Text("Sie kommen von verschiedenen Absendern und wandern in den Papierkorb.") },
-        confirmButton = { TextButton({ confirm = false; model.move(chosen, Mailbox.TRASH) }) { Text("Löschen", color = Red) } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Abbrechen") } },
+        confirmButton = { TextButton({ selection.confirm = false; model.move(chosen, Mailbox.TRASH) }) { Text("Löschen", color = Red) } },
+        dismissButton = { TextButton({ selection.confirm = false }) { Text("Abbrechen") } },
     )
 }
 
@@ -379,6 +409,7 @@ fun InboxScreen(model: AppModel) {
     val tabs = rememberSaveableStateHolder()
     val density = LocalDensity.current
     val counts = rememberCounts(model, model.tab(other))
+    val selection = rememberSelection(model, model.inbox(other), model.hasOlder, model::loadOlder)
     val today = rememberToday()
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { tickerOpen = false }
@@ -399,9 +430,7 @@ fun InboxScreen(model: AppModel) {
             )
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.animateContentSize()) {
-                    if (model.selected.isNotEmpty()) {
-                        SelectionBar(model, model.inbox(other), model.hasOlder, model::loadOlder)
-                    } else {
+                    SelectionHeader(model, selection) {
                         // Knöpfe bündig mit den Mail-Karten
                         Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             val chosen = model.account
@@ -493,7 +522,7 @@ fun InboxScreen(model: AppModel) {
             }
             // Liegt über der Liste und gleitet nur: so ruckelt beim Scrollen nichts
             AnimatedVisibility(
-                !hideBar,
+                !hideBar && model.selected.isEmpty(),
                 Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(240)) { it } + fadeIn(tween(240)),
                 exit = slideOutVertically(tween(240)) { it } + fadeOut(tween(180)),
@@ -505,7 +534,8 @@ fun InboxScreen(model: AppModel) {
                     }
                 }
             }
-            FloatingActionButton(
+            SelectionActions(model, selection, Modifier.align(Alignment.BottomCenter).zIndex(3f))
+            if (model.selected.isEmpty()) FloatingActionButton(
                 { model.go(Screen.Compose()) },
                 Modifier.align(Alignment.BottomEnd).padding(end = fabEnd, bottom = fabBottom),
                 containerColor = Green, contentColor = Black,
@@ -549,12 +579,17 @@ fun FolderScreen(model: AppModel, name: String) {
     val all = model.visibleMails
     val sort = model.sort
     val list = remember(all, folder, sort) { if (folder == null) emptyList() else sort.apply(all.filter(folder::matches)) }
-    Column(Modifier.fillMaxSize()) {
-        if (model.selected.isNotEmpty()) SelectionBar(model, list, model.hasOlder, model::loadOlder)
-        else Header(name, { model.back() }) {
-            IconButton({ model.go(Screen.FolderEdit(name)) }) { Icon(Icons.Outlined.Edit, "Regeln bearbeiten") }
+    val selection = rememberSelection(model, list, model.hasOlder, model::loadOlder)
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            SelectionHeader(model, selection) {
+                Header(name, { model.back() }) {
+                    IconButton({ model.go(Screen.FolderEdit(name)) }) { Icon(Icons.Outlined.Edit, "Regeln bearbeiten") }
+                }
+            }
+            MailList(model, list, onEnd = model::loadOlder)
         }
-        MailList(model, list, onEnd = model::loadOlder)
+        SelectionActions(model, selection, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -563,10 +598,11 @@ fun FolderScreen(model: AppModel, name: String) {
 fun BoxScreen(model: AppModel, box: Mailbox) {
     // Der Export ist ein Werkzeug zum Verbessern der Filter: erst fünfmal auf "Spam" tippen
     var taps by rememberSaveable { mutableIntStateOf(0) }
+    val selection = rememberSelection(model, model.boxMails)
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        if (model.selected.isNotEmpty()) SelectionBar(model, model.boxMails)
-        else Header(box.label, { model.back() }, tap = { taps++ })
-        if (box == Mailbox.SPAM && model.selected.isEmpty() && taps >= 5) SpamExport(model)
+        SelectionHeader(model, selection) { Header(box.label, { model.back() }, tap = { taps++ }) }
+        if (box == Mailbox.SPAM && taps >= 5) SpamExport(model)
         if (model.boxMails.isEmpty()) {
             val error = model.boxError
             if (error != null) LoadHint(error) { model.loadBox(box) }
@@ -580,6 +616,8 @@ fun BoxScreen(model: AppModel, box: Mailbox) {
                 onEnd = { model.loadOlderBox(box) }, older = model.loadingBox,
             )
         }
+    }
+    SelectionActions(model, selection, Modifier.align(Alignment.BottomCenter))
     }
 }
 

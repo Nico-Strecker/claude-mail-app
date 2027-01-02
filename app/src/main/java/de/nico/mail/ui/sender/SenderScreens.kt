@@ -2,6 +2,7 @@ package de.nico.mail.ui.sender
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,7 +43,9 @@ import de.nico.mail.ui.components.Header
 import de.nico.mail.ui.components.LoadingBar
 import de.nico.mail.ui.components.MailList
 import de.nico.mail.ui.components.panel
-import de.nico.mail.ui.inbox.SelectionBar
+import de.nico.mail.ui.inbox.SelectionActions
+import de.nico.mail.ui.inbox.SelectionHeader
+import de.nico.mail.ui.inbox.rememberSelection
 
 /** Wer schickt am meisten, ohne dass du es liest? */
 @Composable
@@ -122,10 +125,10 @@ fun SenderScreen(model: AppModel, address: String) {
     val all = model.visibleMails
     val list = remember(all, address) { all.filter { it.fromAddress.equals(address, true) } }
     val newest = list.maxByOrNull { it.date }
+    val selection = rememberSelection(model, list, model.hasOlder, model::loadOlder)
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        if (model.selected.isNotEmpty()) SelectionBar(model, list, model.hasOlder, model::loadOlder)
-        else {
-            Header(newest?.from ?: address, { model.back() })
+            SelectionHeader(model, selection) { Header(newest?.from ?: address, { model.back() }) }
             Text(
                 "$address · ${list.size} Mails · ${formatSize(list.sumOf { it.size })}",
                 Modifier.padding(horizontal = 16.dp), color = Grey, fontSize = 12.sp, maxLines = 1,
@@ -138,9 +141,10 @@ fun SenderScreen(model: AppModel, address: String) {
                 }
                 ActionButton(Icons.Outlined.Checklist, "Auswählen") { model.selected = setOf(newest.key) }
             }
-        }
         if (model.busy) LoadingBar()
         MailList(model, list, onEnd = model::loadOlder)
+    }
+        SelectionActions(model, selection, Modifier.align(Alignment.BottomCenter))
     }
     if (delete) TrashSenderDialog(model, address) { delete = false }
     unsubscribe?.let { mail -> UnsubscribeDialog(model, mail) { unsubscribe = null } }

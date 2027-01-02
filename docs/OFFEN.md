@@ -318,3 +318,5 @@ N30, N32, N33, N37–N39 sind gebaut und getestet, am Gerät noch zu bestätigen
 - [ ] N85 "Ist Spam" auch im Spam-Ordner: aus "Vermutlich Spam" wird "Spam" (am Gerät prüfen)
 - [ ] N86 "Trotzdem laden" blättert seitenweise durch die Zwischendatei (am Gerät prüfen)
 - [x] N87 Knopf "Ganz speichern" entfernt, Export liegt im Drei-Punkte-Menü
+- [ ] N88 Markieren flackert: Auswahl liegt über der Kopfzeile, Aktionen unten, Liste verrutscht nicht (am Gerät prüfen)
+- [ ] N89 Mail-Scrollen stockt beim Einklappen des Kopfs: Wischen und Schwung in einem Zug (am Gerät prüfen)
