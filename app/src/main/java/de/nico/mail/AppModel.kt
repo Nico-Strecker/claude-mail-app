@@ -1,5 +1,7 @@
 package de.nico.mail
 
+import de.nico.mail.spam.domain.SpamJudge
+import de.nico.mail.thread.ui.DocumentController
 import de.nico.mail.inbox.data.OfflineKeeper
 import de.nico.mail.inbox.ui.BoxController
 import de.nico.mail.search.ui.SearchController
@@ -48,8 +50,6 @@ import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.domain.Unsubscribe
 import de.nico.mail.thread.domain.UnsubscribeService
 import de.nico.mail.thread.domain.Unsubscribed
-import de.nico.mail.core.domain.Verdict
-import de.nico.mail.core.domain.VerdictCache
 import de.nico.mail.core.domain.friendly
 import de.nico.mail.core.model.Account
 import de.nico.mail.core.model.Attachment
@@ -70,14 +70,12 @@ import de.nico.mail.core.storage.Store
 import de.nico.mail.core.storage.saveToDownloads
 import de.nico.mail.search.data.SearchService
 import de.nico.mail.settings.ui.SettingsPage
-import de.nico.mail.thread.data.ExportService
 import de.nico.mail.App
 import de.nico.mail.NewMailWorker
 import de.nico.mail.core.network.PushService
 import de.nico.mail.core.storage.FileSync
 import de.nico.mail.search.domain.IndexedMail
 import de.nico.mail.search.domain.MailIndex
-import de.nico.mail.core.domain.FullText
 import androidx.core.content.pm.PackageInfoCompat
 import de.nico.mail.core.domain.formatSize
 import de.nico.mail.core.storage.Release
@@ -134,7 +132,6 @@ data class Problem(val text: String, val time: Long)
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
-    private val exports = ExportService()
     private val unsubscriber = UnsubscribeService()
 
     var accounts by mutableStateOf(store.accounts()); private set
@@ -158,6 +155,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun loadOlderBox(box: Mailbox) = boxes.loadOlder(box)
 
     private var bodies by mutableStateOf(mapOf<String, Body>())
+    // Spam-Bewertung und die eigenen Urteile
+    private val spam = SpamJudge(
+        settings = { settings },
+        body = { bodies[it] },
+        written = { written(it) },
+        listed = Blocklist::contains,
+        warned = store.warned, keepWarned = { store.warned = it },
+        marks = store.spamMarks, keepMarks = { store.spamMarks = it },
+    )
+    val spamMarks get() = spam.marks
+    fun trustedSender(mail: Mail) = spam.trustedSender(mail)
+    fun verdict(mail: Mail) = spam.verdict(mail)
+    fun signals(mail: Mail) = spam.signals(mail)
+    fun listed(domain: String) = Blocklist.contains(domain)
+    fun noteSpam(list: List<Mail>, kind: String) = spam.note(list, kind)
+    fun forgetSpam(list: List<Mail>) = spam.forget(list)
     private val fileSync = SyncService(app, store)
     var syncEnabled by mutableStateOf(fileSync.enabled); private set
     private var syncJob: Job? = null
@@ -197,53 +210,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Mails, für die gerade ein virtueller Ordner gewählt wird. */
     var assigning by mutableStateOf<List<Mail>>(emptyList())
 
-    private var blocklist by mutableIntStateOf(0)
-
-    /** Grünes Schild nur, wenn auch der Server die Herkunft nicht anzweifelt: Absender lassen sich fälschen. */
-    fun trustedSender(mail: Mail) = mail.fromAddress.lowercase() in settings.trusted && mail.box != Mailbox.SPAM &&
-        !mail.dmarcFail && !mail.spfFail && !mail.unverified && !mail.brokenSignature
-
-    fun verdict(mail: Mail): Verdict {
-        blocklist // neu bewerten, sobald die Liste geladen ist
-        if (!settings.spamCheck || mail.box == Mailbox.SENT || mail.box == Mailbox.DRAFTS) return Verdict(Risk.NONE)
-        val address = mail.fromAddress.lowercase()
-        val body = bodies[mail.key]
-        // Die Liste fragt bei jedem Zeichnen: nur neu prüfen, wenn sich etwas geändert hat
-        val basis = VerdictBasis(mail, System.identityHashCode(body), warned[mail.key], address in settings.trusted, address in settings.suspects, written(address), blocklist, confirmedSpam(mail))
-        return verdicts.get(mail.key, basis) { check(mail, address, body) }
-    }
-
-    private data class VerdictBasis(val mail: Mail, val body: Int, val warned: Verdict?, val trusted: Boolean, val suspect: Boolean, val written: Boolean, val blocklist: Any?, val confirmed: Boolean)
-
-    private val verdicts = VerdictCache()
-
-    private fun check(mail: Mail, address: String, body: Body?): Verdict {
-        var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, written(address), body, Blocklist::contains)
-        // Das eigene "Ist Spam" schlägt jede Vermutung
-        if (confirmedSpam(mail)) return Verdict(Risk.DANGER, listOf("Von dir als Spam markiert") + checked.reasons, confirmed = true)
-        // Ohne geladenen Text gilt, was er früher ergeben hat
-        if (body == null && address !in settings.trusted) warned[mail.key]?.let { if (it.risk > checked.risk) checked = it }
-        return if (address in settings.suspects && checked.risk != Risk.DANGER) {
-            Verdict(Risk.SUSPECT, listOf("Von dir als vermutlich Spam markiert") + checked.reasons)
-        } else checked
-    }
-
-    private var warned by mutableStateOf(store.warned)
-
-    /** Was der Text über eine Mail verrät, dauerhaft merken. Aus jedem Thread aufrufbar. */
-    private fun judge(mail: Mail, body: Body): Pair<String, Verdict> =
-        mail.key to Spam.check(mail, mail.fromAddress.lowercase() in settings.trusted, body.html, body.text, written(mail.fromAddress), body, Blocklist::contains)
-
-    private fun keepWarnings(found: List<Pair<String, Verdict>>) {
-        val next = warned.toMutableMap()
-        found.forEach { (key, verdict) -> if (verdict.risk == Risk.NONE) next -= key else next[key] = verdict }
-        if (next != warned) {
-            warned = next
-            store.warned = next
-        }
-    }
-
-    fun listed(domain: String) = Blocklist.contains(domain)
+    // Anhänge, Speichern und Export
+    private val documents = DocumentController(
+        context = getApplication<Application>(),
+        run = { spinner, quiet, block -> io(spinner = spinner, quiet = quiet, block = block) },
+        account = { acc(it) },
+        body = { bodies[it] },
+        safe = { it.box != Mailbox.SPAM && verdict(it).risk == Risk.NONE },
+        saved = { notice = "In Downloads gespeichert" },
+    )
+    val downloads get() = documents.downloads
+    fun attachment(mail: Mail, a: Attachment, use: (ByteArray) -> Unit) = documents.open(mail, a, use)
+    fun exportOriginal(mail: Mail) = documents.exportOriginal(mail)
+    suspend fun fullText(mail: Mail, dark: Boolean) = documents.fullText(mail, dark)
+    fun dropFullText() = documents.dropFullText()
+    fun exportHtml(mail: Mail, extension: String, use: (String, String) -> Unit) = documents.exportHtml(mail, extension, use)
+    fun saveHtml(name: String, html: String) = documents.saveHtml(name, html)
+    fun saveAll(mail: Mail, list: List<Attachment>) = documents.saveAll(mail, list)
 
     fun indexBytes(mail: Mail) = store.indexBytes(mail)
     /** Mailtexte, die gerade im Arbeitsspeicher liegen: Anzahl und Zeichen mal zwei. */
@@ -252,14 +235,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Hat man dieser Adresse selbst schon geschrieben? */
     fun written(address: String) = address.lowercase() in recipients
 
-    fun signals(mail: Mail) = bodies[mail.key].let { Spam.signals(mail, it?.html, it?.text, it) }
-
     private fun updateBlocklist() = viewModelScope.launch {
         if (!settings.spamCheck) return@launch
         net { Blocklist.load(getApplication()) }
-        blocklist++
+        spam.blocklistChanged()
         // Ohne Netz bleibt die alte Liste
-        if (net { runCatching { Blocklist.update(getApplication()) }.getOrDefault(false) }) blocklist++
+        if (net { runCatching { Blocklist.update(getApplication()) }.getOrDefault(false) }) spam.blocklistChanged()
     }
 
     /** Bis der Zwischenspeicher gelesen ist, steht nicht "Keine Mails" da. */
@@ -301,7 +282,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     init {
         // Reste vom letzten Mal, falls die App beim Anzeigen beendet wurde
-        java.io.File(getApplication<Application>().cacheDir, "fulltext").deleteRecursively()
+        documents.dropFullText()
         updateBlocklist()
         viewModelScope.launch { MailActionReceiver.changes.collect { (ref, action) -> applied(ref, action) } }
         viewModelScope.launch {
@@ -561,15 +542,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun keepOffline() = offline.keep(
         mails, settings, accounts,
         run = { block -> io(spinner = false, block = block) },
-        judge = ::judge,
-        warn = ::keepWarnings,
+        judge = spam::judge,
+        warn = spam::keepWarnings,
     )
 
     private fun remember(key: String, body: Body) {
         (mails.firstOrNull { it.key == key } ?: boxMails.firstOrNull { it.key == key } ?: results.firstOrNull { it.key == key })
             ?.let { mail ->
                 // Die Prüfung langer Texte darf die Oberfläche nicht anhalten
-                viewModelScope.launch { keepWarnings(listOf(withContext(Dispatchers.Default) { judge(mail, body) })) }
+                viewModelScope.launch { spam.keepWarnings(listOf(withContext(Dispatchers.Default) { spam.judge(mail, body) })) }
             }
         bodies = (bodies - key + (key to body)).entries.toList().takeLast(30).associate { it.toPair() }
     }
@@ -625,7 +606,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Ändert sich, wenn eine neue Sperrliste da ist. */
-    val verdictStamp get() = blocklist
+    val verdictStamp get() = spam.blocklistVersion
 
     /** KI auf dem Gerät; ohne passendes Modell bleibt alles davon unsichtbar. */
     val assistant = de.nico.mail.ai.ui.Assistant(viewModelScope, store.chats) { store.chats = it }.also { ai ->
@@ -880,86 +861,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         use(a, net { MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) })
     }
 
-    /** Fortschritt laufender Anhang-Downloads von 0 bis 1. */
-    val downloads = mutableStateMapOf<String, Float>()
-
-    private suspend fun download(mail: Mail, a: Attachment): ByteArray {
-        val id = "${mail.key}/${a.index}"
-        downloads[id] = 0f
-        // Die Serverangabe zählt die Kodierung mit, der Anhang selbst ist rund ein Viertel kleiner
-        val expected = (a.size * 0.73f).coerceAtLeast(1f)
-        return try {
-            net {
-                MailClient.attachmentBytes(acc(mail.account), mail.box, mail.uid, a.index) { read ->
-                    downloads[id] = (read / expected).coerceAtMost(0.97f)
-                }
-            }
-        } finally {
-            downloads.remove(id)
-        }
-    }
-
-    fun attachment(mail: Mail, a: Attachment, use: (ByteArray) -> Unit) = io(spinner = false, quiet = false) {
-        // Ein zweiter Tipp, während er noch lädt, startet nichts Neues
-        if ("${mail.key}/${a.index}" !in downloads) use(download(mail, a))
-    }
-
-    fun exportOriginal(mail: Mail) = io {
-        net {
-            saveToDownloads(getApplication(), exports.originalName(mail), "message/rfc822") {
-                MailClient.writeOriginal(acc(mail.account), mail.box, mail.uid, it)
-            }
-        }
-        notice = "In Downloads gespeichert"
-    }
-
-    /** Lädt den ganzen Text einmal und teilt ihn im Cache in Seiten; nach dem Schließen wird alles gelöscht. */
-    suspend fun fullText(mail: Mail, dark: Boolean): List<java.io.File>? {
-        val dir = fullTextDir()
-        val raw = java.io.File(dir, "text.txt")
-        try {
-            val pages = net {
-                dir.deleteRecursively()
-                dir.mkdirs()
-                raw.outputStream().buffered().use { MailClient.writeText(acc(mail.account), mail.box, mail.uid, it) }
-                raw.reader().use { FullText.pages(it, dir, dark) }.also { raw.delete() }
-            }
-            return pages
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            dir.deleteRecursively()
-            throw e
-        } catch (e: Exception) {
-            dir.deleteRecursively()
-            return null
-        }
-    }
-
-    private fun fullTextDir() = java.io.File(getApplication<Application>().cacheDir, "fulltext")
-
-    fun dropFullText() { fullTextDir().deleteRecursively() }
-
-    /** Baut die eigenständige HTML-Fassung; [use] bekommt Dateinamen und Inhalt. */
-    fun exportHtml(mail: Mail, extension: String, use: (String, String) -> Unit) = io {
-        val body = bodies[mail.key] ?: net { MailClient.body(acc(mail.account), mail.box, mail.uid, markRead = false) }
-        // Spam wird wie in der App nur als reiner Text ausgegeben
-        val trusted = mail.box != Mailbox.SPAM && verdict(mail).risk == Risk.NONE
-        val document = exports.document(mail, body, trusted, extension)
-        use(document.name, document.html)
-    }
-
-    fun saveHtml(name: String, html: String) = io {
-        net { saveToDownloads(getApplication(), name, "text/html", html.toByteArray()) }
-        notice = "In Downloads gespeichert"
-    }
-
-    fun saveAll(mail: Mail, list: List<Attachment>) = io(spinner = false, quiet = false) {
-        list.forEach { a ->
-            val bytes = download(mail, a)
-            net { saveToDownloads(getApplication(), a.name, a.type, bytes) }
-        }
-        notice = "In Downloads gespeichert"
-    }
-
     private var recipients = store.recipients()
 
     /** Wem man schreiben kann: zuerst die oft Angeschriebenen, dann die Absender. */
@@ -1111,29 +1012,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val a = address.lowercase()
         saveSettings(settings.copy(suspects = if (on) settings.suspects + a else settings.suspects - a,
             trusted = if (on) settings.trusted - a else settings.trusted))
-    }
-
-    var spamMarks by mutableStateOf(store.spamMarks); private set
-
-    /** Merkt sich von Hand Eingestuftes, damit man es gesammelt ansehen und die Filter verbessern kann. */
-    fun noteSpam(list: List<Mail>, kind: String) {
-        val new = list.map { m ->
-            val seen = verdict(m).reasons + signals(m).filter { it.hit }.map { it.title }
-            SpamMark(m.account, m.fromAddress, m.subject, m.date, kind, seen.distinct())
-        }
-        saveMarks(spamMarks.filterNot { old -> new.any { it.date == old.date && it.subject == old.subject } } + new)
-    }
-
-    private fun confirmedSpam(mail: Mail) = spamMarks.any {
-        it.kind == "Spam" && it.date == mail.date && it.account == mail.account && it.subject == mail.subject && it.address == mail.fromAddress
-    }
-
-    fun forgetSpam(list: List<Mail>) = saveMarks(spamMarks.filterNot { old -> list.any { it.date == old.date && it.subject == old.subject } })
-
-    private fun saveMarks(list: List<SpamMark>) {
-        if (list == spamMarks) return
-        spamMarks = list
-        store.spamMarks = list
     }
 
     fun exportSpam() = io(quiet = false) {
