@@ -6,7 +6,8 @@ import de.nico.mail.email.domain.Mail
 
 enum class Risk { NONE, SUSPECT, DANGER }
 
-data class Verdict(val risk: Risk, val reasons: List<String> = emptyList())
+/** [confirmed]: der Nutzer hat selbst "Ist Spam" gesagt. */
+data class Verdict(val risk: Risk, val reasons: List<String> = emptyList(), val confirmed: Boolean = false)
 
 /** Zweite Spam-Prüfung neben dem Filter des Anbieters; läuft komplett auf dem Gerät. */
 object Spam {

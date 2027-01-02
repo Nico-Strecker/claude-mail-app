@@ -71,7 +71,7 @@ fun VerdictBanner(verdict: Verdict, trust: () -> Unit, spam: (() -> Unit)?) {
     ) {
         Shield(verdict.risk, Modifier.size(28.dp))
         Column(Modifier.padding(start = 10.dp)) {
-            Text(if (danger) "Achtung, gefährlich" else "Vermutlich Spam", color = color, fontWeight = FontWeight.Bold)
+            Text(if (verdict.confirmed) "Spam" else if (danger) "Achtung, gefährlich" else "Vermutlich Spam", color = color, fontWeight = FontWeight.Bold)
             verdict.reasons.forEach {
                 Row(Modifier.padding(top = 6.dp)) {
                     Text("•", Modifier.padding(end = 8.dp), color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold)

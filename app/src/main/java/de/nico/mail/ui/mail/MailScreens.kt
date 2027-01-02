@@ -428,13 +428,18 @@ fun ReadScreen(model: AppModel, mail: Mail) {
                     verdict,
                     trust = {
                         model.suspect(address, false)
+                        model.forgetSpam(listOf(mail))
                         model.trust(mail.fromAddress, true)
                         // Aus dem Spam-Ordner zurück in den Posteingang
                         if (mail.box == Mailbox.SPAM) rescue = true
                     },
                     // Nur verschieben: Blockieren ist eine eigene, ausdrückliche Aktion im Menü
-                    // Liegt die Mail schon im Spam, gibt es nichts mehr zu verschieben
-                    spam = if (inSpam) null else ({ rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } }),
+                    // Im Spam-Ordner gibt es nichts zu verschieben: dort wird aus der Vermutung ein festes Urteil
+                    spam = when {
+                        verdict.confirmed -> null
+                        inSpam -> ({ model.noteSpam(listOf(mail), "Spam") })
+                        else -> ({ rescue = false; leave { model.move(listOf(mail), Mailbox.SPAM) } })
+                    },
                 )
                 if (address in model.settings.blocked) Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().panel(12).padding(start = 12.dp, end = 4.dp),

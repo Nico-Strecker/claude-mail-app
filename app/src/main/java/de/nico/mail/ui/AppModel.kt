@@ -192,17 +192,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val address = mail.fromAddress.lowercase()
         val body = bodies[mail.key]
         // Die Liste fragt bei jedem Zeichnen: nur neu prüfen, wenn sich etwas geändert hat
-        val basis = VerdictBasis(mail, System.identityHashCode(body), warned[mail.key], address in settings.trusted, address in settings.suspects, written(address), blocklist)
+        val basis = VerdictBasis(mail, System.identityHashCode(body), warned[mail.key], address in settings.trusted, address in settings.suspects, written(address), blocklist, confirmedSpam(mail))
         verdicts[mail.key]?.let { (known, verdict) -> if (known == basis) return verdict }
         return check(mail, address, body).also { verdicts[mail.key] = basis to it }
     }
 
-    private data class VerdictBasis(val mail: Mail, val body: Int, val warned: Verdict?, val trusted: Boolean, val suspect: Boolean, val written: Boolean, val blocklist: Any?)
+    private data class VerdictBasis(val mail: Mail, val body: Int, val warned: Verdict?, val trusted: Boolean, val suspect: Boolean, val written: Boolean, val blocklist: Any?, val confirmed: Boolean)
 
     private val verdicts = java.util.concurrent.ConcurrentHashMap<String, Pair<VerdictBasis, Verdict>>()
 
     private fun check(mail: Mail, address: String, body: Body?): Verdict {
         var checked = Spam.check(mail, address in settings.trusted, body?.html, body?.text, written(address), body, Blocklist::contains)
+        // Das eigene "Ist Spam" schlägt jede Vermutung
+        if (confirmedSpam(mail)) return Verdict(Risk.DANGER, listOf("Von dir als Spam markiert") + checked.reasons, confirmed = true)
         // Ohne geladenen Text gilt, was er früher ergeben hat
         if (body == null && address !in settings.trusted) warned[mail.key]?.let { if (it.risk > checked.risk) checked = it }
         return if (address in settings.suspects && checked.risk != Risk.DANGER) {
@@ -1007,7 +1009,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun move(list: List<Mail>, to: Mailbox) {
         val moving = list.filter { it.box != to }
         if (moving.isEmpty()) return
-        if (to == Mailbox.SPAM) noteSpam(moving.filter { m -> spamMarks.none { it.date == m.date && it.subject == m.subject } }, "Spam")
+        if (to == Mailbox.SPAM) noteSpam(moving.filter { m -> spamMarks.none { it.date == m.date && it.subject == m.subject && it.kind == "Spam" } }, "Spam")
         else if (to == Mailbox.INBOX) forgetSpam(moving.filter { it.box == Mailbox.SPAM })
         val keys = moving.map { it.key }.toSet()
         io(spinner = false) { net { moving.forEach(store::forgetBody) } }
@@ -1406,6 +1408,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             SpamMark(m.account, m.fromAddress, m.subject, m.date, kind, seen.distinct())
         }
         saveMarks(spamMarks.filterNot { old -> new.any { it.date == old.date && it.subject == old.subject } } + new)
+    }
+
+    private fun confirmedSpam(mail: Mail) = spamMarks.any {
+        it.kind == "Spam" && it.date == mail.date && it.account == mail.account && it.subject == mail.subject && it.address == mail.fromAddress
     }
 
     fun forgetSpam(list: List<Mail>) = saveMarks(spamMarks.filterNot { old -> list.any { it.date == old.date && it.subject == old.subject } })
