@@ -16,7 +16,7 @@ import de.nico.mail.core.designsystem.senderName
 import de.nico.mail.core.designsystem.tint
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.unit.Dp
-import de.nico.mail.core.domain.Letters
+import de.nico.mail.maillist.domain.Letters
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -108,8 +108,8 @@ import kotlinx.coroutines.launch
 import de.nico.mail.App
 import de.nico.mail.AppModel
 import de.nico.mail.core.domain.Risk
-import de.nico.mail.core.domain.SortMode
-import de.nico.mail.core.domain.When
+import de.nico.mail.maillist.domain.SortMode
+import de.nico.mail.maillist.domain.When
 import de.nico.mail.core.domain.formatSize
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.SwipeAction

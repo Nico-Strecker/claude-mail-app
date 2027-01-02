@@ -47,7 +47,7 @@ import de.nico.mail.core.data.AccountImages
 import de.nico.mail.core.designsystem.imageVersion
 import de.nico.mail.core.domain.Risk
 import de.nico.mail.folders.domain.Rules
-import de.nico.mail.core.domain.SortMode
+import de.nico.mail.maillist.domain.SortMode
 import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.domain.Unsubscribe
 import de.nico.mail.thread.domain.UnsubscribeService

@@ -1,6 +1,6 @@
 package de.nico.mail.thread.ui
 
-import de.nico.mail.core.domain.FullText
+import de.nico.mail.thread.domain.FullText
 import de.nico.mail.core.model.Account
 import de.nico.mail.core.model.Attachment
 import de.nico.mail.core.model.Body

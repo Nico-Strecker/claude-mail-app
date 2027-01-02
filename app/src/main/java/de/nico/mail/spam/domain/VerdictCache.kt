@@ -1,5 +1,6 @@
-package de.nico.mail.core.domain
+package de.nico.mail.spam.domain
 
+import de.nico.mail.core.domain.Verdict
 import java.util.concurrent.ConcurrentHashMap
 
 /**

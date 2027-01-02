@@ -1,4 +1,4 @@
-package de.nico.mail.core.domain
+package de.nico.mail.insights.domain
 
 /** Kopfzeilen einer Mail lesbar machen. */
 object Headers {

@@ -1,8 +1,8 @@
-package de.nico.mail.inbox
+package de.nico.mail.spam
 
 import de.nico.mail.core.domain.Risk
 import de.nico.mail.core.domain.Verdict
-import de.nico.mail.core.domain.VerdictCache
+import de.nico.mail.spam.domain.VerdictCache
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

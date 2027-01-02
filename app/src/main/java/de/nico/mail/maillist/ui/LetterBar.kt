@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
-import de.nico.mail.core.domain.Letters
+import de.nico.mail.maillist.domain.Letters
 import de.nico.mail.core.model.Mail
 
 /** Was gerade angetippt wird: erster Buchstabe, nach dem Ziehen nach links auch der zweite. */

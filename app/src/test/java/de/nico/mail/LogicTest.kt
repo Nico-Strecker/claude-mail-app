@@ -11,7 +11,7 @@ import de.nico.mail.core.storage.Release
 import de.nico.mail.core.model.notifyMode
 import de.nico.mail.core.model.NotifyMode
 
-import de.nico.mail.core.storage.Storage
+import de.nico.mail.insights.data.StorageUsage
 import de.nico.mail.core.model.SelectionAction
 import de.nico.mail.core.model.RuleAction
 import de.nico.mail.core.storage.FileSync
@@ -19,7 +19,7 @@ import de.nico.mail.core.network.MailClient
 import de.nico.mail.search.domain.IndexedMail
 import de.nico.mail.search.domain.MailIndex
 import de.nico.mail.folders.domain.AutoRead
-import de.nico.mail.core.domain.Headers
+import de.nico.mail.insights.domain.Headers
 import java.time.LocalTime
 import java.time.LocalDate
 import de.nico.mail.calendar.domain.EventTime
@@ -34,7 +34,7 @@ import de.nico.mail.core.domain.Categorize
 import de.nico.mail.core.domain.Detect
 import de.nico.mail.core.domain.Events
 import de.nico.mail.core.domain.Html
-import de.nico.mail.core.domain.Letters
+import de.nico.mail.maillist.domain.Letters
 import de.nico.mail.core.domain.LogoSources
 import de.nico.mail.calendar.domain.Places
 import de.nico.mail.core.domain.Risk
@@ -44,7 +44,7 @@ import de.nico.mail.core.domain.Spam
 import de.nico.mail.inbox.domain.Tick
 import de.nico.mail.inbox.domain.Ticker
 import de.nico.mail.core.domain.Unsubscribe
-import de.nico.mail.core.domain.When
+import de.nico.mail.maillist.domain.When
 import de.nico.mail.core.domain.friendly
 import de.nico.mail.core.domain.providerDomain
 import de.nico.mail.core.domain.safeName
@@ -331,10 +331,10 @@ class LogicTest {
     }
 
     @Test fun storageIsGroupedByPath() {
-        assertEquals("Mail-Index (Zwischenspeicher)", Storage.group("files/mails2.bin"))
-        assertEquals("Absender-Logos", Storage.group("cache/logos4/example.org"))
-        assertEquals("Mail-Anzeige (WebView)", Storage.group("cache/WebView/Default/x"))
-        assertEquals("Sonstiges", Storage.group("code_cache/x"))
+        assertEquals("Mail-Index (Zwischenspeicher)", StorageUsage.group("files/mails2.bin"))
+        assertEquals("Absender-Logos", StorageUsage.group("cache/logos4/example.org"))
+        assertEquals("Mail-Anzeige (WebView)", StorageUsage.group("cache/WebView/Default/x"))
+        assertEquals("Sonstiges", StorageUsage.group("code_cache/x"))
     }
 
     @Test fun unsubscribeLinkFromBody() {
@@ -803,10 +803,10 @@ class LogicTest {
     @Test
     fun longHeaderLinesAreBroken() {
         val long = "a".repeat(1500) + " " + "wort ".repeat(400)
-        val out = de.nico.mail.core.domain.Headers.limit(long)
+        val out = de.nico.mail.insights.domain.Headers.limit(long)
         assert(out.lines().all { it.length <= 600 })
         check(long.filterNot { it == ' ' } == out.filterNot { it == ' ' || it == '\n' })
-        check(de.nico.mail.core.domain.Headers.limit("kurz") == "kurz")
+        check(de.nico.mail.insights.domain.Headers.limit("kurz") == "kurz")
     }
 
     @Test
@@ -901,11 +901,11 @@ class LogicTest {
 
     @Test fun fullTextPagesAreHarmlessAndComplete() {
         val dir = java.nio.file.Files.createTempDirectory("seiten").toFile()
-        val pages = de.nico.mail.core.domain.FullText.pages(("<script>a&b</script>" + "x".repeat(250_000)).reader(), dir, false)
+        val pages = de.nico.mail.thread.domain.FullText.pages(("<script>a&b</script>" + "x".repeat(250_000)).reader(), dir, false)
         assertEquals(3, pages.size)
         val text = pages.joinToString("") { it.readText().substringAfter("<body>") }
         assertEquals("&lt;script&gt;a&amp;b&lt;/script&gt;" + "x".repeat(250_000), text)
-        assertEquals(1, de.nico.mail.core.domain.FullText.pages("".reader(), dir, true).size)
+        assertEquals(1, de.nico.mail.thread.domain.FullText.pages("".reader(), dir, true).size)
         dir.deleteRecursively()
     }
 }

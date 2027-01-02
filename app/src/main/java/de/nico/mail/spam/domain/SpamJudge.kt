@@ -4,7 +4,7 @@ import de.nico.mail.core.domain.Risk
 import de.nico.mail.core.domain.Spam
 import de.nico.mail.core.domain.SpamMark
 import de.nico.mail.core.domain.Verdict
-import de.nico.mail.core.domain.VerdictCache
+import de.nico.mail.spam.domain.VerdictCache
 import de.nico.mail.core.model.Body
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Mailbox

@@ -1,4 +1,4 @@
-package de.nico.mail.core.domain
+package de.nico.mail.thread.domain
 
 import java.io.File
 

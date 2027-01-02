@@ -1,6 +1,6 @@
 package de.nico.mail.insights.ui
 
-import de.nico.mail.core.storage.Storage
+import de.nico.mail.insights.data.StorageUsage
 import de.nico.mail.core.domain.formatSize
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.outlined.SmartButton
@@ -168,7 +168,7 @@ private fun SizeRow(label: String, bytes: Long) = Row(Modifier.fillMaxWidth().pa
 @Composable
 private fun StorageBlock(model: AppModel) {
     val context = LocalContext.current
-    val usage by produceState<List<Pair<String, Long>>?>(null) { value = withContext(Dispatchers.IO) { Storage.usage(context) } }
+    val usage by produceState<List<Pair<String, Long>>?>(null) { value = withContext(Dispatchers.IO) { StorageUsage.usage(context) } }
     Block("SPEICHER AUF DEM HANDY") {
         val list = usage
         if (list == null) Text("Wird gemessen …", color = Grey)

@@ -145,7 +145,7 @@ import de.nico.mail.core.designsystem.panel
 import de.nico.mail.core.domain.Detect
 import de.nico.mail.core.domain.Info
 import de.nico.mail.core.domain.Risk
-import de.nico.mail.core.domain.SortMode
+import de.nico.mail.maillist.domain.SortMode
 import de.nico.mail.inbox.domain.Ticker
 import de.nico.mail.core.model.Mail
 import de.nico.mail.core.model.Mailbox

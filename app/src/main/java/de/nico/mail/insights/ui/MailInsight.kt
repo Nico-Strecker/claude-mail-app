@@ -102,7 +102,7 @@ import de.nico.mail.core.designsystem.verticalScrollable
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import de.nico.mail.core.domain.Headers
+import de.nico.mail.insights.domain.Headers
 import de.nico.mail.core.designsystem.ActionButton
 import de.nico.mail.core.designsystem.GreenDark
 

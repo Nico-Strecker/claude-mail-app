@@ -1,4 +1,4 @@
-package de.nico.mail.core.domain
+package de.nico.mail.maillist.domain
 
 /** Kurze Zeitangaben und Gruppen wie in Outlook. */
 object When {
