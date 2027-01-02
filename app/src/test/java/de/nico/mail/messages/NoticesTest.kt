@@ -1,11 +1,12 @@
 package de.nico.mail.messages
 
+import de.nico.mail.messages.domain.Notices
 import de.nico.mail.messages.domain.Messages
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class MessagesTest {
-    private val messages = Messages { 1L }
+class NoticesTest {
+    private val messages = Notices { 1L }
 
     @Test fun repeatedTextIsListedOnceAndNetworkHiccupsStayQuiet() {
         repeat(3) { messages.note("a@test.de: Keine Verbindung") }

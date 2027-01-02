@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
 data class Problem(val text: String, val time: Long)
 
 /** Meldungen, die nicht stören: Liste, Punkt am Menü und der kurze Hinweis. */
-class Messages(private val now: () -> Long = System::currentTimeMillis) {
+class Notices(private val now: () -> Long = System::currentTimeMillis) {
     var problems by mutableStateOf(listOf<Problem>()); private set
     var unseen by mutableStateOf(false)
     /** Kurzer Hinweis am unteren Rand, nur nach eigenen Aktionen; blockiert nichts. */

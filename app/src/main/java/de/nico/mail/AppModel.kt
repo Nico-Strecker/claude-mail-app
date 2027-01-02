@@ -1,5 +1,6 @@
 package de.nico.mail
 
+import de.nico.mail.messages.domain.Notices
 import de.nico.mail.settings.ui.SyncController
 import de.nico.mail.spam.domain.SpamJudge
 import de.nico.mail.thread.ui.DocumentController
@@ -189,7 +190,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun noteSpam(list: List<Mail>, kind: String) = spam.note(list, kind)
     fun forgetSpam(list: List<Mail>) = spam.forget(list)
     // Was schiefgelaufen ist
-    private val messages = Messages()
+    private val messages = Notices()
     val problems get() = messages.problems
     var unseen by messages::unseen
     var banner by messages::banner
