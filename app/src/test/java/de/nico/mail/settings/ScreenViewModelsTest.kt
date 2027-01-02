@@ -21,7 +21,8 @@ class ScreenViewModelsTest {
 
     private val settings = MutableStateFlow(Settings(trusted = setOf("erika@beispiel.de", "paul@beispiel.de")))
     private val mails = MutableStateFlow(listOf(Mail("ich@test.de", 1, "Erika", "Erika@beispiel.de", "Hallo", 1000, true, false)))
-    private val model = TrustedViewModel(settings, mails, { settings.value = it }, { settings.value = settings.value.copy(trusted = settings.value.trusted - it) })
+    // Erst beim ersten Zugriff: dann ist der Test-Hauptthread schon gesetzt
+    private val model by lazy { TrustedViewModel(settings, mails, { settings.value = it }, { settings.value = settings.value.copy(trusted = settings.value.trusted - it) }) }
 
     @Test fun trustedSendersAreSearchedAndNamed() {
         assertEquals(listOf("Erika", null), model.state.value.senders.map { it.name })
