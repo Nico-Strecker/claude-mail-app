@@ -197,10 +197,10 @@ fun ReadScreen(model: AppModel, mail: Mail) {
     var expanded by remember(mail.key) { mutableStateOf(false) }
     var images by remember(mail.key) { mutableStateOf(false) }
     var light by remember(mail.key) { mutableStateOf(!model.settings.darkMails) }
-    if (showFull) FullTextDialog({ model.fullText(mail, !light) }) { showFull = false; model.dropFullText() }
     var link by remember { mutableStateOf<Uri?>(null) }
     var askFull by remember(mail.key) { mutableStateOf(false) }
     var showFull by remember(mail.key) { mutableStateOf(false) }
+    if (showFull) FullTextDialog({ model.fullText(mail, !light) }) { showFull = false; model.dropFullText() }
     if (askFull) AlertDialog(
         onDismissRequest = { askFull = false },
         title = { Text("Trotzdem alles laden?") },
