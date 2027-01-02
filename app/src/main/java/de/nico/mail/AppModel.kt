@@ -209,14 +209,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val address = mail.fromAddress.lowercase()
         val body = bodies[mail.key]
         // Die Liste fragt bei jedem Zeichnen: nur neu prüfen, wenn sich etwas geändert hat
-<<<<<<< HEAD:app/src/main/java/de/nico/mail/AppModel.kt
-        val basis = VerdictBasis(mail, System.identityHashCode(body), warned[mail.key], address in settings.trusted, address in settings.suspects, written(address), blocklist)
-        return verdicts.get(mail.key, basis) { check(mail, address, body) }
-=======
         val basis = VerdictBasis(mail, System.identityHashCode(body), warned[mail.key], address in settings.trusted, address in settings.suspects, written(address), blocklist, confirmedSpam(mail))
-        verdicts[mail.key]?.let { (known, verdict) -> if (known == basis) return verdict }
-        return check(mail, address, body).also { verdicts[mail.key] = basis to it }
->>>>>>> main:app/src/main/java/de/nico/mail/ui/AppModel.kt
+        return verdicts.get(mail.key, basis) { check(mail, address, body) }
     }
 
     private data class VerdictBasis(val mail: Mail, val body: Int, val warned: Verdict?, val trusted: Boolean, val suspect: Boolean, val written: Boolean, val blocklist: Any?, val confirmed: Boolean)

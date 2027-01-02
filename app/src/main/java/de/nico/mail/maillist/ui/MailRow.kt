@@ -1,6 +1,5 @@
 package de.nico.mail.maillist.ui
 
-<<<<<<< HEAD:app/src/main/java/de/nico/mail/maillist/ui/MailRow.kt
 import de.nico.mail.core.designsystem.Avatar
 import de.nico.mail.core.designsystem.Black
 import de.nico.mail.core.designsystem.Green
@@ -15,12 +14,7 @@ import de.nico.mail.core.designsystem.Shield
 import de.nico.mail.core.designsystem.White
 import de.nico.mail.core.designsystem.senderName
 import de.nico.mail.core.designsystem.tint
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-=======
-import de.nico.mail.ui.tint
 import androidx.compose.runtime.snapshots.Snapshot
->>>>>>> main:app/src/main/java/de/nico/mail/ui/components/MailRow.kt
 import androidx.compose.ui.unit.Dp
 import de.nico.mail.core.domain.Letters
 import androidx.compose.runtime.snapshotFlow
