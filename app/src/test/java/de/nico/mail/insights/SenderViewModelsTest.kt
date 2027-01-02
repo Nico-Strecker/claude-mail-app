@@ -22,7 +22,7 @@ class SenderViewModelsTest {
     @Before fun main() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun reset() = Dispatchers.resetMain()
 
-    private fun mail(uid: Long, from: String) = Mail("ich@test.de", uid, from, "$from@beispiel.de", "Hallo", 1000 + uid, true, false)
+    private fun mail(uid: Long, from: String) = Mail("ich@test.de", uid, from, "$from@beispiel.de", "Hallo", 1000 + uid, true, true)
     private val mails = MutableStateFlow(listOf(mail(1, "anna"), mail(2, "bert"), mail(3, "bert")))
 
     @Test fun statisticsCountPerAccountAndSender() {
